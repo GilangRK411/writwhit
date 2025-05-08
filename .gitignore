@@ -1,24 +1,24 @@
 # ========================
-# Laravel (backend/)
+# Laravel (backand/)
 # ========================
-/backend/vendor
-/backend/node_modules
-/backend/public/storage
-/backend/storage/*.key
-/backend/.env
-/backend/.env.backup
-/backend/.env.production
-/backend/public/hot
-/backend/public/build
-/backend/.phpunit.cache
-/backend/Homestead.json
-/backend/Homestead.yaml
-/backend/auth.json
-/backend/npm-debug.log
-/backend/yarn-error.log
-/backend/.fleet
-/backend/.idea
-/backend/.vscode
+/backand/vendor
+/backand/node_modules
+/backand/public/storage
+/backand/storage/*.key
+/backand/.env
+/backand/.env.backup
+/backand/.env.production
+/backand/public/hot
+/backand/public/build
+/backand/.phpunit.cache
+/backand/Homestead.json
+/backand/Homestead.yaml
+/backand/auth.json
+/backand/npm-debug.log
+/backand/yarn-error.log
+/backand/.fleet
+/backand/.idea
+/backand/.vscode
 
 # ========================
 # Vue (frontend/)
