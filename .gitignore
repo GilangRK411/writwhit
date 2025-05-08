@@ -1,0 +1,52 @@
+# ========================
+# Laravel (backend/)
+# ========================
+/backend/vendor
+/backend/node_modules
+/backend/public/storage
+/backend/storage/*.key
+/backend/.env
+/backend/.env.backup
+/backend/.env.production
+/backend/public/hot
+/backend/public/build
+/backend/.phpunit.cache
+/backend/Homestead.json
+/backend/Homestead.yaml
+/backend/auth.json
+/backend/npm-debug.log
+/backend/yarn-error.log
+/backend/.fleet
+/backend/.idea
+/backend/.vscode
+
+# ========================
+# Vue (frontend/)
+# ========================
+/frontend/node_modules
+/frontend/dist
+/frontend/dist-ssr
+/frontend/.DS_Store
+/frontend/*.local
+/frontend/npm-debug.log*
+/frontend/yarn-debug.log*
+/frontend/yarn-error.log*
+/frontend/pnpm-debug.log*
+/frontend/lerna-debug.log*
+
+# ========================
+# IDE/Editor files (root-level)
+/.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ========================
+# Logs (generic)
+/logs
+*.log
