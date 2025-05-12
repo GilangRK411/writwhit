@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Middleware;
+namespace App\Http\Middleware\MiddlewareToken;
 
 use Closure;
 use App\Models\UserToken;

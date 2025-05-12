@@ -15,7 +15,7 @@ class ArticleController extends Controller
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'content' => 'required|string',
-            'photo' => 'nullable|string',  // Base64
+            'photo' => 'nullable|string',  
             'tags' => 'nullable|array',
         ]);
 
@@ -26,11 +26,10 @@ class ArticleController extends Controller
         $article = Article::create([
             'title' => $request->title,
             'content' => $request->content,
-            'photo' => $request->photo,  // Foto dalam format base64
+            'photo' => $request->photo,
             'user_id' => auth()->id(),
         ]);
 
-        // Menambahkan tag jika ada
         if ($request->tags) {
             $tags = Tag::whereIn('id', $request->tags)->get();
             $article->tags()->attach($tags);
@@ -39,19 +38,17 @@ class ArticleController extends Controller
         return response()->json(['message' => 'Article created successfully!', 'article' => $article], 201);
     }
 
-    // Read Artikel
     public function index()
     {
         $articles = Article::with('tags', 'comments', 'likes')->get();
         return response()->json($articles);
     }
 
-    // Update Artikel
     public function update(Request $request, $id)
     {
         $article = Article::findOrFail($id);
 
-        $this->authorize('update', $article);  // Pastikan hanya pemilik artikel yang bisa mengedit
+        $this->authorize('update', $article);
 
         $article->update([
             'title' => $request->title,
