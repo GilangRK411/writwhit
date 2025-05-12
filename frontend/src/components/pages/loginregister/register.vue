@@ -59,7 +59,7 @@ export default {
       try {
         const response = await this.$axios.post('/register', this.form);
         alert('User registered successfully');
-        this.$router.push('/login');
+        this.$router.push('/api/login');
       } catch (error) {
         if (error.response) {
           this.error = error.response.data.message || 'Registration failed';

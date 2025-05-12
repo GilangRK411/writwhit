@@ -5,6 +5,7 @@ use App\Http\Controllers\LoginRegister\RegisterController;
 use App\Http\Controllers\LoginRegister\LoginController;
 use App\Http\Controllers\LoginRegister\LogoutController;
 use App\Http\Controllers\LoginRegister\MeController;
+use App\Http\Controllers\Token\RefreshToken;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\LikeController;
@@ -15,8 +16,12 @@ Route::post('register', [RegisterController::class, 'register']);
 Route::post('login', [LoginController::class, 'login']);
 Route::get('me', [MeController::class, 'me']);
 
+// Refresh Token
+Route::post('/refresh-token', [RefreshToken::class, 'refreshToken']);
+
 // Protected Routes
-Route::middleware('auth:api')->group(function () {
+Route::middleware(['auth:api', 'check.token.validity'])->group(function () {
+
 
     // Logout
     Route::post('logout', [LogoutController::class, 'logout']);
@@ -41,3 +46,4 @@ Route::middleware('auth:api')->group(function () {
         Route::delete('/', [LikeController::class, 'destroy']);
     });
 });
+
