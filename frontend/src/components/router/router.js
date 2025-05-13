@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import Home from '../pages/homepage.vue'
 import Register from '../pages/loginregister/register.vue'
 import Login from '../pages/loginregister/login.vue'
-import Dashboard from '../pages/dashboard/dashboard.vue'
+import Dashboard from '../pages/dashboard/medrium.vue'
 
 import { checkTokenExpiration, refreshToken, logout } from '../store/auth.js'
 
@@ -26,7 +26,7 @@ const routes = [
     meta: { guestOnly: true } // Hanya untuk user yang belum login
   },
   {
-    path: '/dashboard',
+    path: '/medrium',
     name: 'dashboard',
     component: Dashboard,
     meta: { requiresAuth: true } // Halaman yang membutuhkan autentikasi

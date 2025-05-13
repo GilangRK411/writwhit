@@ -46,7 +46,7 @@ export default {
         localStorage.setItem('access_token', response.data.access_token);
 
         // Redirect ke halaman setelah login (misalnya Home)
-        this.$router.push('/dashboard');
+        this.$router.push('/medrium');
       } catch (err) {
         // Menampilkan error jika login gagal
         this.error = err.response?.data?.message || 'Login gagal. Cek email dan password!';

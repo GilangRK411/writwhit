@@ -15,7 +15,7 @@
   
       <!-- Tombol untuk mencoba fitur atau mengakses halaman lain -->
       <div class="actions">
-        <router-link to="/profile">Go to Profile</router-link>
+        <router-link to="/login">Go to Login</router-link>
       </div>
     </div>
   </template>
