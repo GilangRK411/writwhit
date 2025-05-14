@@ -22,11 +22,6 @@ export function checkTokenExpiration(token) {
 // Fungsi untuk refresh token
 export async function refreshToken() {
   try {
-    const refreshToken = getRefreshTokenFromCookie()
-    if (!refreshToken) {
-      throw new Error('Refresh token not available')
-    }
-
     const response = await axios.post(
       `${API_URL}/refresh`,
       {},
@@ -38,31 +33,20 @@ export async function refreshToken() {
       }
     )
 
-    const newAccessToken = response.data.access_token
+    const newAccessToken = response.data.session_id
     if (!newAccessToken) {
       throw new Error('Invalid response from server')
     }
 
-    localStorage.setItem(TOKEN_KEY, newAccessToken)
+    localStorage.setItem('access_token', newAccessToken)
     return newAccessToken
   } catch (error) {
     console.error('Token refresh failed:', error)
-    logout() // Force logout on refresh failure
+    logout()
     throw new Error('Token refresh failed: ' + (error.response?.data?.message || error.message))
   }
 }
 
-// Fungsi untuk mengambil refresh token dari cookie
-export function getRefreshTokenFromCookie() {
-  try {
-    const cookies = document.cookie.split(';')
-    const cookie = cookies.find(c => c.trim().startsWith(`${REFRESH_TOKEN_COOKIE}=`))
-    return cookie ? decodeURIComponent(cookie.split('=')[1].trim()) : null
-  } catch (error) {
-    console.error('Error getting refresh token:', error)
-    return null
-  }
-}
 
 // Fungsi untuk menghapus token dan logout
 export function logout() {

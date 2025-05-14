@@ -10,7 +10,3 @@
 
   <Footer />
 </template>
-
-<style scoped>
-/* Biarkan kosong atau tambah styling layout global jika perlu */
-</style>

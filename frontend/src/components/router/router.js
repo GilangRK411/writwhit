@@ -17,13 +17,13 @@ const routes = [
     path: '/register',
     name: 'register',
     component: Register,
-    meta: { guestOnly: true } // Hanya untuk user yang belum login
+    meta: { guestOnly: false } // Hanya untuk user yang belum login
   },
   {
     path: '/login',
     name: 'login',
     component: Login,
-    meta: { guestOnly: true } // Hanya untuk user yang belum login
+    meta: { guestOnly: false } // Hanya untuk user yang belum login
   },
   {
     path: '/medrium',
@@ -41,41 +41,41 @@ const router = createRouter({
 
 // Global navigation guard
 router.beforeEach(async (to, from, next) => {
-  const isAuthenticated = localStorage.getItem('access_token')
+  let isAuthenticated = localStorage.getItem('access_token')
 
-  // Handle guest-only routes (login/register)
-  if (to.meta.guestOnly && isAuthenticated) {
-    return next({ name: 'dashboard' })
-  }
-
-  // Handle protected routes
   if (to.meta.requiresAuth) {
-    if (!isAuthenticated) {
-      return next({ name: 'login' })
-    }
-
     try {
-      const tokenExpiration = checkTokenExpiration(isAuthenticated)
-      
-      if (tokenExpiration) {
-        const newToken = await refreshToken()
-        if (!newToken) {
-          throw new Error('Failed to refresh token')
+      if (!isAuthenticated) {
+        // Try to refresh the token if access_token is missing
+        try {
+          const newToken = await refreshToken()
+          if (newToken) {
+            isAuthenticated = newToken
+          } else {
+            throw new Error('No new token')
+          }
+        } catch (refreshError) {
+          // Refresh failed, redirect to login
+          logout()
+          return next({ name: 'login', query: { redirect: to.fullPath } })
+        }
+      } else {
+        // If token exists, check expiration
+        const tokenExpiration = checkTokenExpiration(isAuthenticated)
+        if (tokenExpiration) {
+          const newToken = await refreshToken()
+          if (!newToken) {
+            throw new Error('Failed to refresh token')
+          }
         }
       }
       return next()
     } catch (error) {
-      console.error('Authentication error:', error)
       logout()
-      return next({ 
-        name: 'login',
-        query: { redirect: to.fullPath } // Simpan URL tujuan untuk redirect setelah login
-      })
+      return next({ name: 'login', query: { redirect: to.fullPath } })
     }
   }
 
-  // Allow access to public routes
   return next()
 })
-
 export default router

@@ -11,7 +11,7 @@ class Article extends Model
     use HasFactory;
 
     protected $fillable = [
-        'title', 'content', 'photo', 'user_id'
+        'title', 'content', 'user_id', 'category_id',
     ];
 
     public function user()
@@ -33,6 +33,12 @@ class Article extends Model
     {
         return $this->hasMany(Like::class);
     }
+
+    public function categories()
+    {
+        return $this->belongsTo(Category::class, 'article_category');
+    }
+
 }
 
 

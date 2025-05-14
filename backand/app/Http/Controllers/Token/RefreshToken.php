@@ -16,7 +16,7 @@ class RefreshToken extends Controller
     {
         try {
             // Get refresh token from cookie
-            $refreshToken = $request->cookie('auth_session');
+            $refreshToken = $request->cookie('refresh_token');
 
             if (!$refreshToken) {
                 return response()->json(['error' => 'Session expired'], 401);
@@ -41,8 +41,8 @@ class RefreshToken extends Controller
                 'session_id' => $newAccessToken,
                 'type' => 'bearer',
             ])->cookie(
-                'auth_session', $newRefreshToken, 60 * 24 * 7, // 7 days
-                '/', null, true, true, false, 'Strict'
+                'refresh_token', $newRefreshToken, 60 * 24 * 7, // 7 days
+                '/', null, app()->environment('production'), true, false, 'Strict'
             );
 
         } catch (TokenExpiredException $e) {

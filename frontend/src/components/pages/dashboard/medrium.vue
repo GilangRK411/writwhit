@@ -48,40 +48,23 @@
 </template>
 
 <script>
-export default {
-  name: "MediumClone",
-  data() {
-    return {
-      articles: [
-        {
-          image: "https://via.placeholder.com/800x400",
-          title: "Exploring the Future of AI: What You Need to Know",
-          description: "This article takes a deep dive into the current trends and future potential of artificial intelligence..."
-        },
-        {
-          image: "https://via.placeholder.com/800x400",
-          title: "The Rise of Remote Work: A New Era",
-          description: "With more companies embracing remote work, here's a look at the pros, cons, and what it means for the future..."
-        }
-      ],
-      tags: ["Technology", "Business", "AI", "Design", "Entrepreneurship"],
-      people: [
-        "John Doe - AI Enthusiast",
-        "Jane Smith - Tech Writer",
-        "Michael Lee - Startup Founder",
-        "Sarah Kim - UX Designer",
-        "Emily Clark - Digital Nomad"
-      ]
-    };
-  }
-};
 </script>
 
 <style scoped>
+/* Ensure body and html take up full height and remove margins */
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
 .container {
   font-family: 'Poppins', sans-serif;
   background: #f7f7f7;
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%; 
+  min-width: 100%;     
 }
 
 .header {
@@ -107,13 +90,18 @@ export default {
 }
 
 .main {
+  flex: 1; /* Allow main content area to grow and fill space */
   padding: 2rem 3rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
 }
 
 .content {
   display: flex;
   justify-content: space-between;
   gap: 2rem;
+  flex: 1;
 }
 
 .articles {
@@ -180,7 +168,9 @@ export default {
   padding: 1rem 2rem;
   font-size: 0.875rem;
   color: #555;
-  margin-top: 3rem;
   box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.05);
+  width: 100%;
+  position: relative;
+  bottom: 0;
 }
 </style>

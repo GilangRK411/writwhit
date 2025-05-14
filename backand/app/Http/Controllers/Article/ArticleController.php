@@ -18,6 +18,8 @@ class ArticleController extends Controller
             'content' => 'required|string',
             'photo' => 'nullable|string',
             'tags' => 'nullable|array',
+            'tags.*' => 'exists:tags,id',
+            'category_id' => 'required|exists:categories,id',
         ]);
 
         if ($validator->fails()) {
@@ -29,14 +31,17 @@ class ArticleController extends Controller
             'content' => $request->content,
             'photo' => $request->photo,
             'user_id' => auth()->id(),
+            'category_id' => $request->category_id,
         ]);
 
         if ($request->tags) {
-            $tags = Tag::whereIn('id', $request->tags)->get();
-            $article->tags()->attach($tags);
+            $article->tags()->sync($request->tags);
         }
 
-        return response()->json(['message' => 'Article created successfully!', 'article' => $article], 201);
+        return response()->json([
+            'message' => 'Article created successfully!',
+            'article' => $article->load('tags', 'category')
+        ], 201);
     }
 
     public function index()
@@ -51,13 +56,34 @@ class ArticleController extends Controller
 
         $this->authorize('update', $article);
 
+        $validator = Validator::make($request->all(), [
+            'title' => 'required|string|max:255',
+            'content' => 'required|string',
+            'photo' => 'nullable|string',
+            'tags' => 'nullable|array',
+            'tags.*' => 'exists:tags,id',
+            'category_id' => 'required|exists:categories,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
         $article->update([
             'title' => $request->title,
             'content' => $request->content,
             'photo' => $request->photo,
+            'category_id' => $request->category_id,
         ]);
 
-        return response()->json(['message' => 'Article updated successfully!', 'article' => $article]);
+        if ($request->tags) {
+            $article->tags()->sync($request->tags);
+        }
+
+        return response()->json([
+            'message' => 'Article updated successfully!',
+            'article' => $article->load('tags', 'category')
+        ]);
     }
 
     // Delete Artikel
