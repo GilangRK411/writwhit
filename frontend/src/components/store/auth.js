@@ -1,7 +1,6 @@
-import axios from 'axios'
+import axios from '../../axios.js'
 
 // Constants
-const API_URL = 'http://localhost:8000/api'
 const TOKEN_KEY = 'access_token'
 const REFRESH_TOKEN_COOKIE = 'refresh_token'
 
@@ -23,7 +22,7 @@ export function checkTokenExpiration(token) {
 export async function refreshToken() {
   try {
     const response = await axios.post(
-      `${API_URL}/refresh`,
+      `/api/refresh`,
       {},
       { 
         withCredentials: true,

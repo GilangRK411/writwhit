@@ -15,24 +15,27 @@ class RefreshToken extends Controller
     public function refreshToken(Request $request)
     {
         try {
-            // Get refresh token from cookie
             $refreshToken = $request->cookie('refresh_token');
 
             if (!$refreshToken) {
                 return response()->json(['error' => 'Session expired'], 401);
             }
 
-            // Set the refresh token and create new access token
+            // Decode refresh token untuk dapat user
+            $payload = JWTAuth::setToken($refreshToken)->getPayload();
+            $userId = $payload->get('sub'); // 'sub' biasanya berisi user ID
+
+            // Generate new access token
             JWTAuth::setToken($refreshToken);
             $newAccessToken = JWTAuth::refresh();
 
-            // Create new refresh token
+            // Generate new refresh token from new access token
             $newRefreshToken = JWTAuth::setToken($newAccessToken)->refresh();
 
-            // Update token in database
-            UserToken::where('token', $refreshToken)->update([
+            // Update access token di database berdasarkan user id
+            UserToken::where('user_id', $userId)->update([
                 'token' => $newAccessToken,
-                'expires_at' => now()->addHour()
+                'expires_at' => now()->addHour(),
             ]);
 
             Log::info('Session refreshed successfully');
@@ -41,7 +44,7 @@ class RefreshToken extends Controller
                 'session_id' => $newAccessToken,
                 'type' => 'bearer',
             ])->cookie(
-                'refresh_token', $newRefreshToken, 60 * 24 * 7, // 7 days
+                'refresh_token', $newRefreshToken, 60 * 24 * 7,
                 '/', null, app()->environment('production'), true, false, 'Strict'
             );
 

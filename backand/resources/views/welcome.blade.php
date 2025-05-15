@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Vue SPA</title>
-    @vite('resources/js/app.js')
+    <script src="{{ asset('js/app.js') }}"></script>
 </head>
 <body>
     <div id="app"></div>

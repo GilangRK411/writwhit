@@ -14,26 +14,31 @@ use App\Http\Controllers\Article\LikeController;
 use App\Http\Controllers\Article\TagController;
 use App\Http\Controllers\Token\CsrfTokenController;
 use Illuminate\Session\Middleware\StartSession;
+use App\Http\Controllers\User\UserController;
 
 // Public Authentication Routes
 Route::post('register', [RegisterController::class, 'register']);
 Route::post('login', [LoginController::class, 'login']);
-Route::get('me', [MeController::class, 'me']);
 
 // CSRF Token Endpoint
 Route::middleware([StartSession::class])->get('csrf-token', [CsrfTokenController::class, 'getToken']);
 
 // Token Refresh
-Route::post('refresh', [RefreshToken::class, 'refreshToken'])->middleware('csrf.token');
+Route::middleware([StartSession::class, 'csrf.token'])->post('refresh', [RefreshToken::class, 'refreshToken']);
+
 
 // Protected Routes
-Route::middleware(['auth:api', 'check.token.validity'])->group(function () {
+Route::middleware([StartSession::class, 'auth:api', 'check.token.validity'])->group(function () {
 
     // Authentication
     Route::post('logout', [LogoutController::class, 'logout'])->middleware('csrf.token');
 
     // User Dashboard
     Route::put('dashboard', [DashboardController::class, 'update'])->middleware('csrf.token');
+
+    // User Profile
+    Route::get('me', [UserController::class, 'getProfile']);
+    Route::get('photo', [UserController::class, 'getPhoto']);
 
     // Article Routes
     Route::prefix('articles')->group(function () {

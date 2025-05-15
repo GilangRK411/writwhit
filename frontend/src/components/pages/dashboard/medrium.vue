@@ -1,15 +1,6 @@
 <template>
   <div class="container">
     <!-- Header Section -->
-    <header class="header">
-      <a href="#" class="logo">MediumClone</a>
-      <nav class="nav-links">
-        <a href="#">Home</a>
-        <a href="#">Explore</a>
-        <a href="#">Write</a>
-        <a href="#">Sign In</a>
-      </nav>
-    </header>
 
     <!-- Main Content Section -->
     <main class="main">
@@ -40,10 +31,6 @@
       </div>
     </main>
 
-    <!-- Footer Section -->
-    <footer class="footer">
-      <p>&copy; 2025 MediumClone - All Rights Reserved</p>
-    </footer>
   </div>
 </template>
 
@@ -67,14 +54,6 @@ html, body {
   min-width: 100%;     
 }
 
-.header {
-  background: white;
-  padding: 1rem 2rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
 
 .logo {
   font-size: 1.5rem;
