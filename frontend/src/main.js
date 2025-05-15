@@ -1,8 +1,8 @@
 import { createApp } from 'vue';
- // import Vue from 'vue'
- // import VueMeta from 'vue-meta'
+// import Vue from 'vue'
+// import VueMeta from 'vue-meta'
 import App from './app.vue';
-import axios from './axios.js';
+import axios, { fetchCsrfToken } from './axios.js';
 import router from './components/router/router.js';
 import './assets/tailwind.css'
 
@@ -13,4 +13,7 @@ app.config.globalProperties.$axios = axios;
 
 app.use(router);
 
-app.mount('#app');
+// Fetch CSRF token before mounting the app
+fetchCsrfToken().then(() => {
+  app.mount('#app');
+});

@@ -12,61 +12,66 @@ use App\Http\Controllers\Article\CategoryController;
 use App\Http\Controllers\Article\CommentController;
 use App\Http\Controllers\Article\LikeController;
 use App\Http\Controllers\Article\TagController;
+use App\Http\Controllers\Token\CsrfTokenController;
+use Illuminate\Session\Middleware\StartSession;
 
 // Public Authentication Routes
 Route::post('register', [RegisterController::class, 'register']);
 Route::post('login', [LoginController::class, 'login']);
 Route::get('me', [MeController::class, 'me']);
 
+// CSRF Token Endpoint
+Route::middleware([StartSession::class])->get('csrf-token', [CsrfTokenController::class, 'getToken']);
+
 // Token Refresh
-Route::post('refresh', [RefreshToken::class, 'refreshToken']);
+Route::post('refresh', [RefreshToken::class, 'refreshToken'])->middleware('csrf.token');
 
 // Protected Routes
 Route::middleware(['auth:api', 'check.token.validity'])->group(function () {
 
     // Authentication
-    Route::post('logout', [LogoutController::class, 'logout']);
+    Route::post('logout', [LogoutController::class, 'logout'])->middleware('csrf.token');
 
     // User Dashboard
-    Route::put('dashboard', [DashboardController::class, 'update']);
+    Route::put('dashboard', [DashboardController::class, 'update'])->middleware('csrf.token');
 
     // Article Routes
     Route::prefix('articles')->group(function () {
         Route::get('/', [ArticleController::class, 'index']);
-        Route::post('/', [ArticleController::class, 'store']);
-        Route::put('{id}', [ArticleController::class, 'update']);
-        Route::delete('{id}', [ArticleController::class, 'destroy']);
+        Route::post('/', [ArticleController::class, 'store'])->middleware('csrf.token');
+        Route::put('{id}', [ArticleController::class, 'update'])->middleware('csrf.token');
+        Route::delete('{id}', [ArticleController::class, 'destroy'])->middleware('csrf.token');
 
         // Comments
         Route::prefix('{articleId}/comments')->group(function () {
-            Route::post('/', [CommentController::class, 'store']);
+            Route::post('/', [CommentController::class, 'store'])->middleware('csrf.token');
             Route::get('/', [CommentController::class, 'index']);
-            Route::delete('{commentId}', [CommentController::class, 'destroy']);
+            Route::delete('{commentId}', [CommentController::class, 'destroy'])->middleware('csrf.token');
         });
 
         // Likes
         Route::prefix('{articleId}/likes')->group(function () {
-            Route::post('/', [LikeController::class, 'store']);
+            Route::post('/', [LikeController::class, 'store'])->middleware('csrf.token');
             Route::get('/', [LikeController::class, 'index']);
-            Route::delete('/', [LikeController::class, 'destroy']);
+            Route::delete('/', [LikeController::class, 'destroy'])->middleware('csrf.token');
         });
     });
 
     // Category Routes
     Route::prefix('categories')->group(function () {
         Route::get('/', [CategoryController::class, 'index']);
-        Route::post('/', [CategoryController::class, 'store']);
+        Route::post('/', [CategoryController::class, 'store'])->middleware('csrf.token');
         Route::get('{id}', [CategoryController::class, 'show']);
-        Route::put('{id}', [CategoryController::class, 'update']);
-        Route::delete('{id}', [CategoryController::class, 'destroy']);
+        Route::put('{id}', [CategoryController::class, 'update'])->middleware('csrf.token');
+        Route::delete('{id}', [CategoryController::class, 'destroy'])->middleware('csrf.token');
     });
 
     // Tag Routes
     Route::prefix('tags')->group(function () {
         Route::get('/', [TagController::class, 'index']);
-        Route::post('/', [TagController::class, 'store']);
+        Route::post('/', [TagController::class, 'store'])->middleware('csrf.token');
         Route::get('{tag}', [TagController::class, 'show']);
-        Route::delete('{tag}', [TagController::class, 'destroy']);
+        Route::delete('{tag}', [TagController::class, 'destroy'])->middleware('csrf.token');
     });
 
 });
