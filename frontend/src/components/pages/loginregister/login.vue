@@ -22,6 +22,8 @@
 </template>
 
 <script>
+import { useAuthStore } from '../../store/auth'
+
 export default {
   data() {
     return {
@@ -30,28 +32,28 @@ export default {
         password: '',
       },
       error: null,
-      isLoading: false, // untuk handle loading state
+      isLoading: false,
     };
   },
   methods: {
     async loginUser() {
       this.isLoading = true;
-      this.error = null; // Reset error message sebelum login
+      this.error = null;
+      const authStore = useAuthStore();
 
       try {
         // Kirim data login ke backend menggunakan Axios
         const response = await this.$axios.post('/api/login', this.form, { withCredentials: true });
 
-        // Jika login sukses, simpan access token di localStorage
-        localStorage.setItem('access_token', response.data.access_token);
+        // Set access token in Pinia store
+        authStore.setAccessToken(response.data.access_token);
 
         // Redirect ke halaman setelah login (misalnya Home)
         this.$router.push('/medrium');
       } catch (err) {
-        // Menampilkan error jika login gagal
         this.error = err.response?.data?.message || 'Login gagal. Cek email dan password!';
       } finally {
-        this.isLoading = false; // Set loading ke false setelah selesai
+        this.isLoading = false;
       }
     }
   }

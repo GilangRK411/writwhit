@@ -1,71 +1,60 @@
+import { defineStore } from 'pinia'
 import axios from '../../axios.js'
+import { fetchCsrfToken } from '../../axios.js'
 
-// Constants
-const TOKEN_KEY = 'access_token'
-const REFRESH_TOKEN_COOKIE = 'refresh_token'
+let refreshPromise = null; // Module-scoped variable
 
-// Cek apakah token sudah kedaluwarsa (misal: token disimpan dalam bentuk JWT)
-export function checkTokenExpiration(token) {
-  try {
-    if (!token) return true
-    const payload = JSON.parse(atob(token.split('.')[1]))
-    const expirationTime = payload.exp * 1000
-    const currentTime = Date.now()
-    return expirationTime < currentTime
-  } catch (error) {
-    console.error('Error checking token expiration:', error)
-    return true
-  }
-}
-
-// Fungsi untuk refresh token
-export async function refreshToken() {
-  try {
-    const response = await axios.post(
-      `/api/refresh`,
-      {},
-      { 
-        withCredentials: true,
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest'
-        }
+export const useAuthStore = defineStore('auth', {
+  state: () => ({
+    accessToken: null
+  }),
+  actions: {
+    setAccessToken(token) {
+      this.accessToken = token
+    },
+    removeAccessToken() {
+      this.accessToken = null
+    },
+    checkTokenExpiration() {
+      try {
+        if (!this.accessToken) return true
+        const payload = JSON.parse(atob(this.accessToken.split('.')[1]))
+        const expirationTime = payload.exp * 1000
+        const currentTime = Date.now()
+        return expirationTime < currentTime
+      } catch (error) {
+        return true
       }
-    )
-
-    const newAccessToken = response.data.session_id
-    if (!newAccessToken) {
-      throw new Error('Invalid response from server')
+    },
+    async refreshToken() {
+      // If a refresh is already in progress, return the same promise
+      if (refreshPromise) return refreshPromise;
+      refreshPromise = (async () => {
+        try {
+          await fetchCsrfToken();
+          const response = await axios.post(
+            `/api/refresh`,
+            {},
+            { 
+              withCredentials: true
+            }
+          )
+          const newAccessToken = response.data.session_id
+          if (!newAccessToken) throw new Error('Invalid response from server')
+          this.setAccessToken(newAccessToken)
+          return newAccessToken
+        } catch (error) {
+          this.logout()
+          throw new Error('Token refresh failed: ' + (error.response?.data?.message || error.message))
+        } finally {
+          refreshPromise = null // Reset after completion
+        } 
+      })();
+      return refreshPromise;
+    },
+    logout() {
+      this.removeAccessToken()
+      document.cookie = `refresh_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; secure; samesite=strict`
     }
-
-    localStorage.setItem('access_token', newAccessToken)
-    return newAccessToken
-  } catch (error) {
-    console.error('Token refresh failed:', error)
-    logout()
-    throw new Error('Token refresh failed: ' + (error.response?.data?.message || error.message))
-  }
-}
-
-
-// Fungsi untuk menghapus token dan logout
-export function logout() {
-  try {
-    localStorage.removeItem(TOKEN_KEY)
-    // Set secure and httpOnly flags for cookie removal
-    document.cookie = `${REFRESH_TOKEN_COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; secure; samesite=strict`
-  } catch (error) {
-    console.error('Error during logout:', error)
-  }
-}
-
-// Fungsi untuk mendapatkan access token
-export function getAccessToken() {
-  return localStorage.getItem(TOKEN_KEY)
-}
-
-// Fungsi untuk menyimpan access token
-export function setAccessToken(token) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token)
-  }
-}
+  } 
+})

@@ -3,9 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\LoginRegister\LoginController;
 use App\Http\Controllers\LoginRegister\LogoutController;
-use App\Http\Controllers\LoginRegister\MeController;
 use App\Http\Controllers\LoginRegister\RegisterController;
-use App\Http\Controllers\Token\RefreshToken;
+use App\Http\Controllers\Token\RefreshTokenController;
 use App\Http\Controllers\User\DashboardController;
 use App\Http\Controllers\Article\ArticleController;
 use App\Http\Controllers\Article\CategoryController;
@@ -24,8 +23,7 @@ Route::post('login', [LoginController::class, 'login']);
 Route::middleware([StartSession::class])->get('csrf-token', [CsrfTokenController::class, 'getToken']);
 
 // Token Refresh
-Route::middleware([StartSession::class, 'csrf.token'])->post('refresh', [RefreshToken::class, 'refreshToken']);
-
+Route::middleware([StartSession::class, 'csrf.token'])->post('refresh', [RefreshTokenController::class, 'refreshToken']);
 
 // Protected Routes
 Route::middleware([StartSession::class, 'auth:api', 'check.token.validity'])->group(function () {

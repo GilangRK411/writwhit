@@ -9,6 +9,9 @@ use App\Models\UserToken;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
+use App\Models\RefreshToken;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Hash;
 
 class LoginController extends Controller
 {
@@ -46,6 +49,7 @@ class LoginController extends Controller
             try {
                 // Delete old tokens
                 UserToken::where('user_id', auth()->id())->delete();
+                RefreshToken::where('user_id', auth()->id())->delete();
                 Log::info('Old tokens deleted successfully');
 
                 // Set token expiration (1 hour for access token)
@@ -59,9 +63,20 @@ class LoginController extends Controller
                 ]);
                 Log::info('New token saved successfully');
 
-                // Create refresh token with longer expiration
-                $refreshToken = JWTAuth::setToken($token)->refresh();
-                Log::info('Refresh token created successfully');
+                // Create secure random refresh token
+                $refreshToken = Str::random(64);
+                $hashedRefreshToken = hash('sha256', $refreshToken);
+                $refreshTokenExpiration = now()->addDays(7);
+
+                // Store refresh token in DB
+                RefreshToken::create([
+                    'user_id' => auth()->id(),
+                    'refresh_token' => $hashedRefreshToken,
+                    'expires_at' => $refreshTokenExpiration,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+                Log::info('Refresh token created and stored successfully');
 
                 return response()->json([
                     'access_token' => $token,

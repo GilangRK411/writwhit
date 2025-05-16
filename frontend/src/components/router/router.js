@@ -4,9 +4,9 @@ import Register from '../pages/loginregister/register.vue'
 import Login from '../pages/loginregister/login.vue'
 import Dashboard from '../pages/dashboard/medrium.vue'
 
-import { checkTokenExpiration, refreshToken, logout } from '../store/auth.js'
+import { useAuthStore } from '../store/auth'
+import { getActivePinia } from 'pinia'
 
-// Define application routes
 const routes = [
   {
     path: '/',
@@ -17,23 +17,22 @@ const routes = [
     path: '/register',
     name: 'register',
     component: Register,
-    meta: { guestOnly: false } // Hanya untuk user yang belum login
+    meta: { guestOnly: true } 
   },
   {
     path: '/login',
     name: 'login',
     component: Login,
-    meta: { guestOnly: false } // Hanya untuk user yang belum login
+    meta: { guestOnly: true }
   },
   {
     path: '/medrium',
     name: 'dashboard',
     component: Dashboard,
-    meta: { requiresAuth: true } // Halaman yang membutuhkan autentikasi
+    meta: { requiresAuth: true } 
   }
 ]
 
-// Create router instance with web history mode
 const router = createRouter({
   history: createWebHistory(),
   routes
@@ -41,41 +40,20 @@ const router = createRouter({
 
 // Global navigation guard
 router.beforeEach(async (to, from, next) => {
-  let isAuthenticated = localStorage.getItem('access_token')
-
-  if (to.meta.requiresAuth) {
+  if (!getActivePinia()) return next()
+  const authStore = useAuthStore()
+  if (to.meta.requiresAuth && !authStore.accessToken) {
     try {
-      if (!isAuthenticated) {
-        // Try to refresh the token if access_token is missing
-        try {
-          const newToken = await refreshToken()
-          if (newToken) {
-            isAuthenticated = newToken
-          } else {
-            throw new Error('No new token')
-          }
-        } catch (refreshError) {
-          // Refresh failed, redirect to login
-          logout()
-          return next({ name: 'login', query: { redirect: to.fullPath } })
-        }
-      } else {
-        // If token exists, check expiration
-        const tokenExpiration = checkTokenExpiration(isAuthenticated)
-        if (tokenExpiration) {
-          const newToken = await refreshToken()
-          if (!newToken) {
-            throw new Error('Failed to refresh token')
-          }
-        }
+      await authStore.refreshToken()
+      if (authStore.accessToken) {
+        return next()
       }
-      return next()
-    } catch (error) {
-      logout()
+    } catch (e) {
+      authStore.logout()
       return next({ name: 'login', query: { redirect: to.fullPath } })
     }
   }
-
   return next()
 })
+
 export default router

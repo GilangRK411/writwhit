@@ -1,50 +1,51 @@
 <template>
-    <body>
-        <!-- Medrium -->
-        <div>
-            <div>
-                <h1>Medrium</h1>
-            </div>
-        </div>
+  <body>
+      <!-- Medrium -->
+      <div>
+          <div>
+              <h1>Medrium</h1>
+          </div>
+      </div>
 
-        <!-- Search Bar -->
-        <div>
-            <div>
-                <button>Search</button>
-            </div>
-        </div>
+      <!-- Search Bar -->
+      <div>
+          <div>
+              <button>Search</button>
+          </div>
+      </div>
 
-        <!-- Write Button -->
-        <div>
-            <div>
-                <img src="" alt="">
-                <div>
-                    <p>
+      <!-- Write Button -->
+      <div>
+          <div>
+              <img src="" alt="">
+              <div>
+                  <p>
 
-                    </p>
-                </div>
-            </div>
-        </div>
+                  </p>
+              </div>
+          </div>
+      </div>
 
-        <!-- Notification -->
-        <div>
-            <div>
-                <img src="" alt="">
-            </div>
+      <!-- Notification -->
+      <div>
+          <div>
+              <img src="" alt="">
+          </div>
 
-        </div>
+      </div>
 
-        <!-- Profile -->
-        <div>
-            <div v-if="photoUrl">
-                <img :src="photoUrl" alt="User Photo" />
-            </div>
-        </div>
-    </body>
+      <!-- Profile -->
+      <div>
+          <div v-if="photoUrl">
+              <img :src="photoUrl" alt="User Photo" />
+          </div>
+      </div>
+  </body>
 </template>
 
 <script>
 import axios from '../axios.js'
+import { useAuthStore } from './store/auth.js'
 
 export default {
   data() {
@@ -60,7 +61,8 @@ export default {
   methods: {
     async fetchUser() {
       try {
-        const token = localStorage.getItem('access_token');
+        const authStore = useAuthStore();
+        const token = authStore.accessToken;
         const res = await axios.get('/api/me', {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -73,7 +75,8 @@ export default {
     },
     async fetchPhoto() {
       try {
-        const token = localStorage.getItem('access_token');
+        const authStore = useAuthStore();
+        const token = authStore.accessToken;
         const res = await axios.get('/api/photo', {
           responseType: 'blob',
           headers: {
