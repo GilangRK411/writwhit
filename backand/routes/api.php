@@ -5,7 +5,7 @@ use App\Http\Controllers\LoginRegister\LoginController;
 use App\Http\Controllers\LoginRegister\LogoutController;
 use App\Http\Controllers\LoginRegister\RegisterController;
 use App\Http\Controllers\Token\RefreshTokenController;
-use App\Http\Controllers\User\DashboardController;
+use App\Http\Controllers\User\EditController;
 use App\Http\Controllers\Article\ArticleController;
 use App\Http\Controllers\Article\CategoryController;
 use App\Http\Controllers\Article\CommentController;
@@ -15,24 +15,24 @@ use App\Http\Controllers\Token\CsrfTokenController;
 use Illuminate\Session\Middleware\StartSession;
 use App\Http\Controllers\User\UserController;
 
+// CSRF Token Endpoint
+Route::middleware([StartSession::class])->get('csrf-token', [CsrfTokenController::class, 'getToken']);
+
 // Public Authentication Routes
 Route::post('register', [RegisterController::class, 'register']);
 Route::post('login', [LoginController::class, 'login']);
-
-// CSRF Token Endpoint
-Route::middleware([StartSession::class])->get('csrf-token', [CsrfTokenController::class, 'getToken']);
 
 // Token Refresh
 Route::middleware([StartSession::class, 'csrf.token'])->post('refresh', [RefreshTokenController::class, 'refreshToken']);
 
 // Protected Routes
-Route::middleware([StartSession::class, 'auth:api', 'check.token.validity'])->group(function () {
+Route::middleware([StartSession::class, 'inject.access.token', 'check.token.validity', 'refresh.token.reuse.detection'])->group(function () {
 
     // Authentication
     Route::post('logout', [LogoutController::class, 'logout'])->middleware('csrf.token');
 
     // User Dashboard
-    Route::put('dashboard', [DashboardController::class, 'update'])->middleware('csrf.token');
+    Route::put('dashboard', [EditController::class, 'update'])->middleware('csrf.token');
 
     // User Profile
     Route::get('me', [UserController::class, 'getProfile']);
@@ -78,4 +78,3 @@ Route::middleware([StartSession::class, 'auth:api', 'check.token.validity'])->gr
     });
 
 });
-

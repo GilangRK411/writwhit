@@ -6,12 +6,10 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use App\Models\UserToken;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 use App\Models\RefreshToken;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Hash;
 
 class LoginController extends Controller
 {
@@ -79,11 +77,13 @@ class LoginController extends Controller
                 Log::info('Refresh token created and stored successfully');
 
                 return response()->json([
-                    'access_token' => $token,
-                    'token_type' => 'bearer',
+                    'message' => 'Login successful',
                 ])->cookie(
-                    'refresh_token', $refreshToken, 60 * 24 * 7, // 7 days
-                    '/', null, true, true, false, 'Strict'
+                    'access_token', $token, 45,
+                    '/', null, app()->environment('production'), true, false, 'Strict'
+                )->cookie(
+                    'refresh_token', $refreshToken, 60 * 24,
+                    '/', null, app()->environment('production'), true, false, 'Strict'
                 );
 
             } catch (\Exception $e) {

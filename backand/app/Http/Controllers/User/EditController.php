@@ -8,14 +8,13 @@ use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
 use App\Models\Article;
 
-class DashboardController extends Controller
+class EditController extends Controller
 {
     // Menampilkan Dashboard dan Info User
     public function index(Request $request)
     {
         $user = auth()->user();
 
-        // Mengambil data artikel dan statistik
         $articles = Article::with('comments', 'likes')->where('user_id', $user->id)->get();
         $articleCount = $articles->count();
         $commentCount = $articles->flatMap->comments->count();

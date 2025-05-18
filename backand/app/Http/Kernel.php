@@ -52,6 +52,8 @@ class Kernel extends HttpKernel
      * @var array<string, class-string|string>
      */
     protected $middlewareAliases = [
+
+        // Middleware Auth
         'auth' => \App\Http\Middleware\Authenticate::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,
         'auth.session' => \Illuminate\Session\Middleware\AuthenticateSession::class,
@@ -62,7 +64,11 @@ class Kernel extends HttpKernel
         'signed' => \App\Http\Middleware\ValidateSignature::class,
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
+
+        // Middleware Token
         'check.token.validity' => \App\Http\Middleware\MiddlewareToken\CheckTokenValidity::class,
+        'inject.access.token' => \App\Http\Middleware\MiddlewareToken\InjectAccessTokenFromCookie::class,
         'csrf.token' => \App\Http\Middleware\MiddlewareToken\CsrfTokenMiddleware::class,
+        'refresh.token.reuse.detection' => \App\Http\Middleware\MiddlewareToken\RefreshTokenReuseDetection::class,
     ];
 }

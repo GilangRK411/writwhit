@@ -34,13 +34,27 @@ class RefreshTokenController extends Controller
         $tokenRecord->save();
 
         $user = $tokenRecord->user;
-        $newAccessToken = JWTAuth::fromUser($user);
 
-        // Update access token in user_tokens table
-        UserToken::where('user_id', $user->id)->update([
-            'token' => $newAccessToken,
-            'expires_at' => now()->addHour(),
-        ]);
+        $accessToken = $request->cookie('access_token');
+        $userTokenRecord = UserToken::where('user_id', $user->id)->first();
+        $shouldRefreshAccessToken = false;
+
+        if (!$accessToken || !$userTokenRecord || $userTokenRecord->token !== $accessToken || $userTokenRecord->expires_at <= now()) {
+            // Access token is missing, mismatched, or expired
+            $shouldRefreshAccessToken = true;
+        }
+
+        if ($shouldRefreshAccessToken) {
+            $accessToken = JWTAuth::fromUser($user);
+            // Update access token in user_tokens table
+            $userTokenRecord = UserToken::updateOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'token' => $accessToken,
+                    'expires_at' => now()->addHour(),
+                ]
+            );
+        }
 
         $newRefreshToken = Str::random(64);
         $hashedNewRefreshToken = hash('sha256', $newRefreshToken);
@@ -57,10 +71,13 @@ class RefreshTokenController extends Controller
         Log::info('Session refreshed successfully');
 
         return response()->json([
-            'session_id' => $newAccessToken,
+            'session_id' => $accessToken,
             'type' => 'bearer',
         ])->cookie(
-            'refresh_token', $newRefreshToken, 60 * 24 * 7,
+            'access_token', $accessToken, 45,
+            '/', null, app()->environment('production'), true, false, 'Strict'
+        )->cookie(
+            'refresh_token', $newRefreshToken, 60 * 24,
             '/', null, app()->environment('production'), true, false, 'Strict'
         );
     }

@@ -1,5 +1,6 @@
 <script setup>
 import { getCurrentInstance, computed } from 'vue'
+
 import Header from './components/header.vue'
 // import Footer from './components/footer.vue'
 

@@ -4,9 +4,9 @@ import Register from '../pages/loginregister/register.vue'
 import Login from '../pages/loginregister/login.vue'
 import Dashboard from '../pages/dashboard/medrium.vue'
 
-import { useAuthStore } from '../store/auth'
-import { getActivePinia } from 'pinia'
+import { checkTokenExpiration, refreshToken, logout } from '../store/auth.js'
 
+// Define application routes
 const routes = [
   {
     path: '/',
@@ -17,22 +17,23 @@ const routes = [
     path: '/register',
     name: 'register',
     component: Register,
-    meta: { guestOnly: true } 
+    meta: { guestOnly: false } // Hanya untuk user yang belum login
   },
   {
     path: '/login',
     name: 'login',
     component: Login,
-    meta: { guestOnly: true }
+    meta: { guestOnly: false } // Hanya untuk user yang belum login
   },
   {
     path: '/medrium',
     name: 'dashboard',
     component: Dashboard,
-    meta: { requiresAuth: true } 
+    meta: { requiresAuth: true } // Halaman yang membutuhkan autentikasi
   }
 ]
 
+// Create router instance with web history mode
 const router = createRouter({
   history: createWebHistory(),
   routes
@@ -40,20 +41,18 @@ const router = createRouter({
 
 // Global navigation guard
 router.beforeEach(async (to, from, next) => {
-  if (!getActivePinia()) return next()
-  const authStore = useAuthStore()
-  if (to.meta.requiresAuth && !authStore.accessToken) {
+  if (to.meta.requiresAuth) {
     try {
-      await authStore.refreshToken()
-      if (authStore.accessToken) {
-        return next()
-      }
-    } catch (e) {
-      authStore.logout()
-      return next({ name: 'login', query: { redirect: to.fullPath } })
+      // Try to check authentication by calling a protected endpoint
+      // If the user is not authenticated, this will throw
+      await refreshToken(); // This will refresh the token if possible, or throw if not
+      return next();
+    } catch (error) {
+      logout();
+      return next({ name: 'login', query: { redirect: to.fullPath } });
     }
   }
-  return next()
-})
+  return next();
+});
 
-export default router
+export default router;

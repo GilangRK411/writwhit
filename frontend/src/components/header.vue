@@ -1,9 +1,34 @@
 <template>
+
+
+  <!-- BEFORE LOGIN -->
+  <body>
+    <div>
+      <h1>MEDRIUM</h1>
+    </div>
+    <div>
+      <div>
+        <p>Our Story</p>
+      </div>
+    </div>
+    <div>
+      <div>
+        <p href="/register">Sign in</p>
+      </div>
+    </div>
+    <div>
+      <div>
+        <button href="/login">Join Us</button>
+      </div>
+    </div>
+  </body>
+
+  <!-- AFTER LOGIN -->
   <body>
       <!-- Medrium -->
       <div>
           <div>
-              <h1>Medrium</h1>
+              <h1>MEDRIUM</h1>
           </div>
       </div>
 
@@ -44,8 +69,7 @@
 </template>
 
 <script>
-import axios from '../axios.js'
-import { useAuthStore } from './store/auth.js'
+import axios from '../axios.js';
 
 export default {
   data() {
@@ -61,13 +85,7 @@ export default {
   methods: {
     async fetchUser() {
       try {
-        const authStore = useAuthStore();
-        const token = authStore.accessToken;
-        const res = await axios.get('/api/me', {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const res = await axios.get('/api/me');
         this.user = res.data;
       } catch (error) {
         console.error('Failed to fetch user:', error);
@@ -75,13 +93,8 @@ export default {
     },
     async fetchPhoto() {
       try {
-        const authStore = useAuthStore();
-        const token = authStore.accessToken;
         const res = await axios.get('/api/photo', {
           responseType: 'blob',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         });
         const blob = res.data;
         this.photoUrl = URL.createObjectURL(blob);

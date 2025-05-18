@@ -11,7 +11,14 @@ class UserController extends Controller
     public function getProfile() {
         $userId = auth()->id();
         $user = User::find($userId);
-        return response()->json($user);
+        if (!$user) {
+            return response()->json(['error' => 'User not found'], 404);
+        }
+        // Only return id, name, and email
+        return response()->json([
+            'id' => $user->id,
+            'name' => $user->name,
+        ]);
     }
 
     public function getPhoto()
