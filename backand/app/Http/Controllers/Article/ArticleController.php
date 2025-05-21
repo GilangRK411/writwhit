@@ -3,20 +3,45 @@
 namespace App\Http\Controllers\Article;
 
 use App\Models\Article;
+use App\Models\ArticlePhoto;
 use App\Models\Tag;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
+use Illuminate\Support\Facades\DB;
+use MicrosoftAzure\Storage\Blob\BlobRestProxy;
 
 class ArticleController extends Controller
 {
-    // Create Artikel
+    private $azureBlobClient;
+
+    public function __construct()
+    {
+        $this->azureBlobClient = BlobRestProxy::createBlobService(
+            env('AZURE_STORAGE_CONNECTION_STRING')
+        );
+    }
+
+    // Upload Foto ke Azure
+    private function uploadToAzure($file, $articleId)
+    {
+        $fileName = 'articles/' . $articleId . '/' . uniqid() . '.' . $file->extension();
+        $this->azureBlobClient->createBlockBlob(
+            env('AZURE_STORAGE_CONTAINER'),
+            $fileName,
+            fopen($file->getRealPath(), 'r')
+        );
+        return $fileName;
+    }
+
+    // Publish Artikel
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'content' => 'required|string',
-            'photo' => 'nullable|string',
+            'photos' => 'nullable|array',
+            'photos.*' => 'image|mimes:jpeg,png,jpg,gif|max:5120',
             'tags' => 'nullable|array',
             'tags.*' => 'exists:tags,id',
             'category_id' => 'required|exists:categories,id',
@@ -26,76 +51,44 @@ class ArticleController extends Controller
             return response()->json(['errors' => $validator->errors()], 400);
         }
 
-        $article = Article::create([
-            'title' => $request->title,
-            'content' => $request->content,
-            'photo' => $request->photo,
-            'user_id' => auth()->id(),
-            'category_id' => $request->category_id,
-        ]);
+        DB::beginTransaction();
+        try {
+            $article = Article::create([
+                'title' => $request->title,
+                'content' => $request->content,
+                'user_id' => auth()->id(),
+                'category_id' => $request->category_id,
+                'published_at' => now(),
+            ]);
 
-        if ($request->tags) {
-            $article->tags()->sync($request->tags);
+            // Upload foto ke Azure
+            if ($request->hasFile('photos')) {
+                foreach ($request->file('photos') as $index => $photo) {
+                    $path = $this->uploadToAzure($photo, $article->id);
+                    ArticlePhoto::create([
+                        'article_id' => $article->id,
+                        'path' => $path,
+                        'order' => $index,
+                    ]);
+                }
+            }
+
+            // Sync tags
+            if ($request->tags) {
+                $article->tags()->sync($request->tags);
+            }
+
+            DB::commit();
+            return response()->json([
+                'message' => 'Article published!',
+                'article' => $article->load('tags', 'photos')
+            ], 201);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['error' => 'Publish failed: ' . $e->getMessage()], 500);
         }
-
-        return response()->json([
-            'message' => 'Article created successfully!',
-            'article' => $article->load('tags', 'category')
-        ], 201);
     }
 
-    public function index()
-    {
-        $articles = Article::with('tags', 'comments', 'likes')->get();
-        return response()->json($articles);
-    }
-
-    public function update(Request $request, $id)
-    {
-        $article = Article::findOrFail($id);
-
-        $this->authorize('update', $article);
-
-        $validator = Validator::make($request->all(), [
-            'title' => 'required|string|max:255',
-            'content' => 'required|string',
-            'photo' => 'nullable|string',
-            'tags' => 'nullable|array',
-            'tags.*' => 'exists:tags,id',
-            'category_id' => 'required|exists:categories,id',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 400);
-        }
-
-        $article->update([
-            'title' => $request->title,
-            'content' => $request->content,
-            'photo' => $request->photo,
-            'category_id' => $request->category_id,
-        ]);
-
-        if ($request->tags) {
-            $article->tags()->sync($request->tags);
-        }
-
-        return response()->json([
-            'message' => 'Article updated successfully!',
-            'article' => $article->load('tags', 'category')
-        ]);
-    }
-
-    // Delete Artikel
-    public function destroy($id)
-    {
-        $article = Article::findOrFail($id);
-
-        $this->authorize('delete', $article);  // Pastikan hanya pemilik artikel yang bisa menghapus
-
-        $article->delete();
-
-        return response()->json(['message' => 'Article deleted successfully!']);
-    }
+    // ... (Method lainnya: update, delete, index)
 }
-

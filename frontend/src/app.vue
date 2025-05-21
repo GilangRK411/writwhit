@@ -1,11 +1,15 @@
 <script setup>
 import { getCurrentInstance, computed } from 'vue'
+import { useRoute } from 'vue-router'
 
 import Header from './components/header.vue'
-// import Footer from './components/footer.vue'
+import Footer from './components/footer.vue'
 
 const { appContext } = getCurrentInstance()
 const loading = computed(() => appContext.config.globalProperties.$loading?.value)
+
+const route = useRoute()
+const showFooter = computed(() => route.path !== '/write')
 </script>
 
 <template>
@@ -15,7 +19,7 @@ const loading = computed(() => appContext.config.globalProperties.$loading?.valu
   </div>
   <div v-else>
     <router-view />
-    <Footer />
+    <Footer v-if="showFooter" />
   </div>
 </template>
 

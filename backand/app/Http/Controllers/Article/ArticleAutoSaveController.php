@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Http\Controllers\Article;
+
+use App\Models\ArticleAutosave;
+use App\Models\Article;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use App\Http\Controllers\Controller;
+
+class ArticleAutoSaveController extends Controller
+{
+    // Auto-save Draft
+    public function store(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'title' => 'required|string|max:255',
+            'content' => 'required|string',
+            'article_id' => [
+                'nullable',
+                function ($attribute, $value, $fail) {
+                    if ($value !== null && !Article::where('id', $value)->exists()) {
+                        $fail('The selected article id is invalid.');
+                    }
+                },
+            ],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
+        try {
+            $autosave = ArticleAutosave::updateOrCreate(
+                [
+                    'user_id' => auth()->id(),
+                    'article_id' => $request->article_id,
+                ],
+                [
+                    'title' => $request->title,
+                    'content' => $request->content,
+                    'last_updated_at' => now(),
+                ]
+            );
+
+            return response()->json([
+                'message' => 'Draft saved!',
+                'draft' => $autosave,
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Auto-save failed: ' . $e->getMessage()], 500);
+        }
+    }
+
+    // Get Draft by User
+    public function index()
+    {
+        $drafts = ArticleAutosave::where('user_id', auth()->id())
+            ->latest('last_updated_at')
+            ->get();
+
+        return response()->json($drafts);
+    }
+
+    // Hapus Draft
+    public function destroy($id)
+    {
+        $draft = ArticleAutosave::where('user_id', auth()->id())
+            ->findOrFail($id);
+
+        $draft->delete();
+        return response()->json(['message' => 'Draft deleted!']);
+    }
+}

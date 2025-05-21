@@ -1,4 +1,5 @@
 import axios from '../../axios.js'
+import { authState } from './auth-state.js'
 
 export function checkTokenExpiration(token) {
   try {
@@ -13,30 +14,18 @@ export function checkTokenExpiration(token) {
   }
 }
 
-// Fungsi untuk refresh token
 export async function refreshToken() {
   try {
-    const response = await axios.post(
-      `/api/refresh`,
-      {},
-      { 
-        withCredentials: true,
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest'
-        }
-      }
-    )
-
+    const response = await axios.post('/api/refresh', {}, { withCredentials: true })
     const newAccessToken = response.data.session_id
-    if (!newAccessToken) {
-      throw new Error('Invalid response from server')
-    }
-
+    authState.accessToken = newAccessToken
+    authState.isAuthenticated = true
     return newAccessToken
   } catch (error) {
-    console.error('Token refresh failed:', error)
+    authState.accessToken = null
+    authState.isAuthenticated = false
     logout()
-    throw new Error('Token refresh failed: ' + (error.response?.data?.message || error.message))
+    throw error
   }
 }
 

@@ -3,8 +3,10 @@ import Home from '../pages/homepage.vue'
 import Register from '../pages/loginregister/register.vue'
 import Login from '../pages/loginregister/login.vue'
 import Dashboard from '../pages/dashboard/medrium.vue'
+import Write from '../pages/article/write.vue'
 
-import { checkTokenExpiration, refreshToken, logout } from '../store/auth.js'
+import { refreshToken, logout } from '../store/auth.js'
+import { authState } from '../store/auth-state.js' 
 
 // Define application routes
 const routes = [
@@ -30,6 +32,12 @@ const routes = [
     name: 'dashboard',
     component: Dashboard,
     meta: { requiresAuth: true } // Halaman yang membutuhkan autentikasi
+  },
+  {
+    path: '/write',
+    name: 'write',
+    component: Write,
+    meta: { requiresAuth: true } // Halaman yang membutuhkan autentikasi
   }
 ]
 
@@ -42,17 +50,19 @@ const router = createRouter({
 // Global navigation guard
 router.beforeEach(async (to, from, next) => {
   if (to.meta.requiresAuth) {
+    if (authState.isAuthenticated) {
+      return next()
+    }
     try {
-      // Try to check authentication by calling a protected endpoint
-      // If the user is not authenticated, this will throw
-      await refreshToken(); // This will refresh the token if possible, or throw if not
-      return next();
+      await refreshToken()
+      return next()
     } catch (error) {
-      logout();
-      return next({ name: 'login', query: { redirect: to.fullPath } });
+      logout()
+      return next({ name: 'login', query: { redirect: to.fullPath } })
     }
   }
-  return next();
-});
+  return next()
+})
+
 
 export default router;

@@ -1,0 +1,163 @@
+button.material-icons {
+  border: none;
+  background: none;
+  cursor: pointer;
+  outline: none;
+  padding: 4px;
+  margin: 0 2px;
+  font-family: 'Material Icons';
+  vertical-align: middle;
+}
+
+button.material-icons.bg-blue-100 {
+  box-shadow: 0 0 0 2px #3b82f6;
+}
+
+.editor-content, .no-background {
+  min-height: 500px;
+  border: 1px solid #e5e7eb; /* Tailwind gray-200 */
+  box-shadow: none;
+}
+
+/* Remove blue border/outline from paragraphs in the editor */
+.ProseMirror p {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Remove blue border on focus for the editor */
+.ProseMirror:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  padding-left: 0.5rem;
+  margin-left: 0.5rem;
+  border-left: 1.5px solid #e5e7eb;
+}
+.toolbar-group:first-child {
+  border-left: none;
+  margin-left: 0;
+  padding-left: 0;
+}
+
+.paged-container {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.paper-editor {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  width: 800px;
+  min-height: 1000px;
+  margin-left: 2rem;
+  padding: 2.5rem 2.5rem 2rem 2.5rem;
+  overflow: auto;
+  position: relative;
+  box-sizing: border-box;
+  /* For print: page break after each page */
+  page-break-after: always;
+  break-after: page;
+}
+
+.paper-editor:not(:last-child) {
+  margin-bottom: 2rem;
+}
+
+/* Optional: faint page break line for visual guidance */
+.paper-editor::after {
+  content: '';
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  opacity: 0.5;
+}
+
+/* Grammar highlighting */
+.ProseMirror .grammar-error {
+  background-color: rgba(253, 230, 138, 0.3);
+  border-bottom: 1px dashed #f59e0b;
+  position: relative;
+  cursor: pointer;
+}
+
+.ProseMirror .grammar-error:hover::after {
+  content: attr(data-grammar-message);
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  background: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  white-space: nowrap;
+  z-index: 100;
+  border: 1px solid #e5e7eb;
+}
+
+/* Error panel */
+.grammar-errors {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #f8f9fa;
+  border-radius: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.error-item {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #e9ecef;
+}
+
+.error-item:last-child {
+  border-bottom: none;
+}
+
+.grammar-controls {
+  margin: 0.5rem 0;
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Tambahkan di CSS */
+.grammar-error[data-category="Grammar"] {
+  border-bottom-color: #f59e0b; /* orange */
+}
+.grammar-error[data-category="Typography"] {
+  border-bottom-color: #10b981; /* green */
+}
+.grammar-error[data-category="Style"] {
+  border-bottom-color: #3b82f6; /* blue */
+}
+.grammar-error[data-category="Connection"] {
+  border-bottom-color: #ef4444; /* red */
+}
+
+/* Scrollbar styling */
+.grammar-errors-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.grammar-errors-container::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+.grammar-errors-container::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+
+.grammar-errors-container::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}

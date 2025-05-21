@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Session\Middleware\StartSession;
 use App\Http\Controllers\LoginRegister\LoginController;
 use App\Http\Controllers\LoginRegister\LogoutController;
 use App\Http\Controllers\LoginRegister\RegisterController;
@@ -12,8 +13,9 @@ use App\Http\Controllers\Article\CommentController;
 use App\Http\Controllers\Article\LikeController;
 use App\Http\Controllers\Article\TagController;
 use App\Http\Controllers\Token\CsrfTokenController;
-use Illuminate\Session\Middleware\StartSession;
 use App\Http\Controllers\User\UserController;
+use App\Http\Controllers\Article\ArticleAutoSaveController;
+
 
 // CSRF Token Endpoint
 Route::middleware([StartSession::class])->get('csrf-token', [CsrfTokenController::class, 'getToken']);
@@ -57,6 +59,13 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
             Route::post('/', [LikeController::class, 'store'])->middleware('csrf.token');
             Route::get('/', [LikeController::class, 'index']);
             Route::delete('/', [LikeController::class, 'destroy'])->middleware('csrf.token');
+        });
+
+        // Article Auto Save
+        Route::prefix('autosave')->group(function () {
+            Route::post('/', [ArticleAutoSaveController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [ArticleAutoSaveController::class, 'index']);
+            Route::delete('/{id}', [ArticleAutoSaveController::class, 'destroy'])->middleware('csrf.token');
         });
     });
 

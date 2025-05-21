@@ -6,79 +6,82 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use App\Models\UserToken;
-use Illuminate\Support\Facades\Log;
 use App\Models\RefreshToken;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class RefreshTokenController extends Controller
 {
     public function refreshToken(Request $request)
     {
-        $refreshToken = $request->cookie('refresh_token');
-        if (!$refreshToken) {
+        $rawRefreshToken = $request->cookie('refresh_token');
+
+        if (!$rawRefreshToken) {
             return response()->json(['error' => 'Session expired'], 401);
         }
 
-        $hashedToken = hash('sha256', $refreshToken);
-        $tokenRecord = RefreshToken::where('refresh_token', $hashedToken)
-            ->where('used', false)
-            ->where('expires_at', '>', now())
-            ->first();
+        $hashedRefreshToken = hash('sha256', $rawRefreshToken);
 
-        if (!$tokenRecord) {
-            return response()->json(['error' => 'Invalid or expired refresh token'], 401);
-        }
+        return DB::transaction(function () use ($hashedRefreshToken, $request) {
+            // Atomic update to avoid race condition
+            $updated = RefreshToken::where('refresh_token', $hashedRefreshToken)
+                ->where('used', false)
+                ->where('expires_at', '>', now())
+                ->lockForUpdate()
+                ->update(['used' => true]);
 
-        // Mark the old token as used
-        $tokenRecord->used = true;
-        $tokenRecord->save();
+            if ($updated === 0) {
+                return response()->json(['error' => 'Invalid or expired refresh token'], 401);
+            }
 
-        $user = $tokenRecord->user;
+            $tokenRecord = RefreshToken::where('refresh_token', $hashedRefreshToken)->firstOrFail();
+            $user = $tokenRecord->user;
 
-        $accessToken = $request->cookie('access_token');
-        $userTokenRecord = UserToken::where('user_id', $user->id)->first();
-        $shouldRefreshAccessToken = false;
+            // Validate IP & User-Agent consistency (optional for added security)
+            if (
+                $tokenRecord->ip_address !== $request->ip() ||
+                $tokenRecord->user_agent !== $request->userAgent()
+            ) {
+                Log::warning("Environment mismatch on refresh request for user_id: {$user->id}");
+                return response()->json(['error' => 'Token environment mismatch'], 401);
+            }
 
-        if (!$accessToken || !$userTokenRecord || $userTokenRecord->token !== $accessToken || $userTokenRecord->expires_at <= now()) {
-            // Access token is missing, mismatched, or expired
-            $shouldRefreshAccessToken = true;
-        }
+            $accessToken = $request->cookie('access_token');
+            $userTokenRecord = UserToken::where('user_id', $user->id)->first();
+            $shouldRefreshAccessToken = !$accessToken ||
+                !$userTokenRecord ||
+                $userTokenRecord->token !== $accessToken ||
+                $userTokenRecord->expires_at <= now();
 
-        if ($shouldRefreshAccessToken) {
-            $accessToken = JWTAuth::fromUser($user);
-            // Update access token in user_tokens table
-            $userTokenRecord = UserToken::updateOrCreate(
-                ['user_id' => $user->id],
-                [
-                    'token' => $accessToken,
-                    'expires_at' => now()->addHour(),
-                ]
-            );
-        }
+            if ($shouldRefreshAccessToken) {
+                $accessToken = JWTAuth::fromUser($user);
+                UserToken::updateOrCreate(
+                    ['user_id' => $user->id],
+                    [
+                        'token' => $accessToken,
+                        'expires_at' => now()->addHour(),
+                    ]
+                );
+            }
 
-        $newRefreshToken = Str::random(64);
-        $hashedNewRefreshToken = hash('sha256', $newRefreshToken);
+            $newRefreshToken = Str::random(64);
+            $hashedNewRefreshToken = hash('sha256', $newRefreshToken);
 
-        // Store new refresh token in DB
-        RefreshToken::create([
-            'user_id' => $user->id,
-            'refresh_token' => $hashedNewRefreshToken,
-            'expires_at' => now()->addDays(7),
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-        ]);
+            RefreshToken::create([
+                'user_id'     => $user->id,
+                'refresh_token' => $hashedNewRefreshToken,
+                'expires_at'  => now()->addDays(7),
+                'ip_address'  => $request->ip(),
+                'user_agent'  => $request->userAgent(),
+            ]);
 
-        Log::info('Session refreshed successfully');
-
-        return response()->json([
-            'session_id' => $accessToken,
-            'type' => 'bearer',
-        ])->cookie(
-            'access_token', $accessToken, 45,
-            '/', null, app()->environment('production'), true, false, 'Strict'
-        )->cookie(
-            'refresh_token', $newRefreshToken, 60 * 24,
-            '/', null, app()->environment('production'), true, false, 'Strict'
-        );
+            return response()->json([
+                'session_id' => $accessToken,
+                'type' => 'bearer',
+            ])
+            ->cookie('access_token', $accessToken, 45, '/', null, app()->environment('production'), true, false, 'Strict')
+            ->cookie('refresh_token', $newRefreshToken, 60 * 24, '/', null, app()->environment('production'), true, false, 'Strict');
+        });
     }
 }

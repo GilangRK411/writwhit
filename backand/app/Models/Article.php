@@ -5,18 +5,30 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Tag;
+use App\Models\ArticlePhoto;
+use App\Models\ArticleAutosave;
 
 class Article extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'title', 'content', 'user_id', 'category_id',
+        'title', 'content', 'published_at', 'user_id', 'category_id',
     ];
 
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function photos()
+    {
+        return $this->hasMany(ArticlePhoto::class);
+    }
+
+    public function autosaves()
+    {
+        return $this->hasMany(ArticleAutosave::class);
     }
 
     public function tags()
