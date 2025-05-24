@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Article;
 
 use App\Http\Controllers\Controller;
-use App\Models\Tag;
+use App\Models\ArticleTag;
 use Illuminate\Http\Request;
 
 class TagController extends Controller
@@ -11,29 +11,29 @@ class TagController extends Controller
     // Menampilkan semua tag
     public function index()
     {
-        return response()->json(Tag::all());
+        return response()->json(ArticleTag::all());
     }
 
     // Menyimpan tag baru
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|unique:tags|max:255',
+            'name' => 'required|unique:article_tags|max:255',
         ]);
 
-        $tag = Tag::create($request->only('name'));
+        $tag = ArticleTag::create($request->only('name'));
 
         return response()->json($tag, 201);
     }
 
     // Mengambil tag tertentu
-    public function show(Tag $tag)
+    public function show(ArticleTag $tag)
     {
         return response()->json($tag);
     }
 
     // Menghapus tag
-    public function destroy(Tag $tag)
+    public function destroy(ArticleTag $tag)
     {
         $tag->delete();
 

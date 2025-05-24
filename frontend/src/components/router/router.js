@@ -13,31 +13,32 @@ const routes = [
   {
     path: '/',
     name: 'home',
-    component: Home
+    component: Home,
+    meta: { guestOnly: true }
   },
   {
     path: '/register',
     name: 'register',
     component: Register,
-    meta: { guestOnly: false } // Hanya untuk user yang belum login
+    meta: { guestOnly: true }
   },
   {
     path: '/login',
     name: 'login',
     component: Login,
-    meta: { guestOnly: false } // Hanya untuk user yang belum login
+    meta: { guestOnly: true }
   },
   {
     path: '/medrium',
     name: 'dashboard',
     component: Dashboard,
-    meta: { requiresAuth: true } // Halaman yang membutuhkan autentikasi
+    meta: { requiresAuth: true }
   },
   {
     path: '/write',
     name: 'write',
     component: Write,
-    meta: { requiresAuth: true } // Halaman yang membutuhkan autentikasi
+    meta: { requiresAuth: true }
   }
 ]
 

@@ -72,10 +72,7 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
     // Category Routes
     Route::prefix('categories')->group(function () {
         Route::get('/', [CategoryController::class, 'index']);
-        Route::post('/', [CategoryController::class, 'store'])->middleware('csrf.token');
         Route::get('{id}', [CategoryController::class, 'show']);
-        Route::put('{id}', [CategoryController::class, 'update'])->middleware('csrf.token');
-        Route::delete('{id}', [CategoryController::class, 'destroy'])->middleware('csrf.token');
     });
 
     // Tag Routes
@@ -83,7 +80,6 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
         Route::get('/', [TagController::class, 'index']);
         Route::post('/', [TagController::class, 'store'])->middleware('csrf.token');
         Route::get('{tag}', [TagController::class, 'show']);
-        Route::delete('{tag}', [TagController::class, 'destroy'])->middleware('csrf.token');
     });
 
 });

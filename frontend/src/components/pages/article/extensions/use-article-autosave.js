@@ -7,6 +7,7 @@ export function useArticleAutoSave(editor, title) {
   const error = ref(null)
   const articleId = ref(null)
   const isOnline = ref(navigator.onLine)
+  const isSyncing = ref(false)
   let db = null
 
   // 1. Initialize IndexedDB
@@ -106,7 +107,7 @@ export function useArticleAutoSave(editor, title) {
           article_id: draft.articleId, // Match Laravel's expected field name
         })
         
-        articleId.value = response.data.article.id
+        articleId.value = response.data.draft.article_id
         await saveToIndexedDB('synced')
         console.log('Draft synced with server')
       }
@@ -115,6 +116,7 @@ export function useArticleAutoSave(editor, title) {
       throw e
     } finally {
       saving.value = false
+      isSyncing.value = false
     }
   }
 
@@ -207,6 +209,7 @@ export function useArticleAutoSave(editor, title) {
   const autoSaveToServer = debounce(async () => {
     if (!isOnline.value) return
     
+    isSyncing.value = true
     saving.value = true
     error.value = null
     try {

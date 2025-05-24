@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Article;
 
-use App\Models\Like;
+use App\Models\ArticleLike;
 use App\Models\Article;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;

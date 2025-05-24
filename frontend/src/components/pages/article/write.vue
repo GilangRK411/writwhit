@@ -229,6 +229,11 @@
           </div>
           <button @click="publishArticle" class="bg-blue-600 text-white px-4 py-2 rounded-md">
             Publish
+            <CategorySelector
+              v-if="showCategorySelector"
+              @close="showCategorySelector = false"
+              @submit="submitArticle"
+            />
           </button>
         </div>
       </div>
@@ -262,9 +267,10 @@ import { ToolbarButton } from './extensions/toolbar-button.js'
 import { GrammarExtension } from './extensions/grammar-extension.js'
 import { useArticleAutoSave } from './extensions/use-article-autosave.js'
 import { useGrammarCheck } from './extensions/use-grammar-checker.js'
+import CategorySelector from './Category-selector.vue'
 
 export default {
-  components: { EditorContent, ToolbarButton },
+  components: { EditorContent, ToolbarButton, CategorySelector },
   setup() {
     const title = ref('')
     const coverPhoto = ref(null)
@@ -324,7 +330,15 @@ export default {
     
     const autoGrammarCheck = ref(false)
 
-    //
+    // Category Selector and Submit
+    const showCategorySelector = ref(false)
+    const selectedCategories = ref([])
+
+    const publishArticle = () => {
+    showCategorySelector.value = true
+  }
+
+    // Editor
     const editor = new Editor({
       content: '',
       extensions: [
@@ -516,6 +530,31 @@ export default {
       editor.chain().focus().setHighlight({ color }).run()
     }
 
+    // Submit Article
+    const submitArticle = async (selected) => {
+      // selected is an array of category objects
+      selectedCategories.value = selected;
+      if (!selected || !Array.isArray(selected) || selected.length === 0) {
+        alert('Please select at least one category.');
+        return;
+      }
+      
+      const payload = {
+        title: title.value,
+        content: editor.getHTML(),
+        categories: selected.map(cat => cat.id), // send array of IDs
+      }
+      
+      try {
+        const response = await axios.post('/api/articles', payload)
+        alert('Article published!')
+        // Reset form if needed
+        emit('close') // Menutup modal setelah submit berhasil
+      } catch (e) {
+        alert('Failed to publish: ' + (e.response?.data?.message || e.message))
+      }
+    }
+
     // Attach drop event after mount
     onMounted(() => {
       // Inject font styles for custom fonts
@@ -638,7 +677,12 @@ export default {
       saving,
       error,
       loadDraft,
-      clearDraft
+      clearDraft,
+      // Category Selector and Submit
+      showCategorySelector,
+      selectedCategories,
+      publishArticle,
+      submitArticle,
     }
   },
 }

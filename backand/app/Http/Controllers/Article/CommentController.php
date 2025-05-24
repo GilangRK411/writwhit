@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers\Article;
 
-use App\Models\Comment;
+use App\Models\ArticleComment;
 use App\Models\Article;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;
 class CommentController extends Controller
 {

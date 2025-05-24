@@ -4,9 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Tag;
+use App\Models\ArticleTag;
 use App\Models\ArticlePhoto;
 use App\Models\ArticleAutosave;
+use App\Models\ArticleCategory;
+use App\Models\ArticleComment;
+use App\Models\ArticleLike;
 
 class Article extends Model
 {
@@ -31,26 +34,25 @@ class Article extends Model
         return $this->hasMany(ArticleAutosave::class);
     }
 
-    public function tags()
-    {
-        return $this->belongsToMany(Tag::class);
-    }
-
     public function comments()
     {
-        return $this->hasMany(Comment::class);
+        return $this->hasMany(ArticleComment::class);
     }
 
     public function likes()
     {
-        return $this->hasMany(Like::class);
+        return $this->hasMany(ArticleLike::class);
     }
 
     public function categories()
     {
-        return $this->belongsTo(Category::class, 'article_category');
+        return $this->belongsToMany(ArticleCategory::class, 'article_pivot_category', 'article_id', 'article_category_id');
     }
 
+    public function tags()
+    {
+        return $this->belongsToMany(ArticleTag::class, 'article_pivot_tag', 'article_id', 'article_tag_id');
+    }
 }
 
 
