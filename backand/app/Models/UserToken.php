@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-
+use App\Models\Users\User;
 class UserToken extends Model
 {
     protected $fillable = ['user_id', 'token', 'expires_at'];

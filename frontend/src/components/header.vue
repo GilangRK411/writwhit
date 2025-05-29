@@ -36,13 +36,12 @@
             <a href="/medrium">
               <img src="../assets/icon/Medrium.png" alt="Logo" class="w-14 h-14" />
             </a>
-            <button class="px-6 py-2 border rounded-md hover:bg-gray-100">Search</button>
           </div>
 
           <!-- Right Section: Write + Notification + Profile -->
           <div class="flex items-center gap-6">
             <!-- Write -->
-            <a href="/write" class="flex items-center gap-2 text-gray-700">
+            <a href="/create-books" class="flex items-center gap-2 text-gray-700">
               <img src="../assets/icon/write.png" alt="Write Icon" class="w-6 h-6" />
             </a>
 

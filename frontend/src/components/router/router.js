@@ -3,8 +3,9 @@ import Home from '../pages/homepage.vue'
 import Register from '../pages/loginregister/register.vue'
 import Login from '../pages/loginregister/login.vue'
 import Dashboard from '../pages/dashboard/medrium.vue'
-import Write from '../pages/article/write.vue'
-
+import Write from '../pages/article/novel/article-write.vue'
+import Books from '../pages/article/books/books.vue'
+import BookView from '../pages/view/book-view.vue'
 import { refreshToken, logout } from '../store/auth.js'
 import { authState } from '../store/auth-state.js' 
 
@@ -34,12 +35,29 @@ const routes = [
     component: Dashboard,
     meta: { requiresAuth: true }
   },
+
+  // CREATE
   {
-    path: '/write',
-    name: 'write',
+    path: '/write-a-novel',
+    name: 'write-a-novel',
     component: Write,
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/create-books',
+    name: 'create-books',
+    component: Books,
+    meta: { requiresAuth: true }
+  },
+
+  // VIEW
+  {
+    path: '/books/:id/:slug?',
+    name: 'book-view',
+    component: BookView,
+    meta: { requiresAuth: true }
   }
+  
 ]
 
 // Create router instance with web history mode

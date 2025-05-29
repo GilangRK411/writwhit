@@ -7,14 +7,23 @@ use App\Http\Controllers\LoginRegister\LogoutController;
 use App\Http\Controllers\LoginRegister\RegisterController;
 use App\Http\Controllers\Token\RefreshTokenController;
 use App\Http\Controllers\User\EditController;
-use App\Http\Controllers\Article\ArticleController;
-use App\Http\Controllers\Article\CategoryController;
-use App\Http\Controllers\Article\CommentController;
-use App\Http\Controllers\Article\LikeController;
-use App\Http\Controllers\Article\TagController;
-use App\Http\Controllers\Token\CsrfTokenController;
 use App\Http\Controllers\User\UserController;
-use App\Http\Controllers\Article\ArticleAutoSaveController;
+use App\Http\Controllers\User\UserFollowerController;
+// Article
+use App\Http\Controllers\Article\Write\ArticleController;
+use App\Http\Controllers\Article\Write\ArticleCommentController;
+use App\Http\Controllers\Article\Write\ArticleLikeController;
+use App\Http\Controllers\Article\Write\ArticleAutoSaveController;
+// Books
+use App\Http\Controllers\Article\books\BookController;
+use App\Http\Controllers\Article\books\BookCategoryController;
+use App\Http\Controllers\Article\books\BookCommentController;
+use App\Http\Controllers\Article\books\BookLikeController;
+use App\Http\Controllers\Article\books\BookTagController;
+use App\Http\Controllers\Article\books\BookRatingController;
+// Token
+use App\Http\Controllers\Token\CsrfTokenController;
+
 
 
 // CSRF Token Endpoint
@@ -26,6 +35,7 @@ Route::post('login', [LoginController::class, 'login']);
 
 // Token Refresh
 Route::middleware([StartSession::class, 'csrf.token'])->post('refresh', [RefreshTokenController::class, 'refreshToken']);
+
 
 // Protected Routes
 Route::middleware([StartSession::class, 'inject.access.token', 'check.token.validity', 'refresh.token.reuse.detection'])->group(function () {
@@ -39,9 +49,11 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
     // User Profile
     Route::get('me', [UserController::class, 'getProfile']);
     Route::get('photo', [UserController::class, 'getPhoto']);
+    Route::get('top-authors', [UserController::class, 'getTopAuthors']);
+
 
     // Article Routes
-    Route::prefix('articles')->group(function () {
+    Route::prefix('article')->group(function () {
         Route::get('/', [ArticleController::class, 'index']);
         Route::post('/', [ArticleController::class, 'store'])->middleware('csrf.token');
         Route::put('{id}', [ArticleController::class, 'update'])->middleware('csrf.token');
@@ -49,16 +61,16 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
 
         // Comments
         Route::prefix('{articleId}/comments')->group(function () {
-            Route::post('/', [CommentController::class, 'store'])->middleware('csrf.token');
-            Route::get('/', [CommentController::class, 'index']);
-            Route::delete('{commentId}', [CommentController::class, 'destroy'])->middleware('csrf.token');
+            Route::post('/', [ArticleCommentController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [ArticleCommentController::class, 'index']);
+            Route::delete('{commentId}', [ArticleCommentController::class, 'destroy'])->middleware('csrf.token');
         });
 
         // Likes
         Route::prefix('{articleId}/likes')->group(function () {
-            Route::post('/', [LikeController::class, 'store'])->middleware('csrf.token');
-            Route::get('/', [LikeController::class, 'index']);
-            Route::delete('/', [LikeController::class, 'destroy'])->middleware('csrf.token');
+            Route::post('/', [ArticleLikeController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [ArticleLikeController::class, 'index']);
+            Route::delete('/', [ArticleLikeController::class, 'destroy'])->middleware('csrf.token');
         });
 
         // Article Auto Save
@@ -69,17 +81,53 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
         });
     });
 
-    // Category Routes
-    Route::prefix('categories')->group(function () {
-        Route::get('/', [CategoryController::class, 'index']);
-        Route::get('{id}', [CategoryController::class, 'show']);
+    // Books Routes
+    Route::prefix('books')->group(function () {
+        // Category Routes
+        Route::prefix('category')->group(function () {
+            Route::get('/', [BookCategoryController::class, 'index']);
+            Route::get('/popular', [BookCategoryController::class, 'popular']);
+            Route::get('{book_category}', [BookCategoryController::class, 'show']);
+        });
+
+        // Tag Routes
+        Route::prefix('tags')->group(function () {
+            Route::get('/', [BookTagController::class, 'index']);
+            Route::post('/', [BookTagController::class, 'store'])->middleware('csrf.token');
+            Route::get('{book_tag}', [BookTagController::class, 'show']);
+            Route::post('/{tag}/click', [BookTagController::class, 'incrementClick']);
+        });
+
+        Route::get('/', [BookController::class, 'index']);
+        Route::post('/', [BookController::class, 'store'])->middleware('csrf.token');
+        Route::put('{id}', [BookController::class, 'update'])->middleware('csrf.token');
+        Route::delete('{id}', [BookController::class, 'destroy'])->middleware('csrf.token');
+        Route::get('{id}', [BookController::class, 'show']);
+
+        // Comments
+        Route::prefix('{bookId}/comments')->group(function () {
+            Route::post('/', [BookCommentController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [BookCommentController::class, 'index']);
+            Route::delete('{commentId}', [BookCommentController::class, 'destroy'])->middleware('csrf.token');
+        });
+
+        // Likes
+        Route::prefix('{bookId}/likes')->group(function () {
+            Route::post('/', [BookLikeController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [BookLikeController::class, 'index']);
+            Route::delete('/', [BookLikeController::class, 'destroy'])->middleware('csrf.token');
+        });
+
+        // Ratings
+        Route::prefix('{bookId}/ratings')->group(function () {
+            Route::post('/', [BookRatingController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [BookRatingController::class, 'index']);
+            Route::delete('/', [BookRatingController::class, 'destroy'])->middleware('csrf.token');
+        });
     });
 
-    // Tag Routes
-    Route::prefix('tags')->group(function () {
-        Route::get('/', [TagController::class, 'index']);
-        Route::post('/', [TagController::class, 'store'])->middleware('csrf.token');
-        Route::get('{tag}', [TagController::class, 'show']);
+    Route::prefix('user')->group(function () {
+        Route::post('/follow/{userId}', [UserFollowerController::class, 'follow'])->middleware('csrf.token');
+        Route::delete('/unfollow/{userId}', [UserFollowerController::class, 'unfollow'])->middleware('csrf.token');
     });
-
 });

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\LoginRegister;
 
-use App\Models\User;
+use App\Models\Users\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -19,6 +19,8 @@ class RegisterController extends Controller
             'password' => 'required|string|min:6',
             'birthdate' => 'nullable|date',
             'photo' => 'nullable|string',
+            'category_preferences' => 'nullable|array',
+            'category_preferences.*' => 'exists:book_categories,id',
         ]);
 
         if (!empty($validatedData['photo'])) {
@@ -36,6 +38,11 @@ class RegisterController extends Controller
             'photo' => $validatedData['photo'] ?? null,
         ]);
 
+        if (!empty($validatedData['category_preferences'])) {
+            $user->categoryPreferences()->sync($validatedData['category_preferences']);
+        }
+
         return response()->json(['message' => 'User registered successfully'], 201);
     }
+
 }

@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Models\User;
+use App\Models\Users\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
-use App\Models\Article;
+use App\Models\Articles\Article;
 
 class EditController extends Controller
 {

@@ -4,10 +4,16 @@ namespace App\Providers;
 
 
 
-use App\Models\Comment;
-use App\Policies\CommentPolicy;
-use App\Models\Like;
-use App\Policies\LikePolicy;
+use App\Models\Articles\ArticleComment;
+use App\Policies\Article\ArticleCommentPolicy;
+use App\Models\Articles\ArticleLike;
+use App\Policies\Article\ArticleLikePolicy;
+use App\Models\Books\BookComment;
+use App\Policies\Books\BookCommentPolicy;
+use App\Models\Books\BookLike;
+use App\Policies\Books\BookLikePolicy;
+use App\Models\Books\BookRating;
+use App\Policies\Books\BookRatingPolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 
 class AuthServiceProvider extends ServiceProvider
@@ -18,8 +24,11 @@ class AuthServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     protected $policies = [
-        Comment::class => CommentPolicy::class,
-        Like::class => LikePolicy::class,
+        BookComment::class => BookCommentPolicy::class,
+        BookLike::class => BookLikePolicy::class,
+        BookRating::class => BookRatingPolicy::class,
+        ArticleComment::class => ArticleCommentPolicy::class,
+        ArticleLike::class => ArticleLikePolicy::class,
     ];
 
     /**

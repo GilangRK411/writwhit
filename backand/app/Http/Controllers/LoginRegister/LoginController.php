@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 use App\Models\RefreshToken;
 use Illuminate\Support\Str;
+use App\Models\Users\User;
 
 class LoginController extends Controller
 {
@@ -48,7 +49,6 @@ class LoginController extends Controller
                 // Delete old tokens
                 UserToken::where('user_id', auth()->id())->delete();
                 RefreshToken::where('user_id', auth()->id())->delete();
-                Log::info('Old tokens deleted successfully');
 
                 // Set token expiration (1 hour for access token)
                 $tokenExpiration = now()->addHour();
@@ -59,7 +59,6 @@ class LoginController extends Controller
                     'token' => $token,
                     'expires_at' => $tokenExpiration
                 ]);
-                Log::info('New token saved successfully');
 
                 // Create secure random refresh token
                 $refreshToken = Str::random(64);
@@ -74,7 +73,6 @@ class LoginController extends Controller
                     'ip_address' => $request->ip(),
                     'user_agent' => $request->userAgent(),
                 ]);
-                Log::info('Refresh token created and stored successfully');
 
                 return response()->json([
                     'message' => 'Login successful',
