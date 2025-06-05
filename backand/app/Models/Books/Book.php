@@ -14,6 +14,7 @@ use App\Models\Pivot\BookCategoryPivot;
 use App\Models\Books\BookRating;
 use App\Models\Articles\Article;
 use App\Models\Users\User;
+use App\Events\BookRead;
 
 class Book extends Model
 {
@@ -22,6 +23,15 @@ class Book extends Model
     protected $fillable = [
         'title', 'description', 'language', 'user_id', 'total_read', 'total_articles', 'visibility', 'target_audience',
     ];
+
+    protected $appends = ['rating', 'average_rating'];
+
+
+    public function incrementRead()
+    {
+        $this->increment('total_read');
+        event(new BookRead($this));
+    }
 
     public function user()
     {
@@ -67,6 +77,11 @@ class Book extends Model
     public function ratings()
     {
         return $this->hasMany(BookRating::class);
+    }
+
+    public function getRatingAttribute()
+    {
+        return $this->ratings()->avg('rating') ?? 0;
     }
 
     // Untuk menghitung rata-rata rating

@@ -9,6 +9,7 @@ use App\Models\Books\Book;
 use App\Models\Books\BookCategory;
 use App\Observers\BookCategoryObserver;
 use App\Models\Pivot\BookCategoryPivot;
+use App\Observers\BookObserver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,5 +23,7 @@ class AppServiceProvider extends ServiceProvider
                 ->withTimestamps()
                 ->using(BookCategoryPivot::class);
         });
+
+        Book::observe(BookObserver::class);
     }
 }

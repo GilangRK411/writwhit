@@ -15,20 +15,13 @@ return [
     |
     */
 
-    'paths' => ['api/*', 'sanctum/csrf-cookie'],  // Menambahkan csrf-cookie untuk autentikasi Laravel Sanctum
-
-    'allowed_methods' => ['*'],  // Mengizinkan semua metode HTTP (GET, POST, dll)
-
-    'allowed_origins' => ['http://localhost:5173'],  // Gantilah dengan URL frontend kamu jika berbeda
-
+    'paths' => ['api/*', 'sanctum/csrf-cookie'],
+    'allowed_methods' => ['*'],
+    'allowed_origins' => ['http://localhost:5173', 'http://localhost:8080'], // tambahkan URL frontend kamu
     'allowed_origins_patterns' => [],
-
-    'allowed_headers' => ['*'],  // Mengizinkan semua header
-
+    'allowed_headers' => ['*'],
     'exposed_headers' => [],
-
     'max_age' => 0,
-
-    'supports_credentials' => true,  // Setel ke true jika menggunakan cookies atau sesi
+    'supports_credentials' => true,
 
 ];

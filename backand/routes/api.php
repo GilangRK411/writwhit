@@ -9,6 +9,8 @@ use App\Http\Controllers\Token\RefreshTokenController;
 use App\Http\Controllers\User\EditController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\UserFollowerController;
+// Profile
+use App\Http\Controllers\Profile\UserProfileController;
 // Article
 use App\Http\Controllers\Article\Write\ArticleController;
 use App\Http\Controllers\Article\Write\ArticleCommentController;
@@ -21,6 +23,8 @@ use App\Http\Controllers\Article\books\BookCommentController;
 use App\Http\Controllers\Article\books\BookLikeController;
 use App\Http\Controllers\Article\books\BookTagController;
 use App\Http\Controllers\Article\books\BookRatingController;
+// Arcs
+use App\Http\Controllers\Article\Arcs\ArcController;
 // Token
 use App\Http\Controllers\Token\CsrfTokenController;
 
@@ -37,14 +41,13 @@ Route::post('login', [LoginController::class, 'login']);
 Route::middleware([StartSession::class, 'csrf.token'])->post('refresh', [RefreshTokenController::class, 'refreshToken']);
 
 
+Route::get('books/category', [BookCategoryController::class, 'index']);
+
 // Protected Routes
 Route::middleware([StartSession::class, 'inject.access.token', 'check.token.validity', 'refresh.token.reuse.detection'])->group(function () {
 
     // Authentication
     Route::post('logout', [LogoutController::class, 'logout'])->middleware('csrf.token');
-
-    // User Dashboard
-    Route::put('dashboard', [EditController::class, 'update'])->middleware('csrf.token');
 
     // User Profile
     Route::get('me', [UserController::class, 'getProfile']);
@@ -85,7 +88,6 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
     Route::prefix('books')->group(function () {
         // Category Routes
         Route::prefix('category')->group(function () {
-            Route::get('/', [BookCategoryController::class, 'index']);
             Route::get('/popular', [BookCategoryController::class, 'popular']);
             Route::get('{book_category}', [BookCategoryController::class, 'show']);
         });
@@ -97,6 +99,8 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
             Route::get('{book_tag}', [BookTagController::class, 'show']);
             Route::post('/{tag}/click', [BookTagController::class, 'incrementClick']);
         });
+
+        Route::get('ratings', [BookRatingController::class, 'getUserRatings']);
 
         Route::get('/', [BookController::class, 'index']);
         Route::post('/', [BookController::class, 'store'])->middleware('csrf.token');
@@ -124,10 +128,23 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
             Route::get('/', [BookRatingController::class, 'index']);
             Route::delete('/', [BookRatingController::class, 'destroy'])->middleware('csrf.token');
         });
+
+        // Arcs Routes
+        Route::prefix('{bookId}/arcs')->group(function () {
+            Route::get('/', [ArcController::class, 'index']);
+            Route::post('/', [ArcController::class, 'store'])->middleware('csrf.token');
+            Route::get('{arcId}', [ArcController::class, 'show']);
+            Route::put('{arcId}', [ArcController::class, 'update'])->middleware('csrf.token');
+            Route::delete('{arcId}', [ArcController::class, 'destroy'])->middleware('csrf.token');
+        });
     });
+
+
 
     Route::prefix('user')->group(function () {
         Route::post('/follow/{userId}', [UserFollowerController::class, 'follow'])->middleware('csrf.token');
         Route::delete('/unfollow/{userId}', [UserFollowerController::class, 'unfollow'])->middleware('csrf.token');
+        Route::get('/{userId}', [UserProfileController::class, 'show']);
+        Route::put('/edit-profile/{userId}', [UserProfileController::class, 'update'])->middleware('csrf.token');
     });
 });

@@ -41,17 +41,13 @@
           <!-- Right Section: Write + Notification + Profile -->
           <div class="flex items-center gap-6">
             <!-- Write -->
-            <a href="/create-books" class="flex items-center gap-2 text-gray-700">
-              <img src="../assets/icon/write.png" alt="Write Icon" class="w-6 h-6" />
-            </a>
+            <WriteDropdown />
 
             <!-- Notification -->
             <img src="../assets/icon/Notifications.png" alt="Notification Icon" class="w-6 h-6" />
 
             <!-- Profile -->
-            <div v-if="photoUrl" class="w-10 h-10">
-              <img :src="photoUrl" alt="User Photo" class="w-full h-full rounded-full object-cover" />
-            </div>
+            <ProfileDropdown :photoUrl="photoUrl" :userId="user ? user.id.toString() : ''" />
           </div>
 
         </div>
@@ -62,8 +58,15 @@
 
 <script>
 import axios from '../axios.js';
+import ProfileDropdown from './header-extension/profile-dropdown.vue';
+import WriteDropdown from './header-extension/write-dropdown.vue';
+import { userState } from './store/auth-state.js';
 
 export default {
+  components: {
+    ProfileDropdown,
+    WriteDropdown
+  },
   data() {
     return {
       user: null,
@@ -73,28 +76,24 @@ export default {
   },
   mounted() {
     this.fetchUser();
-    this.fetchPhoto();
   },
   methods: {
     async fetchUser() {
       try {
         const res = await axios.get('/api/me');
         this.user = res.data;
+        if (this.user.photo) {
+          this.photoUrl = `https://medriumstorage.blob.core.windows.net/article-photos/${this.user.photo}`;
+        } else {
+          this.photoUrl = '';
+        }
+        userState.user = res.data; // update global state
       } catch (error) {
         console.error('Failed to fetch user:', error);
+        this.photoUrl = '';
+        userState.user = null;
       } finally {
         this.isLoading = false;  // selesai loading user
-      }
-    },
-    async fetchPhoto() {
-      try {
-        const res = await axios.get('/api/photo', {
-          responseType: 'blob',
-        });
-        const blob = res.data;
-        this.photoUrl = URL.createObjectURL(blob);
-      } catch (error) {
-        console.error('Failed to fetch photo:', error);
       }
     },
   },

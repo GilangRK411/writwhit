@@ -15,7 +15,6 @@ class BookCategoryObserver
         }
     }
 
-    // Trigger ketika relasi many-to-many di-detach (menghapus kategori dari buku)
     public function detached($pivotEvent)
     {
         if ($pivotEvent->relationName === 'books') {

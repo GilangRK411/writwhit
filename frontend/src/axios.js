@@ -1,5 +1,6 @@
 // axios.js
 import axios from 'axios';
+import Cookies from 'js-cookie';
 
 axios.defaults.baseURL = 'http://localhost:8000';
 axios.defaults.headers.common['Content-Type'] = 'application/json';
@@ -19,6 +20,13 @@ export async function fetchCsrfToken() {
 
 axios.interceptors.request.use(
   async (config) => {
+    // Set Authorization header setiap request
+    const accessToken = Cookies.get('access_token');
+    if (accessToken) {
+      config.headers['Authorization'] = 'Bearer ' + accessToken;
+    } else {
+      delete config.headers['Authorization'];
+    }
     if (['post', 'put', 'delete'].includes(config.method)) {
       if (!csrfToken) {
         await fetchCsrfToken();

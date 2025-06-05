@@ -3,11 +3,24 @@
 namespace App\Models\Arc;
 
 use Illuminate\Database\Eloquent\Model;
-use App\Models\User\User;
-use App\Models\Article\Article;
-use App\Models\Books\Books;
+use App\Models\Users\User;
+use App\Models\Books\Book;
 
 class Arcs extends Model
 {
-    protected $fillable = ['user_id', 'article_id', 'books_id', 'title', 'summary'];
+    protected $fillable = [
+        'books_id',
+        'title',
+        'summary',
+        'order_number',
+    ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function book() {
+        return $this->belongsTo(Book::class);
+    }
 }

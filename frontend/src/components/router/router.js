@@ -1,4 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { refreshToken, logout } from '../store/auth.js'
+import { authState } from '../store/auth-state.js' 
+// Pages
 import Home from '../pages/homepage.vue'
 import Register from '../pages/loginregister/register.vue'
 import Login from '../pages/loginregister/login.vue'
@@ -6,8 +9,7 @@ import Dashboard from '../pages/dashboard/medrium.vue'
 import Write from '../pages/article/novel/article-write.vue'
 import Books from '../pages/article/books/books.vue'
 import BookView from '../pages/view/book-view.vue'
-import { refreshToken, logout } from '../store/auth.js'
-import { authState } from '../store/auth-state.js' 
+import Profile from '../pages/profile/profile.vue'
 
 // Define application routes
 const routes = [
@@ -56,8 +58,15 @@ const routes = [
     name: 'book-view',
     component: BookView,
     meta: { requiresAuth: true }
+  },
+
+  // PROFILE
+  {
+    path: '/profile/:userId',
+    name: 'profile',
+    component: Profile,
+    meta: { requiresAuth: true }
   }
-  
 ]
 
 // Create router instance with web history mode

@@ -10,7 +10,7 @@ class BookCharacter extends Model
 {
     protected $table = 'book_characters';
 
-    protected $fillable = ['book_id', 'name', 'path'];
+    protected $fillable = ['book_id', 'name', 'role', 'description', 'path'];
 
     public function book()
     {

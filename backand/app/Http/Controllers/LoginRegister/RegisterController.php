@@ -7,9 +7,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use App\Http\Controllers\Controller;
+use App\Services\AzureStorageService;
+use Illuminate\Support\Facades\Validator;
 
 class RegisterController extends Controller
 {
+    private $azureStorageService;
+
+    public function __construct()
+    {
+        $this->azureStorageService = new AzureStorageService();
+    }
+
     public function register(Request $request)
     {
         $validatedData = $request->validate([
@@ -18,15 +27,14 @@ class RegisterController extends Controller
             'email' => 'required|email|unique:users',
             'password' => 'required|string|min:6',
             'birthdate' => 'nullable|date',
-            'photo' => 'nullable|string',
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
             'category_preferences' => 'nullable|array',
             'category_preferences.*' => 'exists:book_categories,id',
         ]);
 
-        if (!empty($validatedData['photo'])) {
-            if (!preg_match('/^data:image\/(\w+);base64,/', $validatedData['photo'])) {
-                return response()->json(['error' => 'Invalid base64 image format'], 422);
-            }
+        $photoPath = null;
+        if ($request->hasFile('photo')) {
+            $photoPath = $this->azureStorageService->upload($request->file('photo'), 'user-photos');
         }
 
         $user = User::create([
@@ -35,7 +43,7 @@ class RegisterController extends Controller
             'email' => $validatedData['email'],
             'password' => Hash::make($validatedData['password']),
             'birthdate' => $validatedData['birthdate'] ?? null,
-            'photo' => $validatedData['photo'] ?? null,
+            'photo' => $photoPath,
         ]);
 
         if (!empty($validatedData['category_preferences'])) {

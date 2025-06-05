@@ -99,11 +99,6 @@ class BookController extends Controller
             return $book;
         });
 
-        // Dispatch BookRead event for each book viewed
-        foreach ($books as $book) {
-            event(new BookRead($book));
-        }
-
         return response()->json([
             'books' => $books->items(),
             'pagination' => [
@@ -129,6 +124,7 @@ class BookController extends Controller
 
             return $fileName;
         } catch (ServiceException $e) {
+            Log::error('Azure upload error: ' . $e->getMessage());
             return null;
         }
     }
@@ -256,6 +252,7 @@ class BookController extends Controller
 
         } catch (\Exception $e) {
             DB::rollBack();
+            Log::error('Book store error: ' . $e->getMessage());
             return response()->json([
                 'error' => 'Failed to publish book. Please try again.',
                 'details' => $e->getMessage()
@@ -291,6 +288,14 @@ class BookController extends Controller
                 ->first();
 
             $book->user_rating = $userRating ? $userRating->rating : null;
+        }
+
+        // Tambahkan user_photo_url jika ada
+        $user = $book->user;
+        if ($user && $user->photo) {
+            $user->user_photo_url = 'https://medriumstorage.blob.core.windows.net/user-photos/' . $user->photo;
+        } else if ($user) {
+            $user->user_photo_url = null;
         }
 
         // Dispatch BookRead event

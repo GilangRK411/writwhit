@@ -3,8 +3,8 @@
     <div class="w-full max-w-md p-8 space-y-8 bg-white rounded-2xl shadow-xl">
       <div class="flex flex-col items-center">
         <div class="relative group mb-4">
-          <div v-if="form.photo" class="flex justify-center">
-            <img :src="form.photo" alt="Profile Preview" class="w-24 h-24 rounded-full object-cover border-4 border-gray-200 shadow-md" />
+          <div v-if="photoPreview" class="flex justify-center">
+            <img :src="photoPreview" alt="Profile Preview" class="w-24 h-24 rounded-full object-cover border-4 border-gray-200 shadow-md" />
           </div>
           <div v-else class="flex justify-center">
             <div class="w-24 h-24 rounded-full bg-gray-200 flex items-center justify-center text-gray-400 text-4xl border-4 border-gray-200 shadow-md">
@@ -117,6 +117,7 @@ export default {
         photo: null,
         category_preferences: []
       },
+      photoPreview: null,
       availableCategories: [],
       showCategoryPopup: false,
       isSubmitting: false,
@@ -136,22 +137,30 @@ export default {
     async registerUser() {
       this.error = null;
       this.isSubmitting = true;
-      
       try {
-        // First validate basic fields
         if (!this.form.name || !this.form.email || !this.form.password) {
           throw new Error('Please fill all required fields');
         }
-
-        // Show category popup if not already selected
         if (this.form.category_preferences.length === 0) {
           this.showCategoryPopup = true;
           this.isSubmitting = false;
           return;
         }
-
-        // Submit the form
-        const response = await this.$axios.post('/api/register', this.form);
+        const formData = new FormData();
+        for (const key in this.form) {
+          if (key === 'category_preferences') {
+            this.form.category_preferences.forEach((cat, idx) => {
+              formData.append(`category_preferences[${idx}]`, cat);
+            });
+          } else if (key === 'photo' && this.form.photo) {
+            formData.append('photo', this.form.photo);
+          } else if (this.form[key] !== null && this.form[key] !== undefined) {
+            formData.append(key, this.form[key]);
+          }
+        }
+        await this.$axios.post('/api/register', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
         this.$router.push('/login');
       } catch (error) {
         this.handleError(error);
@@ -162,13 +171,26 @@ export default {
     handleCategorySelection(selectedCategories) {
       this.form.category_preferences = selectedCategories;
       this.showCategoryPopup = false;
-      // Auto-submit after selection
       this.submitForm();
     },
     async submitForm() {
       try {
         this.isSubmitting = true;
-        const response = await this.$axios.post('/api/register', this.form);
+        const formData = new FormData();
+        for (const key in this.form) {
+          if (key === 'category_preferences') {
+            this.form.category_preferences.forEach((cat, idx) => {
+              formData.append(`category_preferences[${idx}]`, cat);
+            });
+          } else if (key === 'photo' && this.form.photo) {
+            formData.append('photo', this.form.photo);
+          } else if (this.form[key] !== null && this.form[key] !== undefined) {
+            formData.append(key, this.form[key]);
+          }
+        }
+        await this.$axios.post('/api/register', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
         this.$router.push('/login');
       } catch (error) {
         this.handleError(error);
@@ -192,17 +214,12 @@ export default {
     handlePhotoUpload(event) {
       const file = event.target.files[0];
       if (!file) return;
-
-      if (file.size > 2 * 1024 * 1024) { // 2MB limit
+      if (file.size > 2 * 1024 * 1024) {
         this.error = 'Image size should be less than 2MB';
         return;
       }
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        this.form.photo = reader.result; // base64 string
-      };
-      reader.readAsDataURL(file);
+      this.form.photo = file;
+      this.photoPreview = URL.createObjectURL(file);
     },
   },
 };
