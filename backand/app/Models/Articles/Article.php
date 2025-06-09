@@ -4,7 +4,7 @@ namespace App\Models\Articles;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Articles\ArticlePhoto;
+use App\Models\Paragraphs\Paragraph;
 use App\Models\Articles\ArticleAutosave;
 use App\Models\Articles\ArticleComment;
 use App\Models\Articles\ArticleLike;
@@ -24,9 +24,9 @@ class Article extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function photos()
+    public function paragraphs()
     {
-        return $this->hasMany(ArticlePhoto::class);
+        return $this->hasMany(Paragraph::class);
     }
 
     public function autosaves()

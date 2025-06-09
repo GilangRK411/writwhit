@@ -129,12 +129,36 @@
         photoFile: null
       });
   
+      // Load saved data from localStorage
+      const loadSavedData = () => {
+        const savedData = localStorage.getItem(`character_${props.modelValue.id || 'new'}`);
+        if (savedData) {
+          const parsedData = JSON.parse(savedData);
+          if (parsedData.photo) {
+            character.value.photo = parsedData.photo;
+            showPhoto.value = true;
+          }
+          if (parsedData.description) {
+            character.value.description = parsedData.description;
+            showDescription.value = true;
+          }
+          character.value.name = parsedData.name || '';
+        }
+      };
+  
       // Initialize with prop value
       if (props.modelValue) {
         character.value = { ...props.modelValue };
         if (character.value.photo) showPhoto.value = true;
         if (character.value.description) showDescription.value = true;
+        loadSavedData(); // Load saved data after initialization
       }
+  
+      // Save data to localStorage whenever it changes
+      watch(character, (newVal) => {
+        localStorage.setItem(`character_${props.modelValue.id || 'new'}`, JSON.stringify(newVal));
+        emit('update:modelValue', character.value);
+      }, { deep: true });
   
       const openFileInput = () => {
         fileInput.value.click();

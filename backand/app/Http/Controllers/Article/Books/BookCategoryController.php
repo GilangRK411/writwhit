@@ -94,10 +94,19 @@ class BookCategoryController extends Controller
         }
     }
 
-    public function show(BookCategory $book_category): JsonResponse
+    public function show($id): JsonResponse
     {
         try {
-            $book_category->load('book'); // oke, relasi belongsToMany
+            $book_category = BookCategory::findOrFail($id);
+
+            // Load books with their photos
+            $book_category->load(['book' => function($query) {
+                $query->select('books.id', 'books.title')
+                      ->with(['photos' => function($query) {
+                          $query->select('id', 'book_id', 'path');
+                      }]);
+            }]);
+
             return response()->json([
                 'success' => true,
                 'data' => $book_category

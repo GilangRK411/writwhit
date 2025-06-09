@@ -22,7 +22,6 @@ class UserProfileController extends Controller
             ], 404);
         }
 
-        // Return the profile data
         return response()->json([
             'data' => [
                 'id' => $user->id,
@@ -35,6 +34,15 @@ class UserProfileController extends Controller
                 'personal_website' => $user->personal_website,
                 'about' => $user->about,
                 'created_at' => $user->created_at,
+                'user_followers' => $user->followers ? $user->followers->count() : 0,
+                'following' => $user->following ? $user->following->count() : 0,
+                'following_users' => $user->following ? $user->following->map(function ($followingUser) {
+                    return [
+                        'id' => $followingUser->id,
+                        'username' => $followingUser->username,
+                        'photo' => $followingUser->photo
+                    ];
+                })->toArray() : []
             ]
         ]);
     }
@@ -75,16 +83,21 @@ class UserProfileController extends Controller
             }
 
             $user->update($validated);
-
-            // Refresh model untuk mendapatkan data terbaru dari database
             $user->refresh();
 
             return response()->json([
                 'message' => 'Profile updated successfully',
-                'data' => $user->only([
-                    'id', 'name', 'username', 'photo', 'book_count',
-                    'location', 'social_media', 'personal_website', 'about'
-                ])
+                'data' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'username' => $user->username,
+                    'photo' => $user->photo,
+                    'book_count' => $user->book_count,
+                    'location' => $user->location,
+                    'social_media' => $user->social_media,
+                    'personal_website' => $user->personal_website,
+                    'about' => $user->about,
+                ]
             ]);
 
         } catch (\Exception $e) {

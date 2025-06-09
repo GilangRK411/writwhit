@@ -41,7 +41,7 @@
           <!-- Right Section: Write + Notification + Profile -->
           <div class="flex items-center gap-6">
             <!-- Write -->
-            <WriteDropdown />
+            <WriteDropdown :userId="user ? user.id.toString() : ''" />
 
             <!-- Notification -->
             <img src="../assets/icon/Notifications.png" alt="Notification Icon" class="w-6 h-6" />

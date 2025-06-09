@@ -38,3 +38,22 @@
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
 }
+
+/* Custom Wattpad-like styling */
+.router-link-active {
+    @apply text-blue-700 font-semibold;
+  }
+  
+  /* Smooth hover transitions */
+  a, button {
+    @apply transition-colors duration-200;
+  }
+  
+  /* Book card hover effect */
+  .bg-white {
+    transition: transform 0.2s ease;
+  }
+  
+  .category-popover {
+    margin-top: -80px;
+  }

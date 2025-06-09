@@ -23,5 +23,4 @@ class UserFollower extends Model
     {
         return $this->belongsToMany(User::class, 'user_followers', 'follower_id', 'user_id');
     }
-
 }

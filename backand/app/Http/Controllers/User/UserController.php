@@ -12,7 +12,9 @@ class UserController extends Controller
 {
     public function getProfile() {
         $userId = auth()->id();
-        $user = User::withCount('followers')->find($userId);
+        $user = User::withCount('followers')
+            ->with('categoryPreferences')
+            ->find($userId);
 
         if (!$user) {
             return response()->json(['error' => 'User not found'], 404);
@@ -21,8 +23,9 @@ class UserController extends Controller
         return response()->json([
             'id' => $user->id,
             'username' => $user->username,
-            'photo' => $user->photo, // hanya path
-            'total_followers' => $user->followers_count
+            'photo' => $user->photo,
+            'total_followers' => $user->followers_count,
+            'category_preferences' => $user->categoryPreferences,
         ]);
     }
 

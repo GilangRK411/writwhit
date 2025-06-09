@@ -21,6 +21,11 @@ class User extends Authenticatable implements JWTSubject
         'username',
         'birthdate',
         'photo',
+        'about',
+        'location',
+        'social_media',
+        'personal_website',
+        'book_count',
     ];
 
     protected $hidden = [
@@ -59,9 +64,13 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(UserFollower::class, 'user_id');
     }
 
+    public function following()
+    {
+        return $this->belongsToMany(User::class, 'user_followers', 'follower_id', 'user_id');
+    }
     public function categoryPreferences()
-{
-    return $this->belongsToMany(BookCategory::class, 'user_category_preference_books');
-}
+    {
+        return $this->belongsToMany(BookCategory::class, 'user_category_preference_books');
+    }
 
 }

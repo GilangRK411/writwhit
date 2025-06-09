@@ -49,6 +49,13 @@
             </div>
             <span class="text-sm text-gray-700">by <span class="font-medium">{{ bookDisplay.owner.name }}</span></span>
           </div>
+
+          <!-- Tags -->
+          <div v-if="bookDisplay.tags && bookDisplay.tags.length" class="mt-4 flex flex-wrap gap-2">
+            <div v-for="tag in bookDisplay.tags" :key="tag.id" class="text-xs bg-gray-100 hover:bg-blue-100 text-gray-800 hover:text-blue-800 px-3 py-1 rounded-full">
+             #{{ tag.name }}
+            </div>
+          </div>
         </div>
 
         <!-- Book Info -->
@@ -223,9 +230,9 @@
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { userState } from '../../store/auth-state.js';
-import axios from '../../../axios';
-import Arcs from './arc/arcs.vue';
+import { userState } from '../../../store/auth-state.js';
+import axios from '../../../../axios';
+import Arcs from '../arc/arcs.vue';
 
 const route = useRoute();
 const bookId = route.params.id;
@@ -242,7 +249,8 @@ const bookDisplay = ref({
   description: '',
   mainCharacters: [],
   arcs: [],
-  owner: null
+  owner: null,
+  tags: []
 });
 
 const isOwner = ref(false); // Set this based on API response or auth state
@@ -294,7 +302,8 @@ const fetchBook = async () => {
         name: b.user.name,
         avatar: b.user.photo ? `https://medriumstorage.blob.core.windows.net/article-photos/${b.user.photo}` : null
       } : null,
-      user_id: b.user_id
+      user_id: b.user_id,
+      tags: Array.isArray(b.tags) ? b.tags : []
     };
 
     isOwner.value = b.is_owner || false;

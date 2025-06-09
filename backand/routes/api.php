@@ -6,7 +6,6 @@ use App\Http\Controllers\LoginRegister\LoginController;
 use App\Http\Controllers\LoginRegister\LogoutController;
 use App\Http\Controllers\LoginRegister\RegisterController;
 use App\Http\Controllers\Token\RefreshTokenController;
-use App\Http\Controllers\User\EditController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\UserFollowerController;
 // Profile
@@ -16,6 +15,9 @@ use App\Http\Controllers\Article\Write\ArticleController;
 use App\Http\Controllers\Article\Write\ArticleCommentController;
 use App\Http\Controllers\Article\Write\ArticleLikeController;
 use App\Http\Controllers\Article\Write\ArticleAutoSaveController;
+// Paragraphs
+use App\Http\Controllers\Article\Paragraps\ParagraphController;
+use App\Http\Controllers\Article\Paragraps\ParagraphCommentController;
 // Books
 use App\Http\Controllers\Article\books\BookController;
 use App\Http\Controllers\Article\books\BookCategoryController;
@@ -44,7 +46,7 @@ Route::middleware([StartSession::class, 'csrf.token'])->post('refresh', [Refresh
 Route::get('books/category', [BookCategoryController::class, 'index']);
 
 // Protected Routes
-Route::middleware([StartSession::class, 'inject.access.token', 'check.token.validity', 'refresh.token.reuse.detection'])->group(function () {
+Route::middleware([StartSession::class, 'security.headers', 'sanitize.request', 'inject.access.token', 'check.token.validity', 'refresh.token.reuse.detection', 'rate.limit'])->group(function () {
 
     // Authentication
     Route::post('logout', [LogoutController::class, 'logout'])->middleware('csrf.token');
@@ -84,18 +86,36 @@ Route::middleware([StartSession::class, 'inject.access.token', 'check.token.vali
         });
     });
 
+    Route::prefix('paragraphs')->group(function () {
+        Route::get('{paragraph}/comments', [ParagraphController::class, 'comments']);
+        Route::get('/', [ParagraphController::class, 'index']);
+        Route::patch('{paragraph}', [ParagraphController::class, 'update'])->middleware('csrf.token');
+        Route::delete('{paragraph}', [ParagraphController::class, 'destroy'])->middleware('csrf.token');
+        Route::post('/', [ParagraphController::class, 'store'])->middleware('csrf.token');
+
+        // Paragraph Comments Routes
+        Route::prefix('{paragraph}/comments')->group(function () {
+            Route::post('/', [ParagraphCommentController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [ParagraphCommentController::class, 'index']);
+            Route::patch('{comment}', [ParagraphCommentController::class, 'update'])->middleware('csrf.token');
+            Route::delete('{comment}', [ParagraphCommentController::class, 'destroy'])->middleware('csrf.token');
+        });
+    });
+
+
     // Books Routes
     Route::prefix('books')->group(function () {
         // Category Routes
         Route::prefix('category')->group(function () {
             Route::get('/popular', [BookCategoryController::class, 'popular']);
-            Route::get('{book_category}', [BookCategoryController::class, 'show']);
+            Route::get('{id}', [BookCategoryController::class, 'show'])->where('id', '[0-9]+');
         });
 
         // Tag Routes
         Route::prefix('tags')->group(function () {
             Route::get('/', [BookTagController::class, 'index']);
-            Route::post('/', [BookTagController::class, 'store'])->middleware('csrf.token');
+            Route::post('/', [BookTagController::class, 'store']);
+            Route::get('/search', [BookTagController::class, 'search']);
             Route::get('{book_tag}', [BookTagController::class, 'show']);
             Route::post('/{tag}/click', [BookTagController::class, 'incrementClick']);
         });

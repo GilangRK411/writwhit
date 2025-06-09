@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Article\Write;
 
 use App\Models\Articles\Article;
-use App\Models\Articles\ArticlePhoto;
+use App\Models\Paragraphs\Paragraph;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
@@ -36,26 +36,14 @@ class ArticleController extends Controller
         ]);
     }
 
-    // Upload Foto ke Azure
-    private function uploadToAzure($file, $articleId)
-    {
-        $fileName = 'articles/' . $articleId . '/' . uniqid() . '.' . $file->extension();
-        $this->azureBlobClient->createBlockBlob(
-            env('AZURE_STORAGE_CONTAINER'),
-            $fileName,
-            fopen($file->getRealPath(), 'r')
-        );
-        return $fileName;
-    }
 
-    // Publish Artikel
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
-            'content' => 'required|string',
-            'photos' => 'nullable|array',
-            'photos.*' => 'image|mimes:jpeg,png,jpg,gif|max:5120',
+            'blocks' => 'required|array',
+            'blocks.*.type' => 'required|in:paragraph,image,quote,heading',
+            'blocks.*.data' => 'required|array',
         ]);
 
         if ($validator->fails()) {
@@ -66,27 +54,24 @@ class ArticleController extends Controller
         try {
             $article = Article::create([
                 'title' => $request->title,
-                'content' => $request->content,
                 'user_id' => auth()->id(),
+                'arcs_id' => $request->arcs_id, // pastikan frontend mengirim ini
                 'published_at' => now(),
             ]);
 
-            // Upload foto ke Azure
-            if ($request->hasFile('photos')) {
-                foreach ($request->file('photos') as $index => $photo) {
-                    $path = $this->uploadToAzure($photo, $article->id);
-                    ArticlePhoto::create([
-                        'article_id' => $article->id,
-                        'path' => $path,
-                        'order' => $index,
-                    ]);
-                }
+            foreach ($request->blocks as $index => $block) {
+                Paragraph::create([
+                    'article_id' => $article->id,
+                    'type' => $block['type'],
+                    'data' => $block['data'],
+                    'order' => $index,
+                ]);
             }
 
             DB::commit();
             return response()->json([
                 'message' => 'Article published!',
-                'article' => $article->load('photos') // 'tags' tidak dimuat lagi
+                'article' => $article->load('paragraphs')
             ], 201);
 
         } catch (\Exception $e) {

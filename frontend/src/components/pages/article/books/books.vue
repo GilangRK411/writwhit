@@ -172,18 +172,25 @@
                     type="text"
                     @keydown.enter="addTag"
                     @keydown.backspace="handleBackspace"
-                    :disabled="story.tags.length >= 5"
+                    :disabled="story.tags.length >= 6"
                     class="w-full px-3 py-2 text-sm border border-gray-200 rounded-md focus:outline-none focus:ring-1 focus:ring-gray-400"
                     placeholder="Type and press enter"
                   >
-                  <div v-if="tagInput && filteredTags.length > 0" class="absolute z-10 mt-1 w-full bg-white shadow-lg rounded-md border border-gray-200 max-h-60 overflow-auto">
-                    <div 
-                      v-for="tag in filteredTags" 
-                      :key="tag"
-                      @click="selectTag(tag)"
-                      class="px-4 py-2 text-sm hover:bg-gray-50 cursor-pointer"
-                    >
-                      {{ tag }}
+                  <!-- Search Results Dropdown -->
+                  <div v-if="tagInput && (searchResults.length > 0 || isSearching)" 
+                       class="absolute z-10 mt-1 w-full bg-white shadow-lg rounded-md border border-gray-200 max-h-60 overflow-auto">
+                    <div v-if="isSearching" class="px-4 py-2 text-sm text-gray-500">
+                      Searching...
+                    </div>
+                    <div v-else>
+                      <div 
+                        v-for="tag in searchResults" 
+                        :key="tag.id"
+                        @click="selectTag(tag.name)"
+                        class="px-4 py-2 text-sm hover:bg-gray-50 cursor-pointer flex justify-between items-center"
+                      >
+                        <span>{{ tag.name }}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -207,13 +214,14 @@
 
             <div class="mb-6">
               <label class="block text-sm font-medium text-gray-700 mb-2">Language</label>
-              <input
+              <select
                 v-model="story.language"
-                type="text"
                 class="w-full px-3 py-2 text-sm border border-gray-200 rounded-md focus:outline-none focus:ring-1 focus:ring-gray-400"
-                placeholder="Language (e.g. English)"
-                maxlength="255"
               >
+                <option value="">Select a language</option>
+                <option value="en">English</option>
+                <option value="id">Indonesian</option>
+              </select>
             </div>
 
             <div class="border-t border-gray-100 pt-4">
@@ -253,9 +261,10 @@
 
 <script>
 import { ref, computed, onMounted, watch } from 'vue';
-import { useRouter } from 'vue-router'; // Tambahkan in
+import { useRouter } from 'vue-router';
 import axios from '../../../../axios';
 import CharacterEditor from './character-editor.vue';
+import debounce from 'lodash/debounce';
 
 export default {
   components: {
@@ -268,6 +277,8 @@ export default {
     const selectedCategory = ref('');
     const suggestedTags = ref([]);
     const category = ref([]);
+    const searchResults = ref([]);
+    const isSearching = ref(false);
     
     const story = ref({
       title: '',
@@ -281,6 +292,34 @@ export default {
       targetAudience: '',
       ageRating: 0,
     });
+
+    // Load saved data from localStorage
+    const loadSavedData = () => {
+      const savedData = localStorage.getItem('storyFormData');
+      if (savedData) {
+        const parsedData = JSON.parse(savedData);
+        // Handle cover image separately since it's a base64 string
+        if (parsedData.cover) {
+          story.value.cover = parsedData.cover;
+        }
+        // Handle other data
+        story.value = {
+          ...story.value,
+          ...parsedData,
+          cover: story.value.cover // Preserve the cover image
+        };
+      }
+    };
+
+    // Save data to localStorage whenever it changes
+    watch(story, (newVal) => {
+      localStorage.setItem('storyFormData', JSON.stringify(newVal));
+    }, { deep: true });
+
+    // Clear saved data after successful submission
+    const clearSavedData = () => {
+      localStorage.removeItem('storyFormData');
+    };
 
     const addCharacter = () => {
       story.value.characters.push({
@@ -359,7 +398,7 @@ export default {
       if (
         tag &&
         !story.value.tags.includes(tag) &&
-        story.value.tags.length < 5 // limit to 5
+        story.value.tags.length < 6 // limit to 6
       ) {
         story.value.tags.push(tag);
         tagInput.value = '';
@@ -370,11 +409,12 @@ export default {
       tag = String(tag); // Ensure tag is string
       if (
         !story.value.tags.includes(tag) &&
-        story.value.tags.length < 5 // limit to 5
+        story.value.tags.length < 6 // limit to 6
       ) {
         story.value.tags.push(tag);
+        tagInput.value = '';
+        searchResults.value = []; // Clear search results after selection
       }
-      tagInput.value = '';
     };
 
     const removeTag = (index) => {
@@ -405,6 +445,34 @@ export default {
         console.error('Error fetching tags:', error);
       }
     };
+
+    // Add debounced search function
+    const searchTags = debounce(async (query) => {
+      if (!query) {
+        searchResults.value = [];
+        return;
+      }
+
+      try {
+        isSearching.value = true;
+        const response = await axios.get(`/api/books/tags/search?query=${encodeURIComponent(query)}`);
+        searchResults.value = response.data.data || [];
+      } catch (error) {
+        console.error('Error searching tags:', error);
+        searchResults.value = [];
+      } finally {
+        isSearching.value = false;
+      }
+    }, 300);
+
+    // Watch for tag input changes
+    watch(tagInput, (newValue) => {
+      if (newValue.trim()) {
+        searchTags(newValue.trim());
+      } else {
+        searchResults.value = [];
+      }
+    });
 
     const saveStory = async () => {
       // Validation
@@ -480,6 +548,7 @@ export default {
           }
         });
 
+        clearSavedData(); // Clear saved data after successful submission
         resetForm();
 
         if (response.data && response.data.id) {
@@ -509,6 +578,7 @@ export default {
       };
       selectedCategory.value = '';
       tagInput.value = '';
+      clearSavedData(); // Clear saved data when form is reset
     };
 
     // Watch for ageRating changes to clear targetAudience if needed
@@ -524,6 +594,7 @@ export default {
     onMounted(() => {
       fetchCategory();
       fetchSuggestedTags();
+      loadSavedData(); // Load saved data when component mounts
     });
 
     return {
@@ -535,6 +606,8 @@ export default {
       availableCategory,
       suggestedTags,
       filteredTags,
+      searchResults,
+      isSearching,
       getCategoryName,
       openFileInput,
       handleCoverUpload,

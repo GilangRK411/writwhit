@@ -8,9 +8,9 @@ import Login from '../pages/loginregister/login.vue'
 import Dashboard from '../pages/dashboard/medrium.vue'
 import Write from '../pages/article/novel/article-write.vue'
 import Books from '../pages/article/books/books.vue'
-import BookView from '../pages/view/book-view.vue'
+import BookView from '../pages/view/book/book-view.vue'
 import Profile from '../pages/profile/profile.vue'
-
+import MyStory from '../pages/view/my-story/my-story.vue'
 // Define application routes
 const routes = [
   {
@@ -65,6 +65,12 @@ const routes = [
     path: '/profile/:userId',
     name: 'profile',
     component: Profile,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/my-story/:userId',
+    name: 'my-story',
+    component: MyStory,
     meta: { requiresAuth: true }
   }
 ]

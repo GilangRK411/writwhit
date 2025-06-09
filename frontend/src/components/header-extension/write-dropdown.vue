@@ -11,17 +11,25 @@
         <a href="/create-books" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Create New Story</a>
         
         <!-- My Stories -->
-        <a href="/my-stories" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">My Stories</a>
+        <a :href="`/my-story/${userId}`" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">My Stories</a>
       </div>
     </div>
   </template>
   
   <script>
+  import axios from '../../axios';
+
   export default {
     data() {
       return {
         isOpen: false
       };
+    },
+    props: {
+      userId: {
+        type: [String, Number],
+        required: true
+      },
     },
     methods: {
       toggleDropdown() {

@@ -70,5 +70,12 @@ class Kernel extends HttpKernel
         'inject.access.token' => \App\Http\Middleware\MiddlewareToken\InjectAccessTokenFromCookie::class,
         'csrf.token' => \App\Http\Middleware\MiddlewareToken\CsrfTokenMiddleware::class,
         'refresh.token.reuse.detection' => \App\Http\Middleware\MiddlewareToken\RefreshTokenReuseDetection::class,
+
+        // Middleware Rate Limit
+        'rate.limit' => \App\Http\Middleware\MiddlewareRateLimit\RateLimitMiddleware::class,
+
+        // Middleware Security
+        'security.headers' => \App\Http\Middleware\MiddlewareSecurity\SecurityHeadersMiddleware::class,
+        'sanitize.request' => \App\Http\Middleware\MiddlewareSecurity\SanitizeRequestMiddleware::class,
     ];
 }

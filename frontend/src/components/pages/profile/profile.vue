@@ -37,7 +37,7 @@
         
         <div class="flex gap-6 mt-4">
           <div class="text-center">
-            <p class="font-semibold">{{ profile.totalBooks }}</p>
+            <p class="font-semibold">{{ profile.book_count }}</p>
             <p class="text-sm text-gray-500">Works</p>
           </div>
           <div class="text-center">
@@ -45,8 +45,12 @@
             <p class="text-sm text-gray-500">Reading List</p>
           </div>
           <div class="text-center">
-            <p class="font-semibold">{{ profile.totalFollowers }}</p>
+            <p class="font-semibold">{{ profile.user_followers }}</p>
             <p class="text-sm text-gray-500">Followers</p>
+          </div>
+          <div class="text-center">
+            <p class="font-semibold">{{ profile.following }}</p>
+            <p class="text-sm text-gray-500">Following</p>
           </div>
         </div>
       </div>
@@ -76,6 +80,7 @@
             Reading List
           </button>
           <button 
+            v-if="isCurrentUser"
             @click="toggleEditMode"
             :class="{'border-black text-black': isEditing, 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': !isEditing}"
             class="whitespace-nowrap py-4 px-6 border-b-2 font-medium text-sm"
@@ -143,17 +148,29 @@
   
         <!-- Following Tab -->
         <div v-if="activeTab === 'following'" class="space-y-4">
-          <h2 class="text-xl font-semibold">Following</h2>
-          <div v-if="following.length > 0" class="grid grid-cols-2 md:grid-cols-3 gap-4">
-            <div v-for="user in following" :key="user.id" class="flex items-center space-x-3 p-2 hover:bg-gray-50 rounded">
-              <img :src="user.avatar || 'https://placehold.co/40x40'" class="w-10 h-10 rounded-full" alt="User avatar">
-              <div>
-                <p class="font-medium">{{ user.name }}</p>
-                <p class="text-sm text-gray-500">@{{ user.username }}</p>
+          <h2 class="text-xl font-semibold mb-6">Following</h2>
+          <div v-if="following.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div v-for="user in following" :key="user.id" 
+              class="flex items-center space-x-4 p-4 bg-white">
+              <img 
+                :src="user.photo ? `https://medriumstorage.blob.core.windows.net/article-photos/${user.photo}` : 'https://placehold.co/40x40'" 
+                :alt="user.username"
+                class="w-12 h-12 rounded-full object-cover border-2 border-gray-100"
+              >
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-medium text-gray-900 truncate">@{{ user.username }}</p>
+                <a 
+                  :href="`/profile/${user.id}`"
+                  class="text-xs text-blue-600 hover:text-blue-800"
+                >
+                  Lihat Profil
+                </a>
               </div>
             </div>
           </div>
-          <p v-else class="text-gray-500">Not following anyone yet.</p>
+          <div v-else class="text-center py-8">
+            <p class="text-gray-500">Belum mengikuti siapapun.</p>
+          </div>
         </div>
   
         <!-- Reading List Tab -->
@@ -191,10 +208,11 @@
   </template>
   
   <script>
-  import { ref, onMounted, reactive } from 'vue'
+  import { ref, onMounted, reactive, watch } from 'vue'
   import { useRoute } from 'vue-router'
   import axios from '../../../axios'
   import BookReadingList from './book-reading-list.vue'
+  import { userState } from '../../../components/store/auth-state.js'
   
   export default {
     components: {
@@ -206,6 +224,7 @@
       const showConfirmationModal = ref(false)
       const photoInput = ref(null)
       const photoPreview = ref('')
+      const isCurrentUser = ref(false)
 
       const route = useRoute()
       const userId = route.params.userId
@@ -216,9 +235,10 @@
         photo: '',
         about: '',
         location: '',
-        totalBooks: 0,
+        book_count: 0,
         readingListCount: 0,
-        totalFollowers: 0
+        user_followers: 0,
+        following: 0
       })
   
       const editForm = reactive({
@@ -234,11 +254,17 @@
       const following = ref([])
       const readingList = ref([])
   
+      // Watch untuk perubahan userState
+      watch(() => userState.user, (newUser) => {
+        isCurrentUser.value = newUser && newUser.id.toString() === userId
+      }, { immediate: true })
+  
       const fetchProfile = async (userId) => {
         try {
           const response = await axios.get(`/api/user/${userId}?_=${new Date().getTime()}`);
 
           Object.assign(profile, response.data.data);
+          following.value = response.data.data.following_users || [];
           Object.assign(editForm, {
             name: response.data.data.name,
             username: response.data.data.username,
@@ -250,15 +276,6 @@
           });
         } catch (error) {
           console.error('Error fetching profile:', error);
-        }
-      }
-  
-      const fetchFollowing = async () => {
-        try {
-          const response = await axios.get('/api/users/following')
-          following.value = response.data
-        } catch (error) {
-          console.error('Error fetching following:', error)
         }
       }
   
@@ -316,10 +333,13 @@
           formData.append('name', editForm.name.trim());
           formData.append('username', editForm.username.trim());
           
-          formData.append('about', editForm.about || '');
-          formData.append('location', editForm.location || '');
-          formData.append('social_media', editForm.social_media || '');
-          formData.append('personal_website', editForm.personal_website || '');
+          // Ensure about field is included even if empty
+          console.log('About value:', editForm.about);
+          console.log('Form data about:', formData.get('about'));
+          formData.append('about', editForm.about ? editForm.about.trim() : '');
+          formData.append('location', editForm.location ? editForm.location.trim() : '');
+          formData.append('social_media', editForm.social_media ? editForm.social_media.trim() : '');
+          formData.append('personal_website', editForm.personal_website ? editForm.personal_website.trim() : '');
           
           // Jika ada file foto
           if (editForm.photo instanceof File) {
@@ -372,7 +392,6 @@
   
       onMounted(() => {
         fetchProfile(userId)
-        fetchFollowing()
         fetchReadingList()
       })
   
@@ -392,7 +411,8 @@
         saveProfile,
         statusClasses,
         formatDate,
-        photoPreview
+        photoPreview,
+        isCurrentUser
       }
     }
   }
