@@ -15,7 +15,6 @@ class ArticleAutoSaveController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
-            'content' => 'required|string',
             'article_id' => [
                 'nullable',
                 function ($attribute, $value, $fail) {
@@ -24,6 +23,7 @@ class ArticleAutoSaveController extends Controller
                     }
                 },
             ],
+            'content' => 'nullable|string', // JSON string berisi content blocks
         ]);
 
         if ($validator->fails()) {

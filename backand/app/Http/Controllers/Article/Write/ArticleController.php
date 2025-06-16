@@ -41,42 +41,28 @@ class ArticleController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
-            'blocks' => 'required|array',
-            'blocks.*.type' => 'required|in:paragraph,image,quote,heading',
-            'blocks.*.data' => 'required|array',
+            'arcs_id' => 'required|exists:arcs,id',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
         }
 
-        DB::beginTransaction();
         try {
             $article = Article::create([
                 'title' => $request->title,
-                'user_id' => auth()->id(),
-                'arcs_id' => $request->arcs_id, // pastikan frontend mengirim ini
+                'arcs_id' => $request->arcs_id,
                 'published_at' => now(),
             ]);
 
-            foreach ($request->blocks as $index => $block) {
-                Paragraph::create([
-                    'article_id' => $article->id,
-                    'type' => $block['type'],
-                    'data' => $block['data'],
-                    'order' => $index,
-                ]);
-            }
-
-            DB::commit();
             return response()->json([
-                'message' => 'Article published!',
-                'article' => $article->load('paragraphs')
+                'message' => 'Article created successfully!',
+                'article' => $article,
+                'id' => $article->id
             ], 201);
 
         } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json(['error' => 'Publish failed: ' . $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to create article: ' . $e->getMessage()], 500);
         }
     }
 

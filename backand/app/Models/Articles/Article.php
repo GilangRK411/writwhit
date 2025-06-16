@@ -10,13 +10,14 @@ use App\Models\Articles\ArticleComment;
 use App\Models\Articles\ArticleLike;
 use App\Models\Books\Book;
 use App\Models\Users\User;
+use App\Models\Arc\Arcs;
 
 class Article extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'title', 'content', 'published_at', 'user_id', 'category_id',
+        'title', 'published_at', 'arcs_id',
     ];
 
     public function user()
@@ -45,9 +46,14 @@ class Article extends Model
     }
 
     public function book()
-{
-    return $this->belongsTo(Book::class);
-}
+    {
+        return $this->belongsTo(Book::class);
+    }
+
+    public function arc()
+    {
+        return $this->belongsTo(Arcs::class, 'arcs_id');
+    }
 }
 
 

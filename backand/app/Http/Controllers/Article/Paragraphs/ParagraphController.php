@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Http\Controllers\Article\Paragraphs;
+
+use App\Models\Paragraphs\Paragraph;
+use App\Models\Paragraphs\ParagraphDraft;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+class ParagraphController extends Controller
+{
+    public function update(Request $request, Paragraph $paragraph)
+    {
+        $request->validate([
+            'data' => 'required|array',
+        ]);
+
+        $paragraph->update([
+            'data' => $request->data // Eloquent casting akan handle konversi
+        ]);
+
+        return response()->json(['message' => 'Paragraph updated.']);
+    }
+
+    public function destroy(Paragraph $paragraph)
+    {
+        // Hapus semua draft terkait
+        ParagraphDraft::where('paragraph_id', $paragraph->id)->delete();
+
+        // Hapus paragraf utama
+        $paragraph->delete();
+
+        return response()->json(['message' => 'Paragraph and its drafts deleted.']);
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'article_id' => 'required|exists:articles,id',
+            'type' => 'required|in:paragraph,image,audio,quote,heading',
+            'data' => 'required|array',
+            'order' => 'required|integer',
+        ]);
+
+        $paragraph = Paragraph::create([
+            'article_id' => $request->article_id,
+            'type' => $request->type,
+            'data' => $request->data, // Eloquent casting akan handle konversi
+            'order' => $request->order
+        ]);
+
+        return response()->json([
+            'message' => 'Paragraph created.',
+            'paragraph' => $paragraph
+        ]);
+    }
+
+    public function bulkStore(Request $request)
+    {
+        $request->validate([
+            'paragraphs' => 'required|array',
+            'paragraphs.*.article_id' => 'required|exists:articles,id',
+            'paragraphs.*.type' => 'required|in:paragraph,image,audio,quote,heading',
+            'paragraphs.*.data' => 'required|array',
+            'paragraphs.*.order' => 'required|integer',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $createdParagraphs = [];
+
+            foreach ($request->paragraphs as $paragraphData) {
+                $paragraph = Paragraph::create([
+                    'article_id' => $paragraphData['article_id'],
+                    'type' => $paragraphData['type'],
+                    'data' => $paragraphData['data'], // Eloquent casting akan handle konversi
+                    'order' => $paragraphData['order']
+                ]);
+                $createdParagraphs[] = $paragraph;
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'message' => 'Paragraphs created successfully.',
+                'paragraphs' => $createdParagraphs,
+                'ids' => collect($createdParagraphs)->pluck('id')->toArray()
+            ], 201);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'error' => 'Failed to create paragraphs in bulk: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+}

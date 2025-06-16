@@ -261,20 +261,22 @@ class BookController extends Controller
     }
 
     // SHOW book details
-    public function show($id)
+    public function show($bookId)
     {
+        // Gunakan select() untuk hanya mengambil kolom yang diperlukan
         $book = Book::with([
-                'tags',
-                'photos',
-                'user',
-                'category',
-                'characters',
+                'tags:id,name',
+                'photos:id,book_id,path,order',
+                'user:id,name,photo',
+                'category:id,name',
+                'characters:id,book_id,name,role,description,path',
                 'ratings' => function($query) {
                     $query->select('book_id', DB::raw('AVG(rating) as average_rating'), DB::raw('COUNT(*) as total_ratings'))
                           ->groupBy('book_id');
                 }
             ])
-            ->findOrFail($id);
+            ->select('books.*') // Tambahkan kolom spesifik jika perlu
+            ->findOrFail($bookId);
 
         // Hitung average rating
         $book->average_rating = $book->ratings->isEmpty() ? 0 : round($book->ratings->first()->average_rating, 1);
@@ -285,17 +287,14 @@ class BookController extends Controller
         if (auth()->check()) {
             $userRating = BookRating::where('book_id', $book->id)
                 ->where('user_id', auth()->id())
-                ->first();
+                ->first(['rating']);
 
             $book->user_rating = $userRating ? $userRating->rating : null;
         }
 
         // Tambahkan user_photo_url jika ada
-        $user = $book->user;
-        if ($user && $user->photo) {
-            $user->user_photo_url = 'https://medriumstorage.blob.core.windows.net/user-photos/' . $user->photo;
-        } else if ($user) {
-            $user->user_photo_url = null;
+        if ($book->user && $book->user->photo) {
+            $book->user->user_photo_url = env('AZURE_STORAGE_URL') . '/user-photos/' . $book->user->photo;
         }
 
         // Dispatch BookRead event
@@ -305,4 +304,250 @@ class BookController extends Controller
             'book' => $book
         ]);
     }
+    public function userBooks(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'per_page' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
+        $query = Book::with([
+                'tags',
+                'photos',
+                'user',
+                'category',
+                'characters',
+                'ratings' => function($query) {
+                    $query->select('book_id', DB::raw('AVG(rating) as average_rating'), DB::raw('COUNT(*) as total_ratings'))
+                          ->groupBy('book_id');
+                }
+            ])
+            ->where('user_id', auth()->id())
+            ->orderBy('created_at', 'desc');
+
+        $perPage = $request->per_page ?? 10;
+        $books = $query->paginate($perPage);
+
+        $books->getCollection()->transform(function ($book) {
+            $book->average_rating = $book->ratings->isEmpty() ? 0 : round($book->ratings->first()->average_rating, 1);
+            $book->total_ratings = $book->ratings->isEmpty() ? 0 : $book->ratings->first()->total_ratings;
+            unset($book->ratings);
+            return $book;
+        });
+
+        return response()->json([
+            'books' => $books->items(),
+            'pagination' => [
+                'total' => $books->total(),
+                'per_page' => $books->perPage(),
+                'current_page' => $books->currentPage(),
+                'last_page' => $books->lastPage(),
+            ]
+        ]);
+    }
+
+    // UPDATE book
+    public function update(Request $request, $bookId)
+    {
+        $book = Book::where('id', $bookId)
+                    ->where('user_id', auth()->id())
+                    ->firstOrFail();
+
+        $validator = Validator::make($request->all(), [
+            'title' => 'sometimes|required|string|max:255',
+            'description' => 'sometimes|required|string',
+            'language' => 'sometimes|required|string|max:255',
+            'target_audience' => 'sometimes|required|string|in:teen,young_adult,adult',
+            'age_rating' => 'sometimes|required|integer|in:0,1',
+            'photos' => 'nullable|array|max:5',
+            'photos.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+            'tags' => 'nullable|array|max:10',
+            'tags.*' => 'string|max:255',
+            'category' => 'sometimes|required|array|min:1|max:3',
+            'category.*' => 'integer|exists:book_categories,id',
+            'characters' => 'nullable|string',
+            'deleted_photo_ids' => 'nullable|array',
+            'deleted_photo_ids.*' => 'integer|exists:book_photos,id,book_id,'.$bookId,
+            'deleted_character_ids' => 'nullable|array',
+            'deleted_character_ids.*' => 'integer|exists:book_characters,id,book_id,'.$bookId,
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        DB::beginTransaction();
+        try {
+            // Update basic book info
+            $bookData = [];
+            if ($request->has('title')) $bookData['title'] = $request->title;
+            if ($request->has('description')) $bookData['description'] = $request->description;
+            if ($request->has('language')) $bookData['language'] = $request->language;
+            if ($request->has('target_audience')) $bookData['target_audience'] = $request->target_audience;
+            if ($request->has('age_rating')) $bookData['age_rating'] = $request->age_rating;
+
+            if (!empty($bookData)) {
+                $book->update($bookData);
+            }
+
+            // Update category if provided
+            if ($request->has('category')) {
+                $book->category()->sync($request->category);
+            }
+
+            // Handle photo deletions
+            if ($request->has('deleted_photo_ids')) {
+                $photosToDelete = BookPhoto::where('book_id', $book->id)
+                                        ->whereIn('id', $request->deleted_photo_ids)
+                                        ->get();
+
+                foreach ($photosToDelete as $photo) {
+                    try {
+                        $this->azureBlobClient->deleteBlob(
+                            env('AZURE_STORAGE_CONTAINER'),
+                            $photo->path
+                        );
+                    } catch (ServiceException $e) {
+                        Log::error('Failed to delete Azure blob: ' . $e->getMessage());
+                    }
+                    $photo->delete();
+                }
+
+                // Update main photo if it was deleted
+                if ($photosToDelete->contains('path', $book->photos)) {
+                    $newMainPhoto = BookPhoto::where('book_id', $book->id)->first();
+                    $book->update(['photos' => $newMainPhoto ? $newMainPhoto->path : null]);
+                }
+            }
+
+            // Upload and save new book photos
+            if ($request->hasFile('photos')) {
+                $existingPhotosCount = BookPhoto::where('book_id', $book->id)->count();
+                $uploadedPhotos = [];
+
+                foreach ($request->file('photos') as $index => $photo) {
+                    $path = $this->uploadBookPhotoToAzure($photo, $book->id);
+                    if (!$path) throw new \Exception('Failed to upload book photo');
+
+                    $uploadedPhotos[] = [
+                        'book_id' => $book->id,
+                        'path' => $path,
+                        'order' => $existingPhotosCount + $index,
+                    ];
+
+                    // Set first uploaded photo as main if no main photo exists
+                    if (empty($book->photos)) {
+                        $book->update(['photos' => $path]);
+                    }
+                }
+
+                BookPhoto::insert($uploadedPhotos);
+            }
+
+            // Update tags if provided
+            if ($request->has('tags')) {
+                $tagIds = [];
+                foreach ($request->tags as $tagName) {
+                    $tag = BookTags::firstOrCreate(['name' => $tagName]);
+                    $tagIds[] = $tag->id;
+                }
+                $book->tags()->sync($tagIds);
+            }
+
+            // Handle character deletions
+            if ($request->has('deleted_character_ids')) {
+                $charactersToDelete = BookCharacter::where('book_id', $book->id)
+                                                ->whereIn('id', $request->deleted_character_ids)
+                                                ->get();
+
+                foreach ($charactersToDelete as $character) {
+                    if ($character->path) {
+                        try {
+                            $this->azureBlobClient->deleteBlob(
+                                env('AZURE_STORAGE_CONTAINER'),
+                                $character->path
+                            );
+                        } catch (ServiceException $e) {
+                            Log::error('Failed to delete character photo from Azure: ' . $e->getMessage());
+                        }
+                    }
+                    $character->delete();
+                }
+            }
+
+            // Handle character updates/additions
+            if ($request->has('characters')) {
+                $characters = json_decode($request->characters, true);
+
+                foreach ($characters as $index => $characterData) {
+                    if (empty($characterData['name'])) {
+                        continue; // Skip characters without name
+                    }
+
+                    // Update existing character or create new one
+                    if (isset($characterData['id'])) {
+                        $character = BookCharacter::where('book_id', $book->id)
+                                                ->where('id', $characterData['id'])
+                                                ->first();
+
+                        if ($character) {
+                            $character->update([
+                                'name' => $characterData['name'],
+                                'role' => $characterData['role'] ?? null,
+                                'description' => $characterData['description'] ?? null,
+                            ]);
+                        }
+                    } else {
+                        $character = new BookCharacter([
+                            'book_id' => $book->id,
+                            'name' => $characterData['name'],
+                            'role' => $characterData['role'] ?? null,
+                            'description' => $characterData['description'] ?? null,
+                        ]);
+
+                        $character->save();
+                    }
+
+                    // Handle character photo upload if provided
+                    $photoFile = $request->file("character_photos.$index");
+                    if ($photoFile && $photoFile->isValid()) {
+                        // Delete old photo if exists
+                        if ($character->path) {
+                            try {
+                                $this->azureBlobClient->deleteBlob(
+                                    env('AZURE_STORAGE_CONTAINER'),
+                                    $character->path
+                                );
+                            } catch (ServiceException $e) {
+                                Log::error('Failed to delete old character photo: ' . $e->getMessage());
+                            }
+                        }
+
+                        $path = $this->uploadCharacterPhotoToAzure($photoFile, $book->id);
+                        if (!$path) throw new \Exception('Failed to upload character photo');
+                        $character->update(['path' => $path]);
+                    }
+                }
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'message' => 'Book updated successfully!',
+                'book' => $book->fresh(['tags', 'photos', 'category', 'characters'])
+            ]);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Book update error: ' . $e->getMessage());
+            return response()->json([
+                'error' => 'Failed to update book. Please try again.',
+                'details' => $e->getMessage()
+            ], 500);
+        }
+    }
 }
+

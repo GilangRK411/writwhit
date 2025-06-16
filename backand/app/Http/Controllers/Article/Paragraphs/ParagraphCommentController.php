@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Article\Paragraps;
+namespace App\Http\Controllers\Article\Paragraphs;
 
 use App\Http\Controllers\Controller;
 use App\Models\Paragraphs\ParagraphComment;

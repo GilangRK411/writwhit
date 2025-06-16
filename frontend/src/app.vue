@@ -10,10 +10,11 @@ const loading = computed(() => appContext.config.globalProperties.$loading?.valu
 
 const route = useRoute()
 const showFooter = computed(() => route.path !== '/write')
+const showHeader = computed(() => !route.path.includes('/my-story/') || !route.path.includes('/edit'))
 </script>
 
 <template>
-  <Header />
+  <Header v-if="showHeader" />
   <div v-if="loading" class="global-loading">
     Loading...
   </div>

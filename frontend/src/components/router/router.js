@@ -6,11 +6,12 @@ import Home from '../pages/homepage.vue'
 import Register from '../pages/loginregister/register.vue'
 import Login from '../pages/loginregister/login.vue'
 import Dashboard from '../pages/dashboard/medrium.vue'
-import Write from '../pages/article/novel/article-write.vue'
+import Write from '../pages/article/write/write.vue'
 import Books from '../pages/article/books/books.vue'
 import BookView from '../pages/view/book/book-view.vue'
 import Profile from '../pages/profile/profile.vue'
 import MyStory from '../pages/view/my-story/my-story.vue'
+import EditMyStory from '../pages/view/story-edit/edit-my-story.vue'
 // Define application routes
 const routes = [
   {
@@ -40,8 +41,8 @@ const routes = [
 
   // CREATE
   {
-    path: '/write-a-novel',
-    name: 'write-a-novel',
+    path: '/create-a/:arcId/chapter/:chapterId',
+    name: 'create-a',
     component: Write,
     meta: { requiresAuth: true }
   },
@@ -49,6 +50,14 @@ const routes = [
     path: '/create-books',
     name: 'create-books',
     component: Books,
+    meta: { requiresAuth: true }
+  },
+
+  // EDIT
+  {
+    path: '/my-story/:bookId/edit',
+    name: 'edit-my-story',
+    component: EditMyStory,
     meta: { requiresAuth: true }
   },
 
