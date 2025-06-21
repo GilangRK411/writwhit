@@ -15,13 +15,20 @@ class ParagraphController extends Controller
     {
         $request->validate([
             'data' => 'required|array',
+            'type' => 'required|in:paragraph,image,audio,quote,heading',
+            'order' => 'required|integer'
         ]);
 
         $paragraph->update([
-            'data' => $request->data // Eloquent casting akan handle konversi
+            'data' => $request->data, // Eloquent casting akan handle konversi
+            'type' => $request->type,
+            'order' => $request->order
         ]);
 
-        return response()->json(['message' => 'Paragraph updated.']);
+        return response()->json([
+            'message' => 'Paragraph updated.',
+            'paragraph' => $paragraph
+        ]);
     }
 
     public function destroy(Paragraph $paragraph)
@@ -95,5 +102,18 @@ class ParagraphController extends Controller
                 'error' => 'Failed to create paragraphs in bulk: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    // GET /paragraphs/{paragraph}/drafts
+    public function history(Paragraph $paragraph)
+    {
+        $drafts = ParagraphDraft::where('paragraph_id', $paragraph->id)
+            ->where('user_id', auth()->id())
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return response()->json([
+            'drafts' => $drafts
+        ]);
     }
 }

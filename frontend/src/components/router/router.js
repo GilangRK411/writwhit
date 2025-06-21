@@ -41,7 +41,7 @@ const routes = [
 
   // CREATE
   {
-    path: '/create-a/:arcId/chapter/:chapterId',
+    path: '/create-a/:arcId/chapter',
     name: 'create-a',
     component: Write,
     meta: { requiresAuth: true }

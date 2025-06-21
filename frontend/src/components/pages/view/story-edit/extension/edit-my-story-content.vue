@@ -268,7 +268,7 @@ export default {
     const addChapter = (arcIndex) => {
       const arc = props.story.arcs[arcIndex];
       // Use 'new' as chapterId for creating new chapter
-      window.location.href = `/create-a/${arc.id}/chapter/new`;
+      window.location.href = `/create-a/${arc.id}/chapter`;
     };
 
     const editChapter = (arcIndex, chapterIndex) => {

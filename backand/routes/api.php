@@ -19,6 +19,7 @@ use App\Http\Controllers\Article\Write\ArticleAutoSaveController;
 use App\Http\Controllers\Article\Paragraphs\ParagraphController;
 use App\Http\Controllers\Article\Paragraphs\ParagraphCommentController;
 use App\Http\Controllers\Article\Paragraphs\ParagraphDraftController;
+use App\Http\Controllers\Article\Paragraphs\ParagraphVersionHistoryController;
 // Books
 use App\Http\Controllers\Article\books\BookController;
 use App\Http\Controllers\Article\books\BookCategoryController;
@@ -60,9 +61,19 @@ Route::middleware([StartSession::class, 'security.headers', 'sanitize.request', 
     // Article Routes
     Route::prefix('article')->group(function () {
         Route::get('/', [ArticleController::class, 'index']);
+
+        // Article Auto Save - place these before dynamic routes
+        Route::prefix('autosave')->group(function () {
+            Route::post('/', [ArticleAutoSaveController::class, 'store'])->middleware('csrf.token');
+            Route::get('/', [ArticleAutoSaveController::class, 'index']);
+            Route::delete('/{id}', [ArticleAutoSaveController::class, 'destroy'])->middleware('csrf.token');
+        });
+
+        // Dynamic routes with {id} parameter
+        Route::get('/{id}', [ArticleController::class, 'show']);
         Route::post('/', [ArticleController::class, 'store'])->middleware('csrf.token');
-        Route::put('{id}', [ArticleController::class, 'update'])->middleware('csrf.token');
-        Route::delete('{id}', [ArticleController::class, 'destroy'])->middleware('csrf.token');
+        Route::put('/{id}', [ArticleController::class, 'update'])->middleware('csrf.token');
+        Route::delete('/{id}', [ArticleController::class, 'destroy'])->middleware('csrf.token');
 
         // Comments
         Route::prefix('{articleId}/comments')->group(function () {
@@ -77,37 +88,34 @@ Route::middleware([StartSession::class, 'security.headers', 'sanitize.request', 
             Route::get('/', [ArticleLikeController::class, 'index']);
             Route::delete('/', [ArticleLikeController::class, 'destroy'])->middleware('csrf.token');
         });
-
-        // Article Auto Save
-        Route::prefix('autosave')->group(function () {
-            Route::post('/', [ArticleAutoSaveController::class, 'store'])->middleware('csrf.token');
-            Route::get('/', [ArticleAutoSaveController::class, 'index']);
-            Route::delete('/{id}', [ArticleAutoSaveController::class, 'destroy'])->middleware('csrf.token');
-        });
     });
 
     Route::prefix('paragraphs')->group(function () {
         Route::get('/', [ParagraphController::class, 'index']);
         Route::post('/', [ParagraphController::class, 'store'])->middleware('csrf.token');
-        Route::post('/bulk', [ParagraphController::class, 'bulkStore'])->middleware('csrf.token');
-        Route::patch('{paragraph}', [ParagraphController::class, 'update'])->middleware('csrf.token');
+        Route::put('{paragraph}', [ParagraphController::class, 'update'])->middleware('csrf.token');
         Route::delete('{paragraph}', [ParagraphController::class, 'destroy'])->middleware('csrf.token');
+        Route::get('{paragraph}/drafts', [ParagraphController::class, 'history']);
 
-        // Route untuk save draft dengan article_id (untuk artikel baru)
-        Route::post('/drafts/new', [ParagraphDraftController::class, 'storeDraftWithoutParagraph'])->middleware('csrf.token');
-
-        // Route untuk update draft yang sudah ada
-        Route::patch('/drafts/{draft}', [ParagraphDraftController::class, 'updateDraft'])->middleware('csrf.token');
-
-        // Route untuk get single draft
-        Route::get('/drafts/{draft}', [ParagraphDraftController::class, 'showDraft']);
-
-        Route::prefix('{paragraph}')->group(function () {
-            Route::get('/drafts', [ParagraphDraftController::class, 'index']);
-            Route::post('/drafts', [ParagraphDraftController::class, 'store'])->middleware('csrf.token');
-            Route::post('/restore-draft/{draft}', [ParagraphDraftController::class, 'restore'])->middleware('csrf.token');
+        // Paragraph Drafts
+        Route::prefix('drafts')->group(function () {
+            Route::get('/', [ParagraphDraftController::class, 'index']);
+            Route::post('/autosave', [ParagraphDraftController::class, 'autosave']) ->middleware('csrf.token');
+            Route::get('/history', [ParagraphDraftController::class, 'history']);
+            Route::post('/{draft}/restore', [ParagraphDraftController::class, 'restore'])->middleware('csrf.token');
+            Route::delete('/{draft}', [ParagraphDraftController::class, 'destroy'])->middleware('csrf.token');
         });
 
+        // Paragraph Version History
+        Route::prefix('temp/{temp_id}/versions')->group(function () {
+            Route::get('/', [ParagraphVersionHistoryController::class, 'index']);
+            Route::post('/', [ParagraphVersionHistoryController::class, 'store']) ->middleware('csrf.token');
+            Route::get('{version}', [ParagraphVersionHistoryController::class, 'show']);
+            Route::post('{version}/restore', [ParagraphVersionHistoryController::class, 'restore'])->middleware('csrf.token');
+        });
+
+
+        // Comments
         Route::prefix('{paragraph}/comments')->group(function () {
             Route::post('/', [ParagraphCommentController::class, 'store'])->middleware('csrf.token');
             Route::get('/', [ParagraphCommentController::class, 'index']);
@@ -115,7 +123,6 @@ Route::middleware([StartSession::class, 'security.headers', 'sanitize.request', 
             Route::delete('{comment}', [ParagraphCommentController::class, 'destroy'])->middleware('csrf.token');
         });
     });
-
 
     // Books Routes
     Route::prefix('books')->group(function () {

@@ -66,5 +66,46 @@ class ArticleController extends Controller
         }
     }
 
-    // ... (Method lainnya: update, delete)
+    public function show($id)
+    {
+        try {
+            $article = Article::findOrFail($id);
+            return response()->json([
+                'article' => $article
+            ]);
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Article not found'], 404);
+        }
+    }
+
+    public function update(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'title' => 'required|string|max:255',
+            'arcs_id' => 'required|exists:arcs,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
+        try {
+            $article = Article::findOrFail($id);
+
+            $article->update([
+                'title' => $request->title,
+                'arcs_id' => $request->arcs_id,
+            ]);
+
+            return response()->json([
+                'message' => 'Article updated successfully!',
+                'article' => $article
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Failed to update article: ' . $e->getMessage()], 500);
+        }
+    }
+
+    // ... (Method lainnya: delete)
 }

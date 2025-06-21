@@ -20,6 +20,7 @@ class ParagraphDraft extends Model
         'order',
         'is_current',
         'is_autosave',
+        'temp_id',
     ];
 
     protected $casts = [
