@@ -56,16 +56,24 @@
                 v-if="block.type === 'paragraph'"
                 v-model="block.data"
                 :block-id="block.id"
+                :article-id="article.id"
+                :block-order="index"
                 @delete="deleteBlock(index)"
               />
               <ImageBlock 
                 v-else-if="block.type === 'image'"
                 v-model="block.data"
+                :block-id="block.id"
+                :article-id="article.id"
+                :block-order="index"
                 @delete="deleteBlock(index)"
               />
               <AudioBlock 
                 v-else-if="block.type === 'audio'"
                 v-model="block.data"
+                :block-id="block.id"
+                :article-id="article.id"
+                :block-order="index"
                 @delete="deleteBlock(index)"
               />
             </div>
@@ -212,26 +220,51 @@
       };
 
       // Delete a block
-      const deleteBlock = (index) => {
-        contentBlocks.value.splice(index, 1);
+      const deleteBlock = async (index) => {
+        const blockToDelete = contentBlocks.value[index];
         
-        // Update order for remaining blocks
-        contentBlocks.value.forEach((block, i) => {
-          block.order = i;
-        });
+        try {
+          // Hapus draft dari backend jika ada draftId
+          if (blockToDelete.draftId) {
+            await AutoSaveService.deleteBlockDraft(blockToDelete.draftId);
+          }
+          
+          // Hapus dari array
+          contentBlocks.value.splice(index, 1);
+          
+          // Update order for remaining blocks
+          contentBlocks.value.forEach((block, i) => {
+            block.order = i;
+          });
+          
+          // Update IndexedDB dengan data terbaru setelah delete
+          await AutoSaveService.saveToIndexedDB(
+            article.value.id,
+            article.value.title,
+            article.value.arcs_id,
+            contentBlocks.value
+          );
+          
+          console.log(`Block deleted and IndexedDB updated`);
+        } catch (error) {
+          console.error('Error deleting block:', error);
+          alert('Failed to delete block: ' + error.message);
+        }
       };
 
-      // Trigger autosave ketika ada perubahan
+      // Trigger autosave ketika ada perubahan (hanya untuk title dan global changes)
       const triggerAutosave = () => {
-        if (article.value.title || contentBlocks.value.length > 0) {
+        // Autosave untuk title dan semua content blocks (untuk IndexedDB)
+        if (article.value.title) {
           autosaveStatus.value = 'saving';
           
-          console.log('Triggering autosave with arcs_id:', article.value.arcs_id);
+          console.log('Triggering title autosave with arcs_id:', article.value.arcs_id);
           
+          // PERBAIKAN: Kirim contentBlocks.value agar paragraph masuk ke IndexedDB
           AutoSaveService.scheduleDraftAutosave(
             article.value.id || null,
             article.value.title || '',
-            contentBlocks.value,
+            contentBlocks.value, // Kirim semua blocks agar masuk ke IndexedDB
             article.value.arcs_id || null,
             (result) => {
               autosaveStatus.value = 'saved';
@@ -250,19 +283,7 @@
             },
             (error) => {
               autosaveStatus.value = 'error';
-              console.error('Autosave error:', error);
-            }
-          );
-          AutoSaveService.scheduleHistoryAutosave(
-            article.value.id || null,
-            contentBlocks.value,
-            (result) => {
-              autosaveStatus.value = 'saved';
-              lastSaved.value = new Date().toLocaleTimeString();
-            },
-            (error) => {
-              autosaveStatus.value = 'error';
-              console.error('History autosave error:', error);
+              console.error('Title autosave error:', error);
             }
           );
         }
@@ -400,13 +421,25 @@
         }
       };
 
-      // Watch untuk trigger autosave
+      // Watch untuk trigger autosave - hanya untuk title
       watch(() => article.value.title, () => {
         triggerAutosave();
       });
 
-      watch(() => contentBlocks.value, () => {
-        triggerAutosave();
+      // PERBAIKAN: Watch contentBlocks untuk memastikan semua perubahan masuk ke IndexedDB
+      watch(() => contentBlocks.value, async () => {
+        // Simpan ke IndexedDB setiap kali ada perubahan pada contentBlocks
+        try {
+          await AutoSaveService.saveToIndexedDB(
+            article.value.id,
+            article.value.title,
+            article.value.arcs_id,
+            contentBlocks.value
+          );
+          console.log('ContentBlocks updated in IndexedDB');
+        } catch (error) {
+          console.error('Error updating contentBlocks in IndexedDB:', error);
+        }
       }, { deep: true });
 
       // Watch route changes to update arc ID

@@ -9,12 +9,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\Paragraphs\ParagraphVersionHistory;
 use Illuminate\Support\Carbon;
+use App\Services\AzureStorageService;
 
 class ParagraphDraftController extends Controller
 {
-    /**
-     * List all drafts (optionally filtered by article).
-     */
     public function index(Request $request)
     {
         $query = ParagraphDraft::with('paragraph')
@@ -29,9 +27,6 @@ class ParagraphDraftController extends Controller
         ]);
     }
 
-    /**
-     * Autosave draft (updates existing draft per temp_id).
-     */
     public function autosave(Request $request)
     {
         $request->validate([
@@ -64,6 +59,13 @@ class ParagraphDraftController extends Controller
                 }
             }
 
+            $data = $request->data;
+            if ($request->type === 'image' && isset($data['file'])) {
+                $azure = new AzureStorageService();
+                $filePath = $azure->upload($data['file'], 'paragraph-photos');
+                $data['url'] = env('AZURE_STORAGE_URL') . '/' . env('AZURE_STORAGE_CONTAINER') . '/' . $filePath;
+            }
+
             // Check if draft exists for the temp_id and user_id
             $draft = ParagraphDraft::where('temp_id', $request->temp_id)
                 ->where('user_id', auth()->id())
@@ -72,7 +74,7 @@ class ParagraphDraftController extends Controller
             if ($draft) {
                 // Update existing draft
                 $draft->update([
-                    'data' => $request->data,
+                    'data' => $data,
                     'type' => $request->type,
                     'order' => $request->order,
                     'is_autosave' => true,
@@ -84,7 +86,7 @@ class ParagraphDraftController extends Controller
                     'temp_id' => $request->temp_id,
                     'paragraph_id' => $paragraphId,
                     'user_id' => auth()->id(),
-                    'data' => $request->data,
+                    'data' => $data,
                     'type' => $request->type,
                     'order' => $request->order,
                     'is_autosave' => true,
@@ -103,9 +105,6 @@ class ParagraphDraftController extends Controller
         }
     }
 
-    /**
-     * Show all history (versions) for a given temp_id.
-     */
     public function history(Request $request)
     {
         $request->validate(['temp_id' => 'required|string']);
@@ -120,9 +119,6 @@ class ParagraphDraftController extends Controller
         ]);
     }
 
-    /**
-     * Delete a draft version.
-     */
     public function destroy(ParagraphDraft $draft)
     {
         if ($draft->user_id !== auth()->id()) {

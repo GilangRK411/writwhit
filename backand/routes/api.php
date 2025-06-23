@@ -178,6 +178,7 @@ Route::middleware([StartSession::class, 'security.headers', 'sanitize.request', 
             Route::get('{arcId}', [ArcController::class, 'show']);
             Route::put('{arcId}', [ArcController::class, 'update'])->middleware('csrf.token');
             Route::delete('{arcId}', [ArcController::class, 'destroy'])->middleware('csrf.token');
+            Route::get('{arcId}/chapters', [ArcController::class, 'chapters']);
         });
     });
 

@@ -71,10 +71,90 @@
             </div>
           </div>
 
-          <!-- Chapters List -->
-          <div v-if="arc.isExpanded" class="ml-7 space-y-2">
-            <div v-if="arc.chapters && arc.chapters.length === 0" class="text-center py-4 bg-gray-50 rounded-lg">
-              <p class="text-gray-500 mb-2">No chapters in this arc yet</p>
+          <!-- Chapters and Drafts List -->
+          <div v-if="arc.isExpanded" class="ml-7 space-y-3">
+            <!-- Published Chapters Section -->
+            <div v-if="arc.chapters && arc.chapters.length > 0">
+              <h4 class="text-sm font-medium text-gray-700 mb-2">Published Chapters</h4>
+              <div class="space-y-2">
+                <div
+                  v-for="(chapter, chapterIndex) in arc.chapters"
+                  :key="chapter.id"
+                  class="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg"
+                >
+                  <div class="flex items-center">
+                    <svg class="w-4 h-4 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-sm font-medium text-gray-900">{{ chapter.title }}</span>
+                  </div>
+                  <div class="flex items-center space-x-2">
+                    <button
+                      @click="editChapter(arcIndex, chapterIndex)"
+                      class="text-gray-500 hover:text-gray-700"
+                    >
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                      </svg>
+                    </button>
+                    <button
+                      @click="deleteChapter(arcIndex, chapterIndex)"
+                      class="text-gray-500 hover:text-gray-700"
+                    >
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Drafts Section -->
+            <div v-if="arc.drafts && arc.drafts.length > 0">
+              <h4 class="text-sm font-medium text-gray-700 mb-2">Drafts</h4>
+              <div class="space-y-2">
+                <div
+                  v-for="(draft, draftIndex) in arc.drafts"
+                  :key="draft.id"
+                  class="flex items-center justify-between p-3 bg-yellow-50 border border-yellow-200 rounded-lg"
+                >
+                  <div class="flex items-center">
+                    <svg class="w-4 h-4 text-yellow-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                    </svg>
+                    <div>
+                      <span class="text-sm font-medium text-gray-900">{{ draft.title }}</span>
+                      <p class="text-xs text-gray-500 mt-1">Created: {{ formatDate(draft.created_at) }}</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center space-x-2">
+                    <button
+                      @click="editDraft(arcIndex, draftIndex)"
+                      class="text-gray-500 hover:text-gray-700"
+                      title="Edit Draft"
+                    >
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                      </svg>
+                    </button>
+                    <button
+                      @click="deleteDraft(arcIndex, draftIndex)"
+                      class="text-gray-500 hover:text-gray-700"
+                      title="Delete Draft"
+                    >
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Empty State -->
+            <div v-if="(!arc.chapters || arc.chapters.length === 0) && (!arc.drafts || arc.drafts.length === 0)" class="text-center py-4 bg-gray-50 rounded-lg">
+              <p class="text-gray-500 mb-2">No chapters or drafts in this arc yet</p>
               <button
                 @click="addChapter(arcIndex)"
                 class="text-sm text-gray-600 hover:text-gray-900 flex items-center mx-auto"
@@ -85,34 +165,9 @@
                 Create a Chapter
               </button>
             </div>
-            <div v-else-if="arc.chapters" class="space-y-2">
-              <div
-                v-for="(chapter, chapterIndex) in arc.chapters"
-                :key="chapter.id"
-                class="flex items-center justify-between p-2 bg-gray-50 rounded-lg"
-              >
-                <div class="flex items-center">
-                  <span class="text-sm font-medium text-gray-900">{{ chapter.title }}</span>
-                </div>
-                <div class="flex items-center space-x-2">
-                  <button
-                    @click="editChapter(arcIndex, chapterIndex)"
-                    class="text-gray-500 hover:text-gray-700"
-                  >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-                    </svg>
-                  </button>
-                  <button
-                    @click="deleteChapter(arcIndex, chapterIndex)"
-                    class="text-gray-500 hover:text-gray-700"
-                  >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
+
+            <!-- Add Chapter Button -->
+            <div v-if="(arc.chapters && arc.chapters.length > 0) || (arc.drafts && arc.drafts.length > 0)">
               <button
                 @click="addChapter(arcIndex)"
                 class="text-sm text-gray-600 hover:text-gray-900 flex items-center"
@@ -196,6 +251,15 @@ export default {
       summary: ''
     });
 
+    const formatDate = (dateString) => {
+      const date = new Date(dateString);
+      return date.toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
+    };
+
     const toggleArc = (index) => {
       if (!props.story.arcs[index].isExpanded) {
         props.story.arcs[index].isExpanded = true;
@@ -231,7 +295,8 @@ export default {
           props.story.arcs.push({
             ...response.data,
             isExpanded: true,
-            chapters: []
+            chapters: [],
+            drafts: []
           });
         } else {
           // Update existing arc
@@ -272,8 +337,9 @@ export default {
     };
 
     const editChapter = (arcIndex, chapterIndex) => {
-      // Implement chapter editing logic
-      console.log('Edit chapter:', arcIndex, chapterIndex);
+      const chapter = props.story.arcs[arcIndex].chapters[chapterIndex];
+      // Implement chapter editing logic for published chapters
+      console.log('Edit published chapter:', arcIndex, chapterIndex);
     };
 
     const deleteChapter = async (arcIndex, chapterIndex) => {
@@ -290,6 +356,26 @@ export default {
       }
     };
 
+    const editDraft = (arcIndex, draftIndex) => {
+      const draft = props.story.arcs[arcIndex].drafts[draftIndex];
+      // Redirect to draft editing page
+      window.location.href = `/create-a/${props.story.arcs[arcIndex].id}/chapter/${draft.id}`;
+    };
+
+    const deleteDraft = async (arcIndex, draftIndex) => {
+      if (!confirm('Are you sure you want to delete this draft?')) return;
+
+      try {
+        const draft = props.story.arcs[arcIndex].drafts[draftIndex];
+        await axios.delete(`/api/books/${props.story.id}/arcs/${props.story.arcs[arcIndex].id}/drafts/${draft.id}`);
+        props.story.arcs[arcIndex].drafts.splice(draftIndex, 1);
+        emit('update:story', props.story);
+      } catch (error) {
+        console.error('Error deleting draft:', error);
+        alert(`Failed to delete draft: ${error.response?.data?.message || error.message}`);
+      }
+    };
+
     onMounted(async () => {
       try {
         const response = await axios.get(`/api/books/${props.story.id}/arcs`);
@@ -297,7 +383,8 @@ export default {
           props.story.arcs = response.data.arcs.map(arc => ({
             ...arc,
             isExpanded: false,
-            chapters: []
+            chapters: [],
+            drafts: []
           }));
 
           // Check if there's an arc parameter in the URL
@@ -305,6 +392,25 @@ export default {
             const arcIndex = props.story.arcs.findIndex(arc => arc.id === parseInt(route.query.arc));
             if (arcIndex !== -1) {
               props.story.arcs[arcIndex].isExpanded = true;
+            }
+          }
+
+          // Fetch chapters and drafts for each arc
+          for (const arc of props.story.arcs) {
+            try {
+              const chaptersResponse = await axios.get(`/api/books/${props.story.id}/arcs/${arc.id}/chapters?includeDrafts=true`);
+              
+              // Handle chapters (published)
+              if (chaptersResponse.data && Array.isArray(chaptersResponse.data.chapters)) {
+                arc.chapters = chaptersResponse.data.chapters;
+              }
+              
+              // Handle drafts
+              if (chaptersResponse.data && Array.isArray(chaptersResponse.data.drafts)) {
+                arc.drafts = chaptersResponse.data.drafts;
+              }
+            } catch (error) {
+              console.error(`Error fetching chapters for arc ${arc.id}:`, error);
             }
           }
 
@@ -326,8 +432,12 @@ export default {
       deleteArc,
       addChapter,
       editChapter,
-      deleteChapter
+      deleteChapter,
+      editDraft,
+      deleteDraft,
+      formatDate,
+      story: props.story
     };
   }
 };
-</script> 
+</script>

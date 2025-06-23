@@ -27,8 +27,6 @@ class ArticleController extends Controller
         $query = Article::with(['photos', 'user']) // Hapus 'tags', 'categories'
             ->orderBy('published_at', 'desc');
 
-        // Filter berdasarkan kategori dan tag dihapus karena tidak digunakan lagi
-
         $articles = $query->paginate(10);
 
         return response()->json([
@@ -106,6 +104,15 @@ class ArticleController extends Controller
             return response()->json(['error' => 'Failed to update article: ' . $e->getMessage()], 500);
         }
     }
+    public function destroy($id)
+    {
+        try {
+            $article = Article::findOrFail($id);
+            $article->delete();
 
-    // ... (Method lainnya: delete)
+            return response()->json(['message' => 'Article deleted successfully!']);
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Failed to delete article: ' . $e->getMessage()], 500);
+        }
+    }
 }

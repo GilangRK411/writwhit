@@ -31,17 +31,34 @@ class ArticleAutoSaveController extends Controller
         }
 
         try {
-            $autosave = ArticleAutosave::updateOrCreate(
-                [
-                    'user_id' => auth()->id(),
-                    'article_id' => $request->article_id,
-                ],
-                [
-                    'title' => $request->title,
-                    'content' => $request->content,
-                    'last_updated_at' => now(),
-                ]
-            );
+            $attributes = [
+                'user_id' => auth()->id(),
+                'article_id' => $request->article_id,
+            ];
+            $values = [
+                'title' => $request->title,
+                'content' => $request->content,
+                'last_updated_at' => now(),
+            ];
+
+            // Extract arcs_id from request input or content
+            $inputData = $request->all();
+            $arcsId = null;
+            if (isset($inputData['arcs_id'])) {
+                $arcsId = $inputData['arcs_id'];
+            } elseif (array_key_exists('arcs_id', $inputData)) {
+                $arcsId = $inputData['arcs_id'];
+            } elseif (!empty($request->content)) {
+                $content = json_decode($request->content, true);
+                if (isset($content['arcs_id'])) {
+                    $arcsId = $content['arcs_id'];
+                }
+            }
+            if ($arcsId !== null) {
+                $values['arcs_id'] = $arcsId;
+            }
+
+            $autosave = ArticleAutosave::updateOrCreate($attributes, $values);
 
             return response()->json([
                 'message' => 'Draft saved!',

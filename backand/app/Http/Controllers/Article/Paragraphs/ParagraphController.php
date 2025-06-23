@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use App\Services\AzureStorageService;
 
 class ParagraphController extends Controller
 {
@@ -19,8 +20,15 @@ class ParagraphController extends Controller
             'order' => 'required|integer'
         ]);
 
+        $data = $request->data;
+        if ($request->type === 'image' && isset($data['file'])) {
+            $azure = new AzureStorageService();
+            $filePath = $azure->upload($data['file'], 'paragraph-photos');
+            $data['url'] = env('AZURE_STORAGE_URL') . '/' . env('AZURE_STORAGE_CONTAINER') . '/' . $filePath;
+        }
+
         $paragraph->update([
-            'data' => $request->data, // Eloquent casting akan handle konversi
+            'data' => $data, // Eloquent casting akan handle konversi
             'type' => $request->type,
             'order' => $request->order
         ]);
@@ -51,10 +59,17 @@ class ParagraphController extends Controller
             'order' => 'required|integer',
         ]);
 
+        $data = $request->data;
+        if ($request->type === 'image' && isset($data['file'])) {
+            $azure = new AzureStorageService();
+            $filePath = $azure->upload($data['file'], 'paragraph-photos');
+            $data['url'] = env('AZURE_STORAGE_URL') . '/' . env('AZURE_STORAGE_CONTAINER') . '/' . $filePath;
+        }
+
         $paragraph = Paragraph::create([
             'article_id' => $request->article_id,
             'type' => $request->type,
-            'data' => $request->data, // Eloquent casting akan handle konversi
+            'data' => $data, // Eloquent casting akan handle konversi
             'order' => $request->order
         ]);
 
@@ -79,10 +94,17 @@ class ParagraphController extends Controller
             $createdParagraphs = [];
 
             foreach ($request->paragraphs as $paragraphData) {
+                $data = $paragraphData['data'];
+                if ($paragraphData['type'] === 'image' && isset($data['file'])) {
+                    $azure = new AzureStorageService();
+                    $filePath = $azure->upload($data['file'], 'paragraph-photos');
+                    $data['url'] = env('AZURE_STORAGE_URL') . '/' . env('AZURE_STORAGE_CONTAINER') . '/' . $filePath;
+                }
+
                 $paragraph = Paragraph::create([
                     'article_id' => $paragraphData['article_id'],
                     'type' => $paragraphData['type'],
-                    'data' => $paragraphData['data'], // Eloquent casting akan handle konversi
+                    'data' => $data, // Eloquent casting akan handle konversi
                     'order' => $paragraphData['order']
                 ]);
                 $createdParagraphs[] = $paragraph;
@@ -104,7 +126,6 @@ class ParagraphController extends Controller
         }
     }
 
-    // GET /paragraphs/{paragraph}/drafts
     public function history(Paragraph $paragraph)
     {
         $drafts = ParagraphDraft::where('paragraph_id', $paragraph->id)

@@ -7,6 +7,8 @@ use App\Models\Books\Book;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
+use App\Models\Articles\Article;
+use App\Models\Articles\ArticleAutosave;
 
 class ArcController extends Controller
 {
@@ -87,6 +89,29 @@ class ArcController extends Controller
 
         return response()->json([
             'message' => 'Arc deleted successfully'
+        ]);
+    }
+
+    public function chapters($bookId, $arcId, Request $request)
+    {
+        $arc = Arcs::where('books_id', $bookId)->findOrFail($arcId);
+        $chapters = Article::where('arcs_id', $arcId)->orderBy('published_at', 'asc')->get();
+        $drafts = collect([]);
+
+        if ($request->query('includeDrafts') === 'true') {
+            // Fetch user-specific drafts linked to this arc, either by published article or arcs_id
+            $drafts = ArticleAutosave::where('user_id', auth()->id())
+                ->where(function ($query) use ($arcId, $chapters) {
+                    $query->whereIn('article_id', $chapters->pluck('id')) // Drafts linked to published chapters
+                          ->orWhere('arcs_id', $arcId); // Drafts directly linked to arc (unpublished)
+                })
+                ->get();
+        }
+
+        return response()->json([
+            'arc' => $arc,
+            'chapters' => $chapters,
+            'drafts' => $drafts
         ]);
     }
 

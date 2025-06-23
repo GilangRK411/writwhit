@@ -9,7 +9,6 @@ use App\Http\Controllers\Controller;
 
 class ParagraphVersionHistoryController extends Controller
 {
-    // GET /api/paragraphs/{paragraph}/versions or /api/paragraphs/temp/{temp_id}/versions
     public function index(Request $request, Paragraph $paragraph = null)
     {
         if ($paragraph) {
@@ -25,7 +24,6 @@ class ParagraphVersionHistoryController extends Controller
         return response()->json($versions);
     }
 
-    // GET /api/paragraphs/{paragraph}/versions/{version} or /api/paragraphs/temp/{temp_id}/versions/{version}
     public function show(Request $request, Paragraph $paragraph = null, $version)
     {
         if ($paragraph) {
@@ -41,7 +39,6 @@ class ParagraphVersionHistoryController extends Controller
         return response()->json($version);
     }
 
-    // POST /api/paragraphs/{paragraph}/versions or /api/paragraphs/temp/{temp_id}/versions
     public function store(Request $request, Paragraph $paragraph = null)
     {
         $tempId = $request->route('temp_id') ?? $request->input('temp_id');
@@ -69,7 +66,6 @@ class ParagraphVersionHistoryController extends Controller
         return response()->json($version, 201);
     }
 
-    // POST /api/paragraphs/{paragraph}/versions/{version}/restore or /api/paragraphs/temp/{temp_id}/versions/{version}/restore
     public function restore(Request $request, Paragraph $paragraph = null, $version)
     {
         if ($paragraph) {

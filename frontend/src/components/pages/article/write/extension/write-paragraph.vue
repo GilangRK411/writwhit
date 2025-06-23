@@ -21,7 +21,7 @@
       
       <!-- Delete Button -->
       <button
-        @click="$emit('delete')"
+        @click="handleDelete"
         class="p-1 text-gray-400 hover:text-gray-600"
         title="Delete block"
       >
@@ -73,8 +73,9 @@
 <script>
 import { Editor, EditorContent } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
-import { watch, ref } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import axios from '../../../../../axios';
+import AutoSaveService from './write-autosave.js';
 
 export default {
   components: {
@@ -89,6 +90,14 @@ export default {
       type: String,
       required: true,
     },
+    articleId: {
+      type: [String, Number],
+      default: null,
+    },
+    blockOrder: {
+      type: Number,
+      required: true,
+    },
   },
   emits: ['update:modelValue', 'delete'],
   setup(props, { emit }) {
@@ -98,10 +107,36 @@ export default {
         StarterKit,
       ],
       onUpdate: () => {
+        const newText = editor.getHTML();
         emit('update:modelValue', {
           ...props.modelValue,
-          text: editor.getHTML(),
+          text: newText,
         });
+        
+        // Trigger individual block autosave
+        AutoSaveService.scheduleBlockAutosave(
+          props.articleId,
+          props.blockId,
+          { text: newText },
+          'paragraph',
+          props.blockOrder,
+          null,
+          (result) => {
+            console.log(`Paragraph block ${props.blockId} autosaved`);
+            // Update draftId dan paragraphId dari backend response
+            if (result.draftId) {
+              emit('update:modelValue', {
+                ...props.modelValue,
+                text: newText,
+                draftId: result.draftId,
+                paragraphId: result.paragraphId
+              });
+            }
+          },
+          (error) => {
+            console.error('Paragraph autosave error:', error);
+          }
+        );
       },
     });
 
@@ -174,6 +209,14 @@ export default {
       return date.toLocaleString();
     };
 
+    // Handle delete - hanya emit ke parent, parent yang handle API call
+    const handleDelete = () => {
+      if (confirm('Are you sure you want to delete this paragraph?')) {
+        // Emit delete ke parent, parent yang akan handle API call dan IndexedDB update
+        emit('delete');
+      }
+    };
+
     return { 
       editor, 
       showHistoryModal, 
@@ -181,7 +224,8 @@ export default {
       fetchHistory, 
       restoreDraft, 
       formatDate, 
-      isSaved 
+      isSaved,
+      handleDelete
     };
   },
   beforeUnmount() {
