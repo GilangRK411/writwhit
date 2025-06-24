@@ -10,11 +10,18 @@ const loading = computed(() => appContext.config.globalProperties.$loading?.valu
 
 const route = useRoute()
 const showFooter = computed(() => route.path !== '/write')
-const showHeader = computed(() => !route.path.includes('/my-story/') || !route.path.includes('/edit'))
+
+// Logika HIDE header
+const hideHeader = computed(() => {
+  const path = route.path
+  const isEditPage = path.includes('/my-story/') && path.includes('/edit')
+  const isCreatePage = path.includes('/create-a/') || path.includes('/create-books')
+  return isEditPage || isCreatePage
+})
 </script>
 
 <template>
-  <Header v-if="showHeader" />
+  <Header v-if="!hideHeader" />
   <div v-if="loading" class="global-loading">
     Loading...
   </div>

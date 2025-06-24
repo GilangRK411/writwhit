@@ -7,9 +7,17 @@ use App\Models\Articles\Article;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
+use App\Services\AzureStorageService;
 
 class ArticleAutoSaveController extends Controller
 {
+    private $azureStorageService;
+
+    public function __construct()
+    {
+        $this->azureStorageService = new AzureStorageService();
+    }
+
     // Auto-save Draft
     public function store(Request $request)
     {
@@ -24,6 +32,7 @@ class ArticleAutoSaveController extends Controller
                 },
             ],
             'content' => 'nullable|string', // JSON string berisi content blocks
+            'cover_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
         ]);
 
         if ($validator->fails()) {
@@ -40,6 +49,23 @@ class ArticleAutoSaveController extends Controller
                 'content' => $request->content,
                 'last_updated_at' => now(),
             ];
+
+            // Handle cover photo upload
+            if ($request->hasFile('cover_photo')) {
+                // Check if there's an existing autosave to delete old cover photo
+                $existingAutosave = ArticleAutosave::where($attributes)->first();
+                if ($existingAutosave && $existingAutosave->cover_photo) {
+                    try {
+                        $this->azureStorageService->delete($existingAutosave->cover_photo);
+                    } catch (\Exception $e) {
+                        // Log the error but continue with the upload process
+                        \Log::warning('Failed to delete old cover photo: ' . $e->getMessage(), ['path' => $existingAutosave->cover_photo]);
+                    }
+                }
+
+                $coverPhotoPath = $this->azureStorageService->upload($request->file('cover_photo'), 'chapter-photos');
+                $values['cover_photo'] = $coverPhotoPath;
+            }
 
             // Extract arcs_id from request input or content
             $inputData = $request->all();
@@ -62,7 +88,7 @@ class ArticleAutoSaveController extends Controller
 
             return response()->json([
                 'message' => 'Draft saved!',
-                'draft' => $autosave,
+                'draft' => $autosave
             ]);
 
         } catch (\Exception $e) {
@@ -85,6 +111,11 @@ class ArticleAutoSaveController extends Controller
     {
         $draft = ArticleAutosave::where('user_id', auth()->id())
             ->findOrFail($id);
+
+        // Delete cover photo if exists
+        if ($draft->cover_photo) {
+            $this->azureStorageService->delete($draft->cover_photo);
+        }
 
         $draft->delete();
         return response()->json(['message' => 'Draft deleted!']);

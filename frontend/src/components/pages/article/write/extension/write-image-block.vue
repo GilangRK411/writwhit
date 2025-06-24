@@ -28,13 +28,6 @@
           class="w-full text-sm text-gray-600 outline-none placeholder-gray-400 border-t border-gray-100 pt-2"
           @input="handleInput('caption', $event.target.value)"
         />
-        <input
-          v-if="modelValue.type === 'image'"
-          v-model="modelValue.alt"
-          placeholder="Alt text..."
-          class="w-full text-sm text-gray-600 outline-none placeholder-gray-400 border-t border-gray-100 pt-2"
-          @input="handleInput('alt', $event.target.value)"
-        />
       </div>
       
       <!-- Action Buttons -->

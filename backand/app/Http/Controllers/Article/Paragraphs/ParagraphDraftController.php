@@ -62,8 +62,23 @@ class ParagraphDraftController extends Controller
             $data = $request->data;
             if ($request->type === 'image' && isset($data['file'])) {
                 $azure = new AzureStorageService();
+                // Check if there's an existing draft with an image to delete old file
+                $existingDraft = ParagraphDraft::where('temp_id', $request->temp_id)
+                    ->where('user_id', auth()->id())
+                    ->first();
+                if ($existingDraft && isset($existingDraft->data['url']) && !empty($existingDraft->data['url'])) {
+                    try {
+                        // Extract the file path from the URL for deletion
+                        $oldFilePath = str_replace(env('AZURE_STORAGE_URL') . '/' . env('AZURE_STORAGE_CONTAINER') . '/', '', $existingDraft->data['url']);
+                        $azure->delete($oldFilePath);
+                    } catch (\Exception $e) {
+                        // Log the error but continue with the upload process
+                        \Log::warning('Failed to delete old paragraph image: ' . $e->getMessage(), ['path' => $existingDraft->data['url']]);
+                    }
+                }
+                // Upload the new file
                 $filePath = $azure->upload($data['file'], 'paragraph-photos');
-                $data['url'] = env('AZURE_STORAGE_URL') . '/' . env('AZURE_STORAGE_CONTAINER') . '/' . $filePath;
+                $data['url'] = $filePath;
             }
 
             // Check if draft exists for the temp_id and user_id

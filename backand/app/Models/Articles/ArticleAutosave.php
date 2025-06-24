@@ -8,7 +8,9 @@ use App\Models\Articles\Article;
 
 class ArticleAutosave extends Model
 {
-    protected $fillable = ['user_id', 'article_id', 'title', 'content', 'arcs_id'];
+    use HasFactory;
+
+    protected $fillable = ['user_id', 'article_id', 'title', 'content', 'arcs_id', 'cover_photo'];
 
     public function article()
     {

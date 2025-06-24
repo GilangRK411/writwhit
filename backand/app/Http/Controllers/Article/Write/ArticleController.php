@@ -9,16 +9,19 @@ use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\DB;
 use MicrosoftAzure\Storage\Blob\BlobRestProxy;
+use App\Services\AzureStorageService;
 
 class ArticleController extends Controller
 {
     private $azureBlobClient;
+    private $azureStorageService;
 
     public function __construct()
     {
         $this->azureBlobClient = BlobRestProxy::createBlobService(
             env('AZURE_STORAGE_CONNECTION_STRING')
         );
+        $this->azureStorageService = new AzureStorageService();
     }
 
     // Get list of articles
@@ -40,6 +43,7 @@ class ArticleController extends Controller
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'arcs_id' => 'required|exists:arcs,id',
+            'cover_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
         ]);
 
         if ($validator->fails()) {
@@ -47,9 +51,15 @@ class ArticleController extends Controller
         }
 
         try {
+            $coverPhotoPath = null;
+            if ($request->hasFile('cover_photo')) {
+                $coverPhotoPath = $this->azureStorageService->upload($request->file('cover_photo'), 'chapter-photos');
+            }
+
             $article = Article::create([
                 'title' => $request->title,
                 'arcs_id' => $request->arcs_id,
+                'cover_photo' => $coverPhotoPath,
                 'published_at' => now(),
             ]);
 
@@ -81,6 +91,7 @@ class ArticleController extends Controller
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'arcs_id' => 'required|exists:arcs,id',
+            'cover_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
         ]);
 
         if ($validator->fails()) {
@@ -90,10 +101,23 @@ class ArticleController extends Controller
         try {
             $article = Article::findOrFail($id);
 
-            $article->update([
+            $updateData = [
                 'title' => $request->title,
                 'arcs_id' => $request->arcs_id,
-            ]);
+            ];
+
+            // Handle cover photo update
+            if ($request->hasFile('cover_photo')) {
+                // Delete old cover photo if exists
+                if ($article->cover_photo) {
+                    $this->azureStorageService->delete($article->cover_photo);
+                }
+
+                // Upload new cover photo
+                $updateData['cover_photo'] = $this->azureStorageService->upload($request->file('cover_photo'), 'chapter-photos');
+            }
+
+            $article->update($updateData);
 
             return response()->json([
                 'message' => 'Article updated successfully!',
@@ -104,10 +128,17 @@ class ArticleController extends Controller
             return response()->json(['error' => 'Failed to update article: ' . $e->getMessage()], 500);
         }
     }
+
     public function destroy($id)
     {
         try {
             $article = Article::findOrFail($id);
+
+            // Delete cover photo if exists
+            if ($article->cover_photo) {
+                $this->azureStorageService->delete($article->cover_photo);
+            }
+
             $article->delete();
 
             return response()->json(['message' => 'Article deleted successfully!']);

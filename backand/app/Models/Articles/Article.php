@@ -17,7 +17,7 @@ class Article extends Model
     use HasFactory;
 
     protected $fillable = [
-        'title', 'published_at', 'arcs_id',
+        'title', 'published_at', 'arcs_id', 'cover_photo',
     ];
 
     public function user()

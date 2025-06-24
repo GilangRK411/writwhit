@@ -83,15 +83,18 @@ class AutoSaveService {
     
     const validatedData = {
       url: data.url || '',
-      caption: data.caption || '',
-      alt: data.alt || '',
-      width: data.width || null,
-      height: data.height || null
+      caption: data.caption || ''
     };
     
-    // Jangan simpan file object di IndexedDB
+    // Jangan simpan file object di IndexedDB, tetapi pertahankan URL jika ada
     if (data.file) {
       console.log('File object detected, excluding from IndexedDB storage');
+    }
+    
+    // Pastikan URL tidak dihapus jika sudah ada
+    if (data.url && data.url.startsWith('http')) {
+      console.log('Preserving existing image URL:', data.url);
+      validatedData.url = data.url;
     }
     
     return validatedData;
@@ -126,7 +129,7 @@ class AutoSaveService {
   }
 
   // Simpan ke IndexedDB dengan struktur baru
-  async saveToIndexedDB(articleId, title, arcsId, contentBlocks) {
+  async saveToIndexedDB(articleId, title, arcsId, contentBlocks, coverPhotoUrl = null) {
     await this.init();
 
     try {
@@ -163,6 +166,15 @@ class AutoSaveService {
         order.push(idx);
       });
 
+      // Jika coverPhotoUrl berupa blob: url, biarkan, nanti akan diupdate setelah autosave sukses
+      // Jika sudah berupa http, simpan langsung
+      let finalCoverPhotoUrl = coverPhotoUrl;
+      if (coverPhotoUrl && coverPhotoUrl.startsWith('blob:')) {
+        // Nanti akan diupdate setelah autosave sukses
+      } else if (coverPhotoUrl && coverPhotoUrl.startsWith('http')) {
+        finalCoverPhotoUrl = coverPhotoUrl;
+      }
+
       const draftData = {
         id: this._getDraftKey(articleId),
         articleId: articleId,
@@ -170,6 +182,7 @@ class AutoSaveService {
         arcsId: arcsId,
         blocks: blocks,
         order: order,
+        coverPhotoUrl: finalCoverPhotoUrl,
         timestamp: Date.now(),
         status: 'pending'
       };
@@ -204,7 +217,7 @@ class AutoSaveService {
       transaction.oncomplete = async () => {
         if (!request.result) return resolve(null);
         
-        let { title, arcsId, articleId: artId, blocks, order, contentBlocks, timestamp, status } = request.result;
+        let { title, arcsId, articleId: artId, blocks, order, contentBlocks, coverPhotoUrl, timestamp, status } = request.result;
         
         // Migrasi struktur lama ke baru jika perlu
         if ((!blocks || !order) && Array.isArray(contentBlocks)) {
@@ -224,6 +237,7 @@ class AutoSaveService {
           title,
           arcsId,
           contentBlocks: contentBlocksArr,
+          coverPhotoUrl,
           blocks,
           order,
           timestamp,
@@ -274,17 +288,34 @@ class AutoSaveService {
     });
   }
 
-  async _saveAutosaveOnly(articleId, title, arcsId, contentData) {
+  async _saveAutosaveOnly(articleId, title, arcsId, contentData, coverPhoto = null) {
     try {
       // HANYA gunakan endpoint autosave - tidak menyentuh artikel utama
-      const response = await axios.post('/api/article/autosave', {
-        title,
-        article_id: articleId,
-        arcs_id: arcsId,
-        content: JSON.stringify(contentData)
-      });
-      
-      return response.data.article_id || articleId;
+      if (coverPhoto && (coverPhoto instanceof File || coverPhoto instanceof Blob)) {
+        // Jika ada cover photo, gunakan FormData
+        const formData = new FormData();
+        formData.append('title', title);
+        formData.append('article_id', articleId || '');
+        formData.append('arcs_id', arcsId);
+        formData.append('content', JSON.stringify(contentData));
+        formData.append('cover_photo', coverPhoto);
+        
+        const response = await axios.post('/api/article/autosave', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        
+        return response.data.article_id || articleId;
+      } else {
+        // Jika tidak ada cover photo, gunakan JSON biasa
+        const response = await axios.post('/api/article/autosave', {
+          title,
+          article_id: articleId,
+          arcs_id: arcsId,
+          content: JSON.stringify(contentData)
+        });
+        
+        return response.data.article_id || articleId;
+      }
     } catch (error) {
       console.error('Error saving autosave:', error);
       throw error;
@@ -338,7 +369,7 @@ class AutoSaveService {
   }
 
   // Gradual autosave for drafts - menyimpan ke IndexedDB dulu, lalu sync ke backend dengan delay hanya jika ada perubahan
-  scheduleDraftAutosave(articleId, title, contentBlocks, arcsId, onSyncSuccess, onSyncError) {
+  scheduleDraftAutosave(articleId, title, contentBlocks, arcsId, onSyncSuccess, onSyncError, coverPhoto = null) {
     const draftKey = articleId || 'new';
     
     // LOG: Cek apakah property file ada di contentBlocks yang diterima
@@ -353,8 +384,9 @@ class AutoSaveService {
       clearTimeout(this.autosaveTimers.get(draftKey));
     }
 
-    // Simpan ke IndexedDB langsung
-    this.saveToIndexedDB(articleId, title, arcsId, contentBlocks)
+    // Simpan ke IndexedDB langsung dengan coverPhotoUrl  
+    const coverPhotoUrlForSave = coverPhoto ? URL.createObjectURL(coverPhoto) : null;
+    this.saveToIndexedDB(articleId, title, arcsId, contentBlocks, coverPhotoUrlForSave)
       .catch(error => {
         console.error('Error saving to IndexedDB:', error);
         if (onSyncError) onSyncError(error);
@@ -367,16 +399,18 @@ class AutoSaveService {
         const changedBlocks = this._getChangedBlocks(contentBlocks, lastSyncedBlocks);
         const lastSyncedDraft = this.articleCache.get(draftKey);
 
-        // PERBAIKAN: Selalu sync jika title berubah atau belum pernah sync sama sekali
+        // PERBAIKAN: Selalu sync jika title berubah, belum pernah sync, atau ada perubahan cover photo
         const titleChanged = !lastSyncedDraft || lastSyncedDraft.title !== title;
         const arcsIdChanged = !lastSyncedDraft || lastSyncedDraft.arcsId !== arcsId;
         const hasContentChanges = changedBlocks.length > 0;
+        // Check for cover photo changes (if coverPhoto is provided or was previously set)
+        const hasCoverPhotoChange = coverPhoto !== undefined || (lastSyncedDraft && lastSyncedDraft.coverPhoto !== undefined);
         
-        if (hasContentChanges || titleChanged || arcsIdChanged) {
-          console.log('Changes detected:', { titleChanged, arcsIdChanged, hasContentChanges });
-          await this.syncDraftToBackend(draftKey, { title, arcsId, contentBlocks }, onSyncSuccess, onSyncError);
+        if (hasContentChanges || titleChanged || arcsIdChanged || hasCoverPhotoChange) {
+          console.log('Changes detected:', { titleChanged, arcsIdChanged, hasContentChanges, hasCoverPhotoChange });
+          await this.syncDraftToBackend(draftKey, { title, arcsId, contentBlocks, coverPhoto }, onSyncSuccess, onSyncError);
         } else {
-          console.log('No changes detected in content, title, or arcs_id, skipping draft autosave sync.');
+          console.log('No changes detected in content, title, arcs_id, or cover photo, skipping draft autosave sync.');
           if (onSyncSuccess) onSyncSuccess({ articleId: articleId });
         }
       } catch (error) {
@@ -440,9 +474,7 @@ class AutoSaveService {
         
         const imageData = {
           caption: blockData.caption || '',
-          alt: blockData.alt || '',
-          width: blockData.width || null,
-          height: blockData.height || null
+          url: blockData.url ? blockData.url.replace('https://medriumstorage.blob.core.windows.net/article-photos/', '').replace('https://medriumstorage.blob.core.windows.net/', '').replace('/article-photos/', '') : ''
         };
         Object.entries(imageData).forEach(([key, value]) => {
           formData.append(`data[${key}]`, value);
@@ -474,16 +506,14 @@ class AutoSaveService {
       if (response.data && response.data.draft) {
         console.log(`Individual block ${blockId} saved successfully`);
         
-        // PERBAIKAN: Handle URL dari backend response untuk image blocks
+        // Handle URL from backend response for image blocks
         let responseData = response.data.draft.data;
         if (blockType === 'image' && responseData && responseData.url) {
           let newUrl = responseData.url;
-          
           // Jika URL tidak lengkap (hanya path), tambahkan base URL Azure Storage
-           if (!newUrl.startsWith('http')) {
-             newUrl = 'https://medriumstorage.blob.core.windows.net' + newUrl;
-           }
-          
+          if (!newUrl.startsWith('http')) {
+            newUrl = 'https://medriumstorage.blob.core.windows.net/article-photos/' + newUrl;
+          }
           responseData = { ...responseData, url: newUrl };
           console.log(`Updated individual block image URL: ${newUrl}`);
         }
@@ -554,7 +584,7 @@ class AutoSaveService {
   async syncDraftToBackend(draftKey, draftData, onSyncSuccess, onSyncError) {
     try {
       // Gunakan data asli dari parameter, bukan dari IndexedDB
-      const { title, arcsId, contentBlocks } = draftData;
+      const { title, arcsId, contentBlocks, coverPhoto } = draftData;
       const articleId = draftKey === 'new' ? null : draftKey;
 
       const isBlocksEmpty = !contentBlocks || contentBlocks.length === 0;
@@ -596,7 +626,7 @@ class AutoSaveService {
               formData.append('is_autosave', 'true');
               formData.append('temp_id', block.id);
               
-              // PERBAIKAN: Prioritaskan file/blob, jangan kirim URL
+              // PERBAIKAN: Prioritaskan file/blob, tetapi tetap kirim URL jika ada
               if (block.data.file && (block.data.file instanceof File || block.data.file instanceof Blob)) {
                 formData.append('file', block.data.file);
                 // Tambahkan juga ke data[file] agar backend bisa mendeteksi
@@ -611,12 +641,10 @@ class AutoSaveService {
                 return Promise.resolve(); // Skip block ini
               }
               
-              // Kirim metadata gambar saja (tanpa URL)
+              // Kirim metadata gambar termasuk URL jika ada, tetapi hanya path-nya tanpa prefix tambahan
               const imageData = {
                 caption: block.data.caption || '',
-                alt: block.data.alt || '',
-                width: block.data.width || null,
-                height: block.data.height || null
+                url: block.data.url ? block.data.url.replace('https://medriumstorage.blob.core.windows.net/article-photos/', '').replace('https://medriumstorage.blob.core.windows.net/', '').replace('/article-photos/', '') : ''
               };
               // Kirim data sebagai array, bukan string
               Object.entries(imageData).forEach(([key, value]) => {
@@ -653,24 +681,19 @@ class AutoSaveService {
               block.paragraphId = response.data.draft.paragraph_id;
               block.draftId = response.data.draft.id;
               
-              // PERBAIKAN: Update URL dengan URL dari backend (Azure Storage)
+              // Update URL with the backend response (Azure Storage)
               if (block.type === 'image' && response.data.draft.data && response.data.draft.data.url) {
                 let newUrl = response.data.draft.data.url;
-                
                 // Jika URL tidak lengkap (hanya path), tambahkan base URL Azure Storage
                 if (!newUrl.startsWith('http')) {
-                  newUrl = 'https://medriumstorage.blob.core.windows.net' + newUrl;
+                  newUrl = 'https://medriumstorage.blob.core.windows.net/article-photos/' + newUrl;
                 }
-                
                 block.data.url = newUrl;
-                console.log(`Updated image URL from backend: ${newUrl}`);
-                
                 // Hapus file object setelah berhasil diupload untuk menghemat memory
                 if (block.data.file) {
                   delete block.data.file;
                 }
               }
-              
             } else {
               throw new Error('Gagal membuat/update draft paragraf: response tidak sesuai');
             }
@@ -690,23 +713,63 @@ class AutoSaveService {
         this.lastSyncedBlocks.set(draftKey, [...contentBlocks]);
       }
 
-      // PERBAIKAN: Collect all draft IDs dari semua blocks, bukan hanya yang berubah
+      // Collect all draft IDs from all blocks to ensure paragraph_draft_ids is populated
       contentBlocks.forEach(block => {
         if (block.draftId) {
           contentData.paragraph_draft_ids.push(block.draftId);
           if (block.paragraphId) {
             contentData.block_order.push(block.paragraphId);
           }
+        } else if (block.id) {
+          // If draftId is not available but a temp_id or block id exists, use it as a fallback
+          contentData.paragraph_draft_ids.push(block.id);
+          if (block.paragraphId) {
+            contentData.block_order.push(block.paragraphId);
+          }
         }
       });
 
-      finalArticleId = await this._saveAutosaveOnly(
-        finalArticleId,
-        title,
-        arcsId,
-        contentData
-      );
-
+      // Simpan autosave dan dapatkan response (mungkin ada cover_photo_url)
+      let autosaveResponse;
+      try {
+        autosaveResponse = await axios.post('/api/article/autosave', (() => {
+          if (coverPhoto && (coverPhoto instanceof File || coverPhoto instanceof Blob)) {
+            const formData = new FormData();
+            formData.append('title', title);
+            formData.append('article_id', finalArticleId || '');
+            formData.append('arcs_id', arcsId);
+            formData.append('content', JSON.stringify(contentData));
+            formData.append('cover_photo', coverPhoto);
+            return formData;
+          } else {
+            return {
+              title,
+              article_id: finalArticleId,
+              arcs_id: arcsId,
+              content: JSON.stringify(contentData),
+            };
+          }
+        })(), coverPhoto && (coverPhoto instanceof File || coverPhoto instanceof Blob)
+          ? { headers: { 'Content-Type': 'multipart/form-data' } }
+          : undefined);
+      } catch (error) {
+        await this.updateDraftStatus(finalArticleId, 'error');
+        if (onSyncError) onSyncError(error);
+        throw error;
+      }
+      if (autosaveResponse && autosaveResponse.data) {
+        finalArticleId = autosaveResponse.data.draft?.article_id || finalArticleId;
+        // Update coverPhotoUrl jika ada dari backend
+        if (autosaveResponse.data.draft && autosaveResponse.data.draft.cover_photo) {
+          let coverPhotoUrl = autosaveResponse.data.draft.cover_photo;
+          // Jika URL tidak lengkap (hanya path), tambahkan base URL Azure Storage
+          if (!coverPhotoUrl.startsWith('http')) {
+            coverPhotoUrl = 'https://medriumstorage.blob.core.windows.net/article-photos/' + coverPhotoUrl;
+          }
+          // Simpan ke IndexedDB juga
+          await this.saveToIndexedDB(finalArticleId, title, arcsId, contentBlocks, coverPhotoUrl);
+        }
+      }
       await this.updateDraftStatus(finalArticleId, 'synced');
       if (onSyncSuccess) onSyncSuccess({ articleId: finalArticleId });
       return finalArticleId;
@@ -776,10 +839,7 @@ class AutoSaveService {
               
               // Kirim metadata gambar saja (tanpa URL)
               const imageData = {
-                caption: block.data.caption || '',
-                alt: block.data.alt || '',
-                width: block.data.width || null,
-                height: block.data.height || null
+                caption: block.data.caption || ''
               };
               // Kirim data sebagai array, bukan string
               Object.entries(imageData).forEach(([key, value]) => {
@@ -881,7 +941,8 @@ class AutoSaveService {
           articleId: articleId,
           title: autosave.title,
           arcsId: content.arcs_id,
-          contentBlocks: contentBlocks
+          contentBlocks: contentBlocks,
+          coverPhotoUrl: autosave.cover_photo_url || null
         };
       }
     } catch (error) {
@@ -935,17 +996,25 @@ class AutoSaveService {
   // Retry sync untuk draft yang gagal
   async retryFailedSyncs() {
     try {
+      // Ensure IndexedDB is initialized before attempting operations
+      if (!this.db) {
+        await this.init();
+      }
       const pendingDrafts = await this.getPendingDrafts();
       
       for (const draft of pendingDrafts) {
         const timeSinceLastAttempt = Date.now() - (draft.lastSyncAttempt || draft.timestamp);
         
         if (timeSinceLastAttempt > 5000) {
-          await this.syncToBackend(draft.articleId || 'new');
+          try {
+            await this.syncToBackend(draft.articleId || 'new');
+          } catch (syncError) {
+            console.warn('Failed to sync draft during retry:', syncError.message);
+          }
         }
       }
     } catch (error) {
-      console.error('Error retrying failed syncs:', error);
+      console.warn('Error retrying failed syncs, likely due to database access issues:', error.message);
     }
   }
 
