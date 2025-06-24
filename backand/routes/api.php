@@ -102,8 +102,7 @@ Route::middleware([StartSession::class, 'security.headers', 'sanitize.request', 
             Route::get('/', [ParagraphDraftController::class, 'index']);
             Route::post('/autosave', [ParagraphDraftController::class, 'autosave']) ->middleware('csrf.token');
             Route::get('/history', [ParagraphDraftController::class, 'history']);
-            Route::post('/{draft}/restore', [ParagraphDraftController::class, 'restore'])->middleware('csrf.token');
-            Route::delete('/{draft}', [ParagraphDraftController::class, 'destroy'])->middleware('csrf.token');
+            Route::delete('/{temp_id}', [ParagraphDraftController::class, 'destroy'])->middleware('csrf.token');
         });
 
         // Paragraph Version History
@@ -114,8 +113,7 @@ Route::middleware([StartSession::class, 'security.headers', 'sanitize.request', 
             Route::post('{version}/restore', [ParagraphVersionHistoryController::class, 'restore'])->middleware('csrf.token');
         });
 
-
-        // Comments
+        // Paragraph Comments
         Route::prefix('{paragraph}/comments')->group(function () {
             Route::post('/', [ParagraphCommentController::class, 'store'])->middleware('csrf.token');
             Route::get('/', [ParagraphCommentController::class, 'index']);

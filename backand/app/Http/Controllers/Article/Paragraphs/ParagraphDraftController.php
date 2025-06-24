@@ -134,16 +134,43 @@ class ParagraphDraftController extends Controller
         ]);
     }
 
-    public function destroy(ParagraphDraft $draft)
+    public function destroy(Request $request, $temp_id)
     {
-        if ($draft->user_id !== auth()->id()) {
-            return response()->json(['error' => 'Unauthorized.'], 403);
-        }
-
+        DB::beginTransaction();
         try {
-            $draft->delete();
-            return response()->json(['message' => 'Draft deleted.']);
+            // Find all drafts with the given temp_id for the authenticated user
+            $drafts = ParagraphDraft::where('temp_id', $temp_id)
+                ->where('user_id', auth()->id())
+                ->get();
+
+            // If no drafts found, return 404
+            if ($drafts->isEmpty()) {
+                return response()->json(['error' => 'No drafts found.'], 404);
+            }
+
+            // Handle file deletion if the draft contains an image
+            foreach ($drafts as $draft) {
+                if ($draft->type === 'image' && isset($draft->data['url'])) {
+                    try {
+                        $azure = new AzureStorageService();
+                        $filePath = str_replace(env('AZURE_STORAGE_URL') . '/' . env('AZURE_STORAGE_CONTAINER') . '/', '', $draft->data['url']);
+                        $azure->delete($filePath);
+                    } catch (\Exception $e) {
+                        \Log::warning('Failed to delete paragraph image: ' . $e->getMessage(), ['path' => $draft->data['url']]);
+                        // Continue with deletion even if file deletion fails
+                    }
+                }
+            }
+
+            // Delete all drafts
+            ParagraphDraft::where('temp_id', $temp_id)
+                ->where('user_id', auth()->id())
+                ->delete();
+
+            DB::commit();
+            return response()->json(['message' => 'Drafts deleted successfully.']);
         } catch (\Throwable $e) {
+            DB::rollBack();
             return response()->json(['error' => 'Delete failed: ' . $e->getMessage()], 500);
         }
     }

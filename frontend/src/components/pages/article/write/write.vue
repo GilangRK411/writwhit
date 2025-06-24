@@ -290,9 +290,9 @@
         const blockToDelete = contentBlocks.value[index];
         
         try {
-          // Hapus draft dari backend jika ada draftId
-          if (blockToDelete.draftId) {
-            await AutoSaveService.deleteBlockDraft(blockToDelete.draftId);
+          // Hapus draft dari backend jika ada id (temp_id)
+          if (blockToDelete.id) {
+            await AutoSaveService.deleteBlockDraft(blockToDelete.id);
           }
           
           // Hapus dari array

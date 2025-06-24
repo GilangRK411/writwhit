@@ -534,11 +534,11 @@ class AutoSaveService {
   }
 
   // Hapus draft blok
-  async deleteBlockDraft(draftId) {
+  async deleteBlockDraft(tempId) {
     try {
-      console.log(`Deleting draft ${draftId}`);
-      const response = await axios.delete(`/api/paragraphs/drafts/${draftId}`);
-      console.log(`Draft ${draftId} deleted successfully`);
+      console.log(`Deleting draft with temp_id ${tempId}`);
+      const response = await axios.delete(`/api/paragraphs/drafts/${tempId}`);
+      console.log(`Draft with temp_id ${tempId} deleted successfully`);
       return response.data;
     } catch (error) {
       console.error('Error deleting draft:', error);

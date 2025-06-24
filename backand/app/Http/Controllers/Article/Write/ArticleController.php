@@ -132,18 +132,31 @@ class ArticleController extends Controller
     public function destroy($id)
     {
         try {
+            DB::beginTransaction();
+
             $article = Article::findOrFail($id);
 
-            // Delete cover photo if exists
+            // Delete associated paragraphs first to maintain referential integrity
+            Paragraph::where('article_id', $article->id)->delete();
+
+            // Delete cover photo from Azure storage if exists
             if ($article->cover_photo) {
                 $this->azureStorageService->delete($article->cover_photo);
             }
 
             $article->delete();
 
-            return response()->json(['message' => 'Article deleted successfully!']);
+            DB::commit();
+
+            return response()->json([
+                'message' => 'Article and its associated content deleted successfully!'
+            ]);
+
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to delete article: ' . $e->getMessage()], 500);
+            DB::rollBack();
+            return response()->json([
+                'error' => 'Failed to delete article: ' . $e->getMessage()
+            ], 500);
         }
     }
 }
