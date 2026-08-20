@@ -1,0 +1,203 @@
+// Package follower — service.go is the business-logic layer for the Follow
+// relationship. The service depends on the user.Repository to validate
+// that the followee exists and is active (follows of private / deleted
+// accounts are rejected with utils.ErrNotFound). The follower package
+// already imports user (the repo returns []user.User), so reusing the
+// user repo here does not create a new cross-package dependency.
+//
+// Counts (FollowerCount / FollowingCount) are computed via COUNT(*) on
+// the follows table rather than maintained as denormalised columns on the
+// users table — simpler and always-consistent at the cost of a COUNT
+// query per profile view.
+package follower
+
+import (
+        "context"
+        "errors"
+        "net/http"
+
+        "go.uber.org/zap"
+
+        "github.com/writwhit/backend/main/controller/user"
+        "github.com/writwhit/backend/main/dto"
+        "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/utils"
+)
+
+// Service is the follower-domain business-logic layer.
+type Service struct {
+        repo     Repository
+        userRepo user.Repository
+        logger   *zap.Logger
+}
+
+// NewService wires the service. userRepo is REQUIRED — without it the
+// service cannot validate the followee's existence / status and Follow
+// will reject with utils.ErrNotFound (fail-safe).
+func NewService(repo Repository, userRepo user.Repository, log *zap.Logger) *Service {
+        if log == nil {
+                log = logger.L
+        }
+        return &Service{repo: repo, userRepo: userRepo, logger: log}
+}
+
+// Follow creates a (followerID → followeeID) relationship. Self-follow is
+// rejected with utils.ErrBadRequest. Following a private, suspended or
+// soft-deleted account is rejected with utils.ErrNotFound (the followee
+// effectively doesn't exist for the requester). Idempotent: an existing
+// follow is not an error.
+//
+// followeeID may be a username OR a user ID — the service resolves it to a
+// UUID via FindByUsername (fallback FindByID) before persisting.
+func (s *Service) Follow(ctx context.Context, followerID, followeeID string) error {
+        if followerID == "" || followeeID == "" {
+                return utils.ErrBadRequest
+        }
+        if followerID == followeeID {
+                return utils.New(http.StatusBadRequest, "cannot follow yourself")
+        }
+        if s.userRepo == nil {
+                return utils.ErrNotFound
+        }
+        // Resolve followeeID (may be username OR uuid) → canonical user UUID.
+        resolved, err := s.resolveUserID(ctx, followeeID)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        return utils.ErrNotFound
+                }
+                return utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
+        }
+        if resolved.Status != "active" {
+                // Treat inactive / soft-deleted accounts as non-existent.
+                return utils.ErrNotFound
+        }
+        if followerID == resolved.ID {
+                return utils.New(http.StatusBadRequest, "cannot follow yourself")
+        }
+        if err := s.repo.Follow(ctx, followerID, resolved.ID); err != nil {
+                // ErrConflict (already following) is treated as success — the
+                // desired state is achieved.
+                if errors.Is(err, utils.ErrConflict) {
+                        return nil
+                }
+                return err
+        }
+        return nil
+}
+
+// Unfollow removes the relationship. Idempotent — a missing row is not
+// an error. followeeID may be a username OR a user ID.
+func (s *Service) Unfollow(ctx context.Context, followerID, followeeID string) error {
+        if followerID == "" || followeeID == "" {
+                return utils.ErrBadRequest
+        }
+        // Resolve followeeID → UUID. When the target doesn't exist, unfollow is
+        // still a no-op success (the desired state "not following" is achieved).
+        resolved, err := s.resolveUserID(ctx, followeeID)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        return nil // idempotent — nothing to unfollow
+                }
+                return utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
+        }
+        return s.repo.Unfollow(ctx, followerID, resolved.ID)
+}
+
+// IsFollowing reports whether followerID follows followeeID. followeeID may
+// be a username OR a user ID.
+func (s *Service) IsFollowing(ctx context.Context, followerID, followeeID string) (bool, error) {
+        if followerID == "" || followeeID == "" {
+                return false, utils.ErrBadRequest
+        }
+        resolved, err := s.resolveUserID(ctx, followeeID)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        return false, nil // can't be following a non-existent user
+                }
+                return false, utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
+        }
+        return s.repo.IsFollowing(ctx, followerID, resolved.ID)
+}
+
+// ListFollowers returns the users following userID. userID may be a username
+// OR a user ID. requesterID is the authenticated user (may differ from
+// userID); reserved for future privacy gating.
+func (s *Service) ListFollowers(ctx context.Context, requesterID, userID string, page, pageSize int) ([]dto.UserResponse, int64, error) {
+        resolvedID, err := s.resolveUserIDOnly(ctx, userID)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        return []dto.UserResponse{}, 0, nil
+                }
+                return nil, 0, err
+        }
+        users, total, err := s.repo.ListFollowers(ctx, resolvedID, page, pageSize)
+        if err != nil {
+                return nil, 0, err
+        }
+        out := make([]dto.UserResponse, 0, len(users))
+        for i := range users {
+                out = append(out, users[i].ToDTO())
+        }
+        return out, total, nil
+}
+
+// ListFollowing returns the users that userID follows. userID may be a
+// username OR a user ID.
+func (s *Service) ListFollowing(ctx context.Context, requesterID, userID string, page, pageSize int) ([]dto.UserResponse, int64, error) {
+        resolvedID, err := s.resolveUserIDOnly(ctx, userID)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        return []dto.UserResponse{}, 0, nil
+                }
+                return nil, 0, err
+        }
+        users, total, err := s.repo.ListFollowing(ctx, resolvedID, page, pageSize)
+        if err != nil {
+                return nil, 0, err
+        }
+        out := make([]dto.UserResponse, 0, len(users))
+        for i := range users {
+                out = append(out, users[i].ToDTO())
+        }
+        return out, total, nil
+}
+
+// resolveUserID resolves an identifier (username or user ID) to a *user.User.
+// Tries FindByUsername first; falls back to FindByID for forward-compat with
+// clients that pass a literal user ID.
+func (s *Service) resolveUserID(ctx context.Context, identifier string) (*user.User, error) {
+        if s.userRepo == nil {
+                return nil, utils.ErrNotFound
+        }
+        if u, err := s.userRepo.FindByUsername(ctx, identifier); err == nil {
+                return u, nil
+        }
+        return s.userRepo.FindByID(ctx, identifier)
+}
+
+// resolveUserIDOnly is a thin wrapper that returns just the user ID.
+func (s *Service) resolveUserIDOnly(ctx context.Context, identifier string) (string, error) {
+        u, err := s.resolveUserID(ctx, identifier)
+        if err != nil {
+                return "", err
+        }
+        return u.ID, nil
+}
+
+// CountFollowers returns the follower count for userID.
+func (s *Service) CountFollowers(ctx context.Context, userID string) (int64, error) {
+        return s.repo.CountFollowers(ctx, userID)
+}
+
+// CountFollowing returns the following count for userID.
+func (s *Service) CountFollowing(ctx context.Context, userID string) (int64, error) {
+        return s.repo.CountFollowing(ctx, userID)
+}
+
+// UnfollowAll is invoked by the wiring layer during account deletion to
+// clean up every follow relationship (in either direction) for userID.
+// Exposed at the service layer so the wiring layer can call it as part of
+// a multi-domain cleanup transaction without coupling user → follower.
+func (s *Service) UnfollowAll(ctx context.Context, userID string) error {
+        return s.repo.UnfollowAll(ctx, userID)
+}

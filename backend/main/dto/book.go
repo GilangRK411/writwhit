@@ -1,0 +1,153 @@
+// Package dto — chapter.go defines request/response DTOs for books,
+// chapters, paragraphs, and arcs. These are wire types only; GORM models
+// live in main/controller/{book,chapter,paragraph,arc} (Task 4).
+package dto
+
+import "time"
+
+// --- Books ---
+
+// CreateBookRequest is the body of POST /books.
+type CreateBookRequest struct {
+        Title       string   `json:"title"        binding:"required,min=1,max=200"`
+        Description string   `json:"description"  binding:"omitempty,max=2000"`
+        CoverURL    string   `json:"cover_url"    binding:"omitempty,url"`
+        Language    string   `json:"language"     binding:"omitempty,max=16"`
+        CategorySlugs []string `json:"category_slugs" binding:"omitempty,dive,max=64"`
+        Tags        []string `json:"tags"         binding:"omitempty,dive,max=32"`
+        IsPublic    bool     `json:"is_public"`
+}
+
+// UpdateBookRequest is the body of PATCH /books/:id. Pointer fields so
+// omitted fields aren't touched.
+type UpdateBookRequest struct {
+        Title       *string  `json:"title,omitempty"`
+        Description *string  `json:"description,omitempty"`
+        CoverURL    *string  `json:"cover_url,omitempty"`
+        CategorySlugs []string `json:"category_slugs,omitempty"`
+        Tags        []string `json:"tags,omitempty"`
+        IsPublic    *bool    `json:"is_public,omitempty"`
+}
+
+// BookResponse is the canonical book representation. AuthorID + AuthorName
+// are denormalized for client convenience.
+type BookResponse struct {
+        ID            string    `json:"id"`
+        Title         string    `json:"title"`
+        Description   string    `json:"description"`
+        CoverURL      string    `json:"cover_url"`
+        Language      string    `json:"language"`
+        AuthorID      string    `json:"user_id"`
+        AuthorName    string    `json:"author_name"`
+        Categories    []CategorySummary `json:"categories"`
+        Tags          []TagSummary      `json:"tags"`
+        IsPublic      bool      `json:"is_public"`
+        IsCompleted   bool      `json:"is_completed"`
+        ChapterCount  int       `json:"chapter_count"`
+        WordCount     int       `json:"word_count"`
+        FollowerCount int       `json:"follower_count"`
+        LikeCount     int       `json:"like_count"`
+        RatingCount   int       `json:"rating_count"`
+        RatingAvg     float64   `json:"rating_avg"`
+        CreatedAt     time.Time `json:"created_at"`
+        UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// --- Chapters ---
+
+// CreateChapterRequest is the body of POST /books/:id/chapters.
+type CreateChapterRequest struct {
+        BookID  string  `json:"book_id" binding:"-"`
+        Title   string  `json:"title"    binding:"required,min=1,max=200"`
+        Summary string  `json:"summary"  binding:"omitempty,max=1000"`
+        Order   int     `json:"order"`
+        ArcID   *string `json:"arc_id,omitempty"`
+}
+
+// UpdateChapterRequest is the body of PATCH /chapters/:id.
+type UpdateChapterRequest struct {
+        Title   *string `json:"title,omitempty"`
+        Summary *string `json:"summary,omitempty"`
+        Order   *int    `json:"order,omitempty"`
+        ArcID   *string `json:"arc_id,omitempty"`
+        Status  *string `json:"status,omitempty"`
+}
+
+// ChapterResponse is the canonical chapter representation. Status is a
+// string enum ("draft", "published", "archived") owned by the controller.
+type ChapterResponse struct {
+        ID        string    `json:"id"`
+        BookID    string    `json:"book_id"`
+        Title     string    `json:"title"`
+        Summary   string    `json:"summary"`
+        ArcID     string    `json:"arc_id,omitempty"`
+        Status    string    `json:"status"`
+        Order     int       `json:"order"`
+        WordCount int       `json:"word_count"`
+        LikeCount int       `json:"like_count"`
+        CreatedAt time.Time `json:"created_at"`
+        UpdatedAt time.Time `json:"updated_at"`
+}
+
+// --- Paragraphs ---
+
+// CreateParagraphRequest is the body of POST /chapters/:id/paragraphs.
+type CreateParagraphRequest struct {
+        ChapterID string `json:"chapter_id" binding:"-"`
+        Content   string `json:"content"    binding:"required"`
+        Order     int    `json:"order"`
+        Type      string `json:"type"` // e.g. "narration", "dialogue", "scene_break"
+}
+
+// UpdateParagraphRequest is the body of PATCH /paragraphs/:id.
+type UpdateParagraphRequest struct {
+        Content *string `json:"content,omitempty"`
+        Order   *int    `json:"order,omitempty"`
+        Type    *string `json:"type,omitempty"`
+}
+
+// ParagraphResponse is the canonical paragraph representation. When Type is
+// "image", Content is empty and MediaURL is populated (light-novel style).
+type ParagraphResponse struct {
+        ID         string    `json:"id"`
+        ChapterID  string    `json:"chapter_id"`
+        Content    string    `json:"content"`
+        MediaURL   string    `json:"media_url,omitempty"`
+        Type       string    `json:"type"`
+        Order      int       `json:"order"`
+        CreatedAt  time.Time `json:"created_at"`
+        UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// --- Arcs ---
+
+// CreateArcRequest is the body of POST /books/:id/arcs. Arcs are narrative
+// groupings that span multiple chapters (e.g. "The Winter Arc").
+type CreateArcRequest struct {
+        BookID      string  `json:"book_id"    binding:"-"`
+        Title       string  `json:"title"      binding:"required,min=1,max=200"`
+        Description string  `json:"description" binding:"omitempty,max=2000"`
+        Color       *string `json:"color,omitempty"`
+        Order       int     `json:"order"`
+}
+
+// UpdateArcRequest is the body of PATCH /arcs/:id.
+type UpdateArcRequest struct {
+        Title       *string `json:"title,omitempty"`
+        Description *string `json:"description,omitempty"`
+        Color       *string `json:"color,omitempty"`
+        Order       *int    `json:"order,omitempty"`
+}
+
+// ArcResponse is the canonical arc representation.
+type ArcResponse struct {
+        ID            string    `json:"id"`
+        BookID        string    `json:"book_id"`
+        Title         string    `json:"title"`
+        Description   string    `json:"description"`
+        Color         string    `json:"color,omitempty"`
+        Order         int       `json:"order"`
+        ChapterCount  int       `json:"chapter_count"`
+        CreatedAt     time.Time `json:"created_at"`
+        UpdatedAt     time.Time `json:"updated_at"`
+}

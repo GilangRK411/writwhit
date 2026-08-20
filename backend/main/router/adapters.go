@@ -1,0 +1,206 @@
+// Package router — adapters.go defines the cross-domain resolver adapter
+// structs. These implement slim interfaces declared by controller packages
+// (e.g. book.BookAuthorResolver, chapter.ChapterAuthorResolver) so the
+// controller packages stay free of cross-imports (the dependency graph stays
+// acyclic: controllers → nothing, router → all controllers).
+package router
+
+import (
+        "context"
+
+        "github.com/writwhit/backend/main/controller/book"
+        "github.com/writwhit/backend/main/controller/category"
+        "github.com/writwhit/backend/main/controller/chapter"
+        "github.com/writwhit/backend/main/controller/userfollower"
+        "github.com/writwhit/backend/main/controller/rating"
+        "github.com/writwhit/backend/main/controller/tag"
+        "github.com/writwhit/backend/main/controller/user"
+        "github.com/writwhit/backend/main/utils"
+)
+
+// bookAuthorResolverAdapter resolves bookID → AuthorID. Satisfies both
+// chapter.BookAuthorResolver and arc.BookAuthorResolver (structurally identical).
+type bookAuthorResolverAdapter struct {
+        books book.Repository
+}
+
+func (a *bookAuthorResolverAdapter) BookAuthorID(ctx context.Context, bookID string) (string, error) {
+        b, err := a.books.FindByID(ctx, bookID)
+        if err != nil {
+                return "", err
+        }
+        return b.AuthorID, nil
+}
+
+// chapterAuthorResolverAdapter resolves chapterID → AuthorID by composing
+// chapter.Repository + book.Repository.
+type chapterAuthorResolverAdapter struct {
+        chapters chapter.Repository
+        books    book.Repository
+}
+
+func (a *chapterAuthorResolverAdapter) ChapterAuthorID(ctx context.Context, chapterID string) (string, error) {
+        ch, err := a.chapters.FindByID(ctx, chapterID)
+        if err != nil {
+                return "", err
+        }
+        b, err := a.books.FindByID(ctx, ch.BookID)
+        if err != nil {
+                return "", err
+        }
+        return b.AuthorID, nil
+}
+
+// bookAuthorNameAdapter resolves userID → display name (falls back to Username).
+type bookAuthorNameAdapter struct {
+        users user.Repository
+}
+
+func (a *bookAuthorNameAdapter) AuthorName(ctx context.Context, userID string) (string, error) {
+        u, err := a.users.FindByID(ctx, userID)
+        if err != nil {
+                return "", err
+        }
+        if u.DisplayName != "" {
+                return u.DisplayName, nil
+        }
+        return u.Username, nil
+}
+
+// userIDResolverAdapter resolves username (or user ID) → user ID.
+type userIDResolverAdapter struct {
+        users user.Repository
+}
+
+func (a *userIDResolverAdapter) ResolveUserID(ctx context.Context, identifier string) (string, error) {
+        if identifier == "" {
+                return "", utils.ErrBadRequest
+        }
+        if u, err := a.users.FindByUsername(ctx, identifier); err == nil {
+                return u.ID, nil
+        }
+        u, err := a.users.FindByID(ctx, identifier)
+        if err != nil {
+                return "", err
+        }
+        return u.ID, nil
+}
+
+// bookChapterCountAdapter wraps book.Repository.IncrementChapterCount.
+type bookChapterCountAdapter struct {
+        books book.Repository
+}
+
+func (a *bookChapterCountAdapter) IncrementChapterCount(ctx context.Context, bookID string, delta int) error {
+        return a.books.IncrementChapterCount(ctx, bookID, delta)
+}
+
+// chapterWordCountAdapter wraps chapter.Repository.UpdateWordCount.
+type chapterWordCountAdapter struct {
+        chapters chapter.Repository
+}
+
+func (a *chapterWordCountAdapter) UpdateWordCount(ctx context.Context, chapterID string, words int) error {
+        return a.chapters.UpdateWordCount(ctx, chapterID, words)
+}
+
+// countsProviderAdapter composes follower.Service + book.Repository.
+type countsProviderAdapter struct {
+        followers *follower.Service
+        books     book.Repository
+}
+
+func (a *countsProviderAdapter) CountsFor(ctx context.Context, userID string) (int, int, int, error) {
+        followers, err := a.followers.CountFollowers(ctx, userID)
+        if err != nil {
+                return 0, 0, 0, err
+        }
+        following, err := a.followers.CountFollowing(ctx, userID)
+        if err != nil {
+                return 0, 0, 0, err
+        }
+        books, err := a.books.CountByAuthor(ctx, userID)
+        if err != nil {
+                return 0, 0, 0, err
+        }
+        return int(followers), int(following), int(books), nil
+}
+
+// categoryResolverAdapter wraps category.Service to satisfy
+// book.CategoryResolver (returns IDs instead of model objects).
+type categoryResolverAdapter struct {
+        svc *category.Service
+}
+
+func (a *categoryResolverAdapter) ResolveBySlugs(ctx context.Context, slugs []string) ([]string, error) {
+        cats, err := a.svc.ResolveBySlugs(ctx, slugs)
+        if err != nil {
+                return nil, err
+        }
+        ids := make([]string, 0, len(cats))
+        for _, c := range cats {
+                ids = append(ids, c.ID)
+        }
+        return ids, nil
+}
+
+func (a *categoryResolverAdapter) IncrementUseCount(ctx context.Context, id string, delta int) error {
+        return a.svc.IncrementUseCount(ctx, id, delta)
+}
+
+// tagResolverAdapter wraps tag.Service to satisfy book.TagResolver.
+type tagResolverAdapter struct {
+        svc *tag.Service
+}
+
+func (a *tagResolverAdapter) ResolveByNames(ctx context.Context, names []string) ([]string, error) {
+        tags, err := a.svc.ResolveByNames(ctx, names)
+        if err != nil {
+                return nil, err
+        }
+        ids := make([]string, 0, len(tags))
+        for _, t := range tags {
+                ids = append(ids, t.ID)
+        }
+        return ids, nil
+}
+
+func (a *tagResolverAdapter) IncrementUseCount(ctx context.Context, id string, delta int) error {
+        return a.svc.IncrementUseCount(ctx, id, delta)
+}
+
+// likeCountAdjusterAdapter wraps book.Repository to satisfy
+// booklike.LikeCountAdjuster.
+type likeCountAdjusterAdapter struct {
+        books book.Repository
+}
+
+func (a *likeCountAdjusterAdapter) AdjustBookLikeCount(ctx context.Context, bookID string, delta int) error {
+        return a.books.IncrementLikeCount(ctx, bookID, delta)
+}
+
+// chapterLikeAdjusterAdapter wraps chapter.Repository to satisfy
+// chapterlike.LikeCountAdjuster.
+type chapterLikeAdjusterAdapter struct {
+        chapters chapter.Repository
+}
+
+func (a *chapterLikeAdjusterAdapter) AdjustChapterLikeCount(ctx context.Context, chapterID string, delta int) error {
+        return a.chapters.IncrementLikeCount(ctx, chapterID, delta)
+}
+
+// ratingAdjusterAdapter wraps book.Repository to satisfy rating.RatingAdjuster.
+// Used by the rating service to maintain the denormalized rating_count +
+// rating_sum columns on Book atomically (SQL-side increment/decrement via
+// GREATEST(col + delta, 0)).
+type ratingAdjusterAdapter struct {
+        books book.Repository
+}
+
+func (a *ratingAdjusterAdapter) AdjustBookRating(ctx context.Context, bookID string, countDelta int, sumDelta int) error {
+        return a.books.AdjustRating(ctx, bookID, countDelta, sumDelta)
+}
+
+// unused guard to keep the rating import referenced (the adapter above uses
+// it via the interface satisfaction; this var guard is a safety net).
+var _ rating.RatingAdjuster = (*ratingAdjusterAdapter)(nil)

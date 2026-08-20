@@ -1,24 +1,7 @@
 # ========================
-# Laravel (backand/)
+# Golang (backend/)
 # ========================
-/backand/vendor
-/backand/node_modules
-/backand/public/storage
-/backand/storage/*.key
-/backand/.env
-/backand/.env.backup
-/backand/.env.production
-/backand/public/hot
-/backand/public/build
-/backand/.phpunit.cache
-/backand/Homestead.json
-/backand/Homestead.yaml
-/backand/auth.json
-/backand/npm-debug.log
-/backand/yarn-error.log
-/backand/.fleet
-/backand/.idea
-/backand/.vscode
+/backend/.env
 
 # ========================
 # Vue (frontend/)
