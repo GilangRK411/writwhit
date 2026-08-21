@@ -35,6 +35,7 @@ type User struct {
 	Role          string         `gorm:"size:20;default:'user';index" json:"role"`
 	Status        string         `gorm:"size:20;default:'active';index" json:"status"`
 	EmailVerified bool           `gorm:"default:false" json:"email_verified"`
+	BirthDate     *time.Time     `gorm:"index" json:"birth_date,omitempty"`
 	LastLoginAt   *time.Time     `json:"last_login_at,omitempty"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
@@ -57,6 +58,7 @@ func (u *User) ToDTO() dto.UserResponse {
 		DisplayName: u.DisplayName,
 		Bio:         u.Bio,
 		AvatarURL:   u.AvatarURL,
+		BirthDate:   u.BirthDate,
 		CreatedAt:   u.CreatedAt,
 		UpdatedAt:   u.UpdatedAt,
 	}

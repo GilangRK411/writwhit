@@ -87,6 +87,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.POST("/users/me/avatar", handlers.User.UploadAvatar)
         authGrp.DELETE("/users/me/avatar", handlers.User.DeleteAvatar)
         authGrp.POST("/users/me/password", handlers.User.ChangePassword)
+        authGrp.POST("/users/me/email", handlers.User.ChangeEmail)
         authGrp.DELETE("/users/me", wrapDeleteAccount(handlers))
 
         // Books (mutations).

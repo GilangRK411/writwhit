@@ -14,6 +14,7 @@ type RegisterRequest struct {
 	Email       string `json:"email"       binding:"required,email"`
 	Password    string `json:"password"    binding:"required,min=8,max=128"`
 	DisplayName string `json:"display_name" binding:"omitempty,max=64"`
+	BirthDate    *time.Time `json:"birth_date,omitempty"`
 }
 
 // LoginRequest is the body of POST /auth/login. EmailOrUsername accepts either.
@@ -33,7 +34,8 @@ type RefreshRequest struct {
 type UpdateProfileRequest struct {
 	DisplayName *string `json:"display_name,omitempty"`
 	Bio         *string `json:"bio,omitempty"`
-	AvatarURL   *string `json:"avatar_url,omitempty"`
+	AvatarURL   *string     `json:"avatar_url,omitempty"`
+	BirthDate   **time.Time `json:"birth_date,omitempty"`
 }
 
 // UserResponse is the canonical user representation returned to clients.
@@ -45,6 +47,7 @@ type UserResponse struct {
 	DisplayName string    `json:"display_name"`
 	Bio         string    `json:"bio"`
 	AvatarURL   string    `json:"avatar_url"`
+	BirthDate   *time.Time `json:"birth_date,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -65,6 +68,14 @@ type AuthResponse struct {
 	RefreshToken string       `json:"refresh_token,omitempty"`
 	ExpiresIn    int64        `json:"expires_in"`
 	User         UserResponse `json:"user"`
+}
+
+// ChangeEmailRequest is the body of POST /users/me/email.
+// Requires current password verification for security.
+type ChangeEmailRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required"`
+	NewEmail        string `json:"new_email"       binding:"required,email"`
+	ConfirmEmail    string `json:"confirm_email"   binding:"required,email"`
 }
 
 // UserListResponse is a paginated list of UserResponse. Used by /users.

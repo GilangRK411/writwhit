@@ -216,6 +216,7 @@ func (s *Service) Register(
                 Email:       email,
                 PasswordHash: hash,
                 DisplayName: req.DisplayName,
+                BirthDate:    req.BirthDate,
                 Role:        "user",
                 Status:      "active",
         }
@@ -426,6 +427,9 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req dto.Upda
 	if req.AvatarURL != nil {
 		user.AvatarURL = *req.AvatarURL
 	}
+	if req.BirthDate != nil {
+		user.BirthDate = *req.BirthDate
+	}
 	if err := s.repo.Update(ctx, user); err != nil {
 		return dto.UserResponse{}, err
 	}
@@ -505,6 +509,46 @@ func (s *Service) DeleteAccount(ctx context.Context, userID, password string) er
         }
         return nil
 }
+
+// ChangeEmail verifies the current password, validates the new email
+// (uniqueness + confirmation match), updates the email, and marks it as
+// unverified. Returns the updated user DTO.
+func (s *Service) ChangeEmail(ctx context.Context, userID, currentPassword, newEmail, confirmEmail string) (dto.UserResponse, error) {
+	// Verify current password.
+	user, err := s.repo.FindByID(ctx, userID)
+	if err != nil {
+		return dto.UserResponse{}, err
+	}
+	if err := utils.CheckPassword(user.PasswordHash, currentPassword); err != nil {
+		return dto.UserResponse{}, utils.ErrUnauthorized
+	}
+
+	// Validate confirmation.
+        if !strings.EqualFold(newEmail, confirmEmail) {
+                return dto.UserResponse{}, utils.New(http.StatusBadRequest, "new email and confirmation do not match")
+        }
+
+	// Cannot set the same email.
+        if strings.EqualFold(user.Email, newEmail) {
+                return dto.UserResponse{}, utils.New(http.StatusBadRequest, "new email must be different from current email")
+        }
+
+	// Check uniqueness of the new email.
+	normalised := strings.ToLower(strings.TrimSpace(newEmail))
+	if existing, err := s.repo.FindByEmail(ctx, normalised); err == nil && existing != nil {
+		return dto.UserResponse{}, utils.New(http.StatusConflict, "email already registered")
+	} else if err != nil && !errors.Is(err, utils.ErrNotFound) {
+		return dto.UserResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup email")
+	}
+
+	user.Email = normalised
+	user.EmailVerified = false // re-verify after email change
+	if err := s.repo.Update(ctx, user); err != nil {
+		return dto.UserResponse{}, err
+	}
+	return user.ToDTO(), nil
+}
+
 
 // issueAuth is the shared helper for Register and Login: it issues the
 // access / refresh / id token triple, starts a session (setting the session

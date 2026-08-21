@@ -304,6 +304,27 @@ func (h *Handler) DeleteAvatar(c *gin.Context) {
         utils.OK(c, map[string]bool{"deleted": true})
 }
 
+// ChangeEmail handles POST /users/me/email. Requires auth + current password.
+func (h *Handler) ChangeEmail(c *gin.Context) {
+	var req dto.ChangeEmailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
+		return
+	}
+	resp, err := h.svc.ChangeEmail(
+		c.Request.Context(),
+		middleware.UserID(c),
+		req.CurrentPassword,
+		req.NewEmail,
+		req.ConfirmEmail,
+	)
+	if err != nil {
+		utils.Error(c, err)
+		return
+	}
+	utils.OK(c, resp)
+}
+
 // extractBearer pulls the bearer token out of the Authorization header.
 // Returns "" when the header is missing or malformed. The middleware
 // package has an equivalent helper but it is unexported; duplicating it
