@@ -80,11 +80,12 @@ type ChapterResponse struct {
         BookID    string    `json:"book_id"`
         Title     string    `json:"title"`
         Summary   string    `json:"summary"`
+        CoverURL  string    `json:"cover_url"`
         ArcID     string    `json:"arc_id,omitempty"`
         Status    string    `json:"status"`
         Order     int       `json:"order"`
         WordCount int       `json:"word_count"`
-        LikeCount int       `json:"like_count"`
+        UpvoteCount int      `json:"upvote_count"`
         CreatedAt time.Time `json:"created_at"`
         UpdatedAt time.Time `json:"updated_at"`
 }

@@ -10,11 +10,11 @@ import (
 
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
-        "github.com/writwhit/backend/main/controller/bookfollower"
         "github.com/writwhit/backend/main/controller/booklike"
+        "github.com/writwhit/backend/main/controller/bookmark"
         "github.com/writwhit/backend/main/controller/category"
         "github.com/writwhit/backend/main/controller/chapter"
-        "github.com/writwhit/backend/main/controller/chapterlike"
+        "github.com/writwhit/backend/main/controller/chapterupvote"
         "github.com/writwhit/backend/main/controller/userfollower"
         "github.com/writwhit/backend/main/controller/paragraph"
         "github.com/writwhit/backend/main/controller/rating"
@@ -26,18 +26,18 @@ import (
 
 // Repos aggregates every controller repository. Constructed by BuildRepos.
 type Repos struct {
-        User          user.Repository
-        Book          book.Repository
-        Chapter       chapter.Repository
-        Paragraph     paragraph.Repository
-        Arc           arc.Repository
-        Follower      follower.Repository
-        Category      category.Repository
-        Tag           tag.Repository
-        BookLike      booklike.Repository
-        ChapterLike   chapterlike.Repository
-        Rating        rating.Repository
-        BookFollower  bookfollower.Repository
+        User           user.Repository
+        Book           book.Repository
+        Chapter        chapter.Repository
+        Paragraph      paragraph.Repository
+        Arc            arc.Repository
+        Follower       follower.Repository
+        Category       category.Repository
+        Tag            tag.Repository
+        BookLike       booklike.Repository
+        ChapterUpvote  chapterupvote.Repository
+        Rating         rating.Repository
+        Bookmark       bookmark.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -50,10 +50,10 @@ type Handlers struct {
         Follower  *follower.Handler
         Category      *category.Handler
         Tag           *tag.Handler
-        BookLike      *booklike.Handler
-        ChapterLike   *chapterlike.Handler
-        Rating        *rating.Handler
-        BookFollower  *bookfollower.Handler
+        BookLike       *booklike.Handler
+        ChapterUpvote  *chapterupvote.Handler
+        Rating         *rating.Handler
+        Bookmark       *bookmark.Handler
 
         // followerSvc is held alongside the follower handler so the
         // DELETE /users/me route can orchestrate follower cleanup after a
@@ -68,17 +68,17 @@ type Handlers struct {
         // account / book deletion.
         bookLikeSvc *booklike.Service
 
-        // chapterLikeSvc is held so the wiring layer can orchestrate like cleanup
-        // on account / chapter deletion.
-        chapterLikeSvc *chapterlike.Service
+        // chapterUpvoteSvc is held so the wiring layer can orchestrate upvote
+        // cleanup on account / chapter deletion.
+        chapterUpvoteSvc *chapterupvote.Service
 
         // ratingSvc is held so the wiring layer can orchestrate rating cleanup on
         // account / book deletion.
         ratingSvc *rating.Service
 
-        // bookFollowerSvc is held so the wiring layer can orchestrate book-follow
+        // bookmarkSvc is held so the wiring layer can orchestrate bookmark
         // cleanup on account / book deletion.
-        bookFollowerSvc *bookfollower.Service
+        bookmarkSvc *bookmark.Service
 }
 
 // BuildRepos constructs all repositories from db. db may be nil, in which
@@ -94,10 +94,10 @@ func BuildRepos(db *gorm.DB) *Repos {
                 Follower:  follower.NewRepository(db),
                 Category:  category.NewRepository(db),
                 Tag:           tag.NewRepository(db),
-                BookLike:      booklike.NewRepository(db),
-                ChapterLike:   chapterlike.NewRepository(db),
-                Rating:        rating.NewRepository(db),
-                BookFollower:  bookfollower.NewRepository(db),
+                BookLike:       booklike.NewRepository(db),
+                ChapterUpvote:  chapterupvote.NewRepository(db),
+                Rating:         rating.NewRepository(db),
+                Bookmark:       bookmark.NewRepository(db),
         }
 }
 
@@ -154,13 +154,15 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 books: repos.Book,
         })
 
-        chapterLikeSvc := chapterlike.NewService(repos.ChapterLike, nil, log).SetAdjuster(&chapterLikeAdjusterAdapter{
+        chapterUpvoteSvc := chapterupvote.NewService(repos.ChapterUpvote, nil, log).SetAdjuster(&chapterUpvoteAdjusterAdapter{
                 chapters: repos.Chapter,
         })
 
         ratingSvc := rating.NewService(repos.Rating, nil, log).SetAdjuster(&ratingAdjusterAdapter{
                 books: repos.Book,
         })
+
+        bookmarkSvc := bookmark.NewService(repos.Bookmark, log)
 
         bookSvc := book.NewService(repos.Book, authorNameResolver, log).
                 SetStorage(deps.Storage).
@@ -170,15 +172,14 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 SetRatingService(ratingSvc)
 
         chapterSvc := chapter.NewService(repos.Chapter, bookAuthorResolver, bookChapterCount, log).
-                SetLikeService(chapterLikeSvc)
+                SetLikeService(chapterUpvoteSvc).
+                SetStorage(deps.Storage)
 
         paragraphSvc := paragraph.NewService(repos.Paragraph, chapterAuthorResolver, chapterWordCount, log).SetStorage(deps.Storage)
 
         arcSvc := arc.NewService(repos.Arc, bookAuthorResolver, log)
 
         followerSvc := follower.NewService(repos.Follower, repos.User, log)
-
-        bookFollowerSvc := bookfollower.NewService(repos.BookFollower, log)
 
         // --- Handlers ---
         userH := user.NewHandler(userSvc, log)
@@ -190,9 +191,9 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         categoryH := category.NewHandler(categorySvc, log)
         tagH := tag.NewHandler(tagSvc, log)
         bookLikeH := booklike.NewHandler(bookLikeSvc, log)
-        chapterLikeH := chapterlike.NewHandler(chapterLikeSvc, log)
+        chapterUpvoteH := chapterupvote.NewHandler(chapterUpvoteSvc, log)
         ratingH := rating.NewHandler(ratingSvc, log)
-        bookFollowerH := bookfollower.NewHandler(bookFollowerSvc, log)
+        bookmarkH := bookmark.NewHandler(bookmarkSvc, log)
 
         countsProvider := &countsProviderAdapter{
                 followers: followerSvc,
@@ -209,16 +210,16 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 Follower:    followerH,
                 Category:    categoryH,
                 Tag:         tagH,
-                BookLike:      bookLikeH,
-                ChapterLike:   chapterLikeH,
-                Rating:        ratingH,
-                BookFollower:  bookFollowerH,
-                followerSvc:   followerSvc,
-                categorySvc:   categorySvc,
-                bookLikeSvc:   bookLikeSvc,
-                chapterLikeSvc: chapterLikeSvc,
-                ratingSvc:     ratingSvc,
-                bookFollowerSvc: bookFollowerSvc,
+                BookLike:       bookLikeH,
+                ChapterUpvote:  chapterUpvoteH,
+                Rating:         ratingH,
+                Bookmark:       bookmarkH,
+                followerSvc:    followerSvc,
+                categorySvc:    categorySvc,
+                bookLikeSvc:    bookLikeSvc,
+                chapterUpvoteSvc: chapterUpvoteSvc,
+                ratingSvc:      ratingSvc,
+                bookmarkSvc:    bookmarkSvc,
         }, nil
 }
 

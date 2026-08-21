@@ -33,8 +33,8 @@ type Repository interface {
         Reorder(ctx context.Context, bookID string, orders map[string]int) error
         // UpdateWordCount sets the word_count column to words.
         UpdateWordCount(ctx context.Context, id string, words int) error
-        // IncrementLikeCount atomically adjusts the like_count column by delta
-        // (+1 on like, -1 on unlike). Clamped at 0 to prevent negative counts.
+        // IncrementLikeCount atomically adjusts the Upvote_count column by delta
+        // (+1 on upvote, -1 on remove upvote). Clamped at 0 to prevent negative counts.
         IncrementLikeCount(ctx context.Context, id string, delta int) error
         // CountByBookID returns the number of (non-deleted) chapters in bookID.
         CountByBookID(ctx context.Context, bookID string) (int64, error)
@@ -150,11 +150,11 @@ func (r *gormRepository) UpdateWordCount(ctx context.Context, id string, words i
                 UpdateColumn("word_count", words).Error
 }
 
-// IncrementLikeCount atomically adjusts the like_count column by delta.
+// IncrementLikeCount atomically adjusts the Upvote_count column by delta.
 // Clamped at 0 via GREATEST to prevent negative counts.
 func (r *gormRepository) IncrementLikeCount(ctx context.Context, id string, delta int) error {
         return r.db.WithContext(ctx).Model(&Chapter{}).Where("id = ?", id).
-                UpdateColumn("like_count", gorm.Expr("GREATEST(like_count + ?, 0)", delta)).Error
+                UpdateColumn("upvote_count", gorm.Expr("GREATEST(upvote_count + ?, 0)", delta)).Error
 }
 
 // CountByBookID returns the chapter count for bookID.

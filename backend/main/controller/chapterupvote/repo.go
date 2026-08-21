@@ -1,5 +1,5 @@
-// Package chapterlike — repo.go implements the Repository interface over GORM.
-package chapterlike
+// Package chapterupvote — repo.go implements the Repository interface over GORM.
+package chapterupvote
 
 import (
 	"context"
@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// Repository is the persistence contract for chapter likes.
+// Repository is the persistence contract for chapter upvotes.
 type Repository interface {
-	Create(ctx context.Context, l *ChapterLike) error
+	Create(ctx context.Context, l *ChapterUpvote) error
 	Delete(ctx context.Context, userID, chapterID string) error
 	Exists(ctx context.Context, userID, chapterID string) (bool, error)
 	Count(ctx context.Context, chapterID string) (int64, error)
@@ -34,7 +34,7 @@ func NewRepository(db *gorm.DB) Repository {
 	return &gormRepository{db: db}
 }
 
-func (r *gormRepository) Create(ctx context.Context, l *ChapterLike) error {
+func (r *gormRepository) Create(ctx context.Context, l *ChapterUpvote) error {
 	if err := r.db.WithContext(ctx).Create(l).Error; err != nil {
 		if isDuplicateKeyErr(err) {
 			return utils.ErrConflict
@@ -47,12 +47,12 @@ func (r *gormRepository) Create(ctx context.Context, l *ChapterLike) error {
 func (r *gormRepository) Delete(ctx context.Context, userID, chapterID string) error {
 	return r.db.WithContext(ctx).
 		Where("user_id = ? AND chapter_id = ?", userID, chapterID).
-		Delete(&ChapterLike{}).Error
+		Delete(&ChapterUpvote{}).Error
 }
 
 func (r *gormRepository) Exists(ctx context.Context, userID, chapterID string) (bool, error) {
 	var n int64
-	if err := r.db.WithContext(ctx).Model(&ChapterLike{}).
+	if err := r.db.WithContext(ctx).Model(&ChapterUpvote{}).
 		Where("user_id = ? AND chapter_id = ?", userID, chapterID).
 		Count(&n).Error; err != nil {
 		return false, err
@@ -62,7 +62,7 @@ func (r *gormRepository) Exists(ctx context.Context, userID, chapterID string) (
 
 func (r *gormRepository) Count(ctx context.Context, chapterID string) (int64, error) {
 	var n int64
-	if err := r.db.WithContext(ctx).Model(&ChapterLike{}).
+	if err := r.db.WithContext(ctx).Model(&ChapterUpvote{}).
 		Where("chapter_id = ?", chapterID).Count(&n).Error; err != nil {
 		return 0, err
 	}
@@ -70,11 +70,11 @@ func (r *gormRepository) Count(ctx context.Context, chapterID string) (int64, er
 }
 
 func (r *gormRepository) DeleteAllForUser(ctx context.Context, userID string) error {
-	return r.db.WithContext(ctx).Where("user_id = ?", userID).Delete(&ChapterLike{}).Error
+	return r.db.WithContext(ctx).Where("user_id = ?", userID).Delete(&ChapterUpvote{}).Error
 }
 
 func (r *gormRepository) DeleteAllForChapter(ctx context.Context, chapterID string) error {
-	return r.db.WithContext(ctx).Where("chapter_id = ?", chapterID).Delete(&ChapterLike{}).Error
+	return r.db.WithContext(ctx).Where("chapter_id = ?", chapterID).Delete(&ChapterUpvote{}).Error
 }
 
 func isDuplicateKeyErr(err error) bool {

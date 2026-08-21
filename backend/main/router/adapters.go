@@ -179,13 +179,13 @@ func (a *likeCountAdjusterAdapter) AdjustBookLikeCount(ctx context.Context, book
         return a.books.IncrementLikeCount(ctx, bookID, delta)
 }
 
-// chapterLikeAdjusterAdapter wraps chapter.Repository to satisfy
-// chapterlike.LikeCountAdjuster.
-type chapterLikeAdjusterAdapter struct {
+// chapterUpvoteAdjusterAdapter wraps chapter.Repository to satisfy
+// chapterupvote.UpvoteCountAdjuster.
+type chapterUpvoteAdjusterAdapter struct {
         chapters chapter.Repository
 }
 
-func (a *chapterLikeAdjusterAdapter) AdjustChapterLikeCount(ctx context.Context, chapterID string, delta int) error {
+func (a *chapterUpvoteAdjusterAdapter) AdjustChapterUpvoteCount(ctx context.Context, chapterID string, delta int) error {
         return a.chapters.IncrementLikeCount(ctx, chapterID, delta)
 }
 

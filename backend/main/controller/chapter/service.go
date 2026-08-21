@@ -11,6 +11,7 @@ package chapter
 import (
         "context"
         "errors"
+        "io"
         "net/http"
         "strings"
         "time"
@@ -19,6 +20,7 @@ import (
 
         "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/storage"
         "github.com/writwhit/backend/main/utils"
 )
 
@@ -48,6 +50,9 @@ type Service struct {
         // likeSvc is held so Delete can cascade-cleanup likes on the deleted
         // chapter. Injected by the wiring layer via SetLikeService.
         likeSvc ChapterLikeCleaner
+
+        // storage is the Cloudinary client for chapter cover uploads.
+        storage *storage.Client
 }
 
 // ChapterLikeCleaner is the minimal interface chapter.Service needs from
@@ -60,6 +65,58 @@ type ChapterLikeCleaner interface {
 func (s *Service) SetLikeService(lc ChapterLikeCleaner) *Service {
         s.likeSvc = lc
         return s
+}
+
+// SetStorage wires the Cloudinary client for chapter cover uploads.
+func (s *Service) SetStorage(c *storage.Client) *Service {
+        s.storage = c
+        return s
+}
+
+// UploadCover uploads a cover image for the given chapter to Cloudinary and
+// updates the chapter's CoverURL. Only the book's author may upload a cover.
+func (s *Service) UploadCover(ctx context.Context, authorID, chapterID string, reader io.Reader) (dto.ChapterResponse, error) {
+        if s.storage == nil || !s.storage.Enabled() {
+                return dto.ChapterResponse{}, utils.New(http.StatusServiceUnavailable, "media storage not configured")
+        }
+        ch, err := s.repo.FindByID(ctx, chapterID)
+        if err != nil {
+                return dto.ChapterResponse{}, err
+        }
+        if err := s.checkAuthor(ctx, ch.BookID, authorID); err != nil {
+                return dto.ChapterResponse{}, err
+        }
+        url, err := s.storage.Upload(ctx, reader, "chapter-covers/"+chapterID)
+        if err != nil {
+                return dto.ChapterResponse{}, utils.Wrap(err, http.StatusInternalServerError, "cover upload failed")
+        }
+        ch.CoverURL = url
+        if err := s.repo.Update(ctx, ch); err != nil {
+                return dto.ChapterResponse{}, err
+        }
+        return ch.ToDTO(), nil
+}
+
+// DeleteCover removes the chapter's cover from Cloudinary and clears CoverURL.
+func (s *Service) DeleteCover(ctx context.Context, authorID, chapterID string) error {
+        if s.storage == nil || !s.storage.Enabled() {
+                return utils.New(http.StatusServiceUnavailable, "media storage not configured")
+        }
+        ch, err := s.repo.FindByID(ctx, chapterID)
+        if err != nil {
+                return err
+        }
+        if err := s.checkAuthor(ctx, ch.BookID, authorID); err != nil {
+                return err
+        }
+        if ch.CoverURL == "" {
+                return nil
+        }
+        if err := s.storage.Delete(ctx, "chapter-covers/"+chapterID); err != nil {
+                s.logger.Warn("delete chapter cover from cloudinary failed", zap.Error(err))
+        }
+        ch.CoverURL = ""
+        return s.repo.Update(ctx, ch)
 }
 
 // NewService wires the service with its collaborators. books (the

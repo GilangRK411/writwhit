@@ -18,6 +18,7 @@ import (
         "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/logger"
         "github.com/writwhit/backend/main/middleware"
+        "github.com/writwhit/backend/main/storage"
         "github.com/writwhit/backend/main/utils"
         "go.uber.org/zap"
 )
@@ -124,6 +125,52 @@ func (h *Handler) Delete(c *gin.Context) {
 // reorderRequest is the body of POST /books/:id/chapters/reorder.
 type reorderRequest struct {
         Orders map[string]int `json:"orders" binding:"required"`
+}
+
+// UploadCover handles POST /chapters/:id/cover. Requires auth. Accepts
+// multipart/form-data with a "file" field. Uploads the image to Cloudinary
+// and returns the updated chapter with the new cover_url.
+func (h *Handler) UploadCover(c *gin.Context) {
+        id := c.Param("id")
+        if id == "" {
+                utils.Error(c, utils.ErrBadRequest)
+                return
+        }
+        fh, err := c.FormFile("file")
+        if err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "missing 'file' field"))
+                return
+        }
+        if _, err := storage.ValidateImage(fh); err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid image"))
+                return
+        }
+        f, err := fh.Open()
+        if err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "open uploaded file"))
+                return
+        }
+        defer f.Close()
+        resp, err := h.svc.UploadCover(c.Request.Context(), middleware.UserID(c), id, f)
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, resp)
+}
+
+// DeleteCover handles DELETE /chapters/:id/cover. Requires auth.
+func (h *Handler) DeleteCover(c *gin.Context) {
+        id := c.Param("id")
+        if id == "" {
+                utils.Error(c, utils.ErrBadRequest)
+                return
+        }
+        if err := h.svc.DeleteCover(c.Request.Context(), middleware.UserID(c), id); err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, map[string]bool{"deleted": true})
 }
 
 // Reorder handles POST /books/:id/chapters/reorder. Requires auth.

@@ -124,10 +124,13 @@ const MaxImageSize = 10 * 1024 * 1024
 
 // allowedImageTypes maps MIME type → file extension.
 var allowedImageTypes = map[string]string{
-	"image/jpeg": "jpg",
+	"image/jpg":  "jpg",
+	"image/jpeg": "jpeg",
 	"image/png":  "png",
+	"image/avif": "avif",
 	"image/webp": "webp",
 	"image/gif":  "gif",
+	"image/apng": "apng",
 }
 
 // ValidateImage checks that a multipart-uploaded file is a supported image

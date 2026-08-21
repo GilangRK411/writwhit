@@ -56,15 +56,12 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.GET("/chapters/:id/paragraphs", handlers.Paragraph.ListByChapter)
         r.GET("/paragraphs/:id", handlers.Paragraph.GetByID)
 
-        // Likes (public count reads).
+        // Like (For Books) and Upvote (For Chapters) (public count reads).
         r.GET("/books/:id/likes", handlers.BookLike.Count)
-        r.GET("/chapters/:id/likes", handlers.ChapterLike.Count)
+        r.GET("/chapters/:id/upvotes", handlers.ChapterUpvote.CountUpvotes)
 
         // Ratings (public stats reads — frontend shows rating_avg without auth).
         r.GET("/books/:id/ratings", handlers.Rating.GetBookStats)
-
-        // Book followers (public count read — frontend shows follower_count without auth).
-        r.GET("/books/:id/followers", handlers.BookFollower.CountFollowers)
 
         // Categories (public reads).
         r.GET("/categories", handlers.Category.List)
@@ -127,13 +124,13 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         // Tag click tracking.
         authGrp.POST("/tags/:slug/click", handlers.Tag.Click)
 
-        // Likes (auth — toggle + status check).
+        // Likes (For Books) And Upvote (For Chapters) (auth — toggle + status check).
         authGrp.POST("/books/:id/like", handlers.BookLike.Like)
         authGrp.DELETE("/books/:id/like", handlers.BookLike.Unlike)
         authGrp.GET("/books/:id/like", handlers.BookLike.HasLiked)
-        authGrp.POST("/chapters/:id/like", handlers.ChapterLike.Like)
-        authGrp.DELETE("/chapters/:id/like", handlers.ChapterLike.Unlike)
-        authGrp.GET("/chapters/:id/like", handlers.ChapterLike.HasLiked)
+        authGrp.POST("/chapters/:id/upvote", handlers.ChapterUpvote.Upvote)
+        authGrp.DELETE("/chapters/:id/upvote", handlers.ChapterUpvote.RemoveUpvote)
+        authGrp.GET("/chapters/:id/upvote", handlers.ChapterUpvote.HasUpvoted)
 
         // Ratings (auth — set / get-my / delete). Stats read is public
         // (registered above) so anonymous users can see rating_avg.
@@ -141,11 +138,19 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.GET("/books/:id/rating", handlers.Rating.GetMyRating)
         authGrp.DELETE("/books/:id/rating", handlers.Rating.DeleteRating)
 
-        // Book followers (auth — follow / unfollow / is-following). Count read
-        // is public (registered above) so anonymous users can see follower_count.
-        authGrp.POST("/books/:id/follow", handlers.BookFollower.Follow)
-        authGrp.DELETE("/books/:id/follow", handlers.BookFollower.Unfollow)
-        authGrp.GET("/books/:id/follow", handlers.BookFollower.IsFollowing)
+        // Chapter cover (auth — upload / delete).
+        authGrp.POST("/chapters/:id/cover", handlers.Chapter.UploadCover)
+        authGrp.DELETE("/chapters/:id/cover", handlers.Chapter.DeleteCover)
+
+        // Bookmarks (auth — folder management + bookmark toggle).
+        authGrp.GET("/users/me/bookmarks/folders", handlers.Bookmark.ListFolders)
+        authGrp.POST("/users/me/bookmarks/folders", handlers.Bookmark.CreateFolder)
+        authGrp.PATCH("/users/me/bookmarks/folders/:id", handlers.Bookmark.RenameFolder)
+        authGrp.DELETE("/users/me/bookmarks/folders/:id", handlers.Bookmark.DeleteFolder)
+        authGrp.GET("/users/me/bookmarks", handlers.Bookmark.ListBookmarks)
+        authGrp.POST("/books/:id/bookmark", handlers.Bookmark.Bookmark)
+        authGrp.DELETE("/books/:id/bookmark", handlers.Bookmark.Unbookmark)
+        authGrp.GET("/books/:id/bookmark", handlers.Bookmark.IsBookmarked)
 
         return nil
 }
@@ -176,7 +181,7 @@ func readyHandler(c *gin.Context) {
 // then — only on a 2xx response — calls follower.Service.UnfollowAll to remove
 // every follow relationship (in either direction) for the deleted user, AND
 // like.Service.DeleteAllForUser to remove every like the user cast.
-// (Now split into booklike.Service.DeleteAllForUser + chapterlike.Service.DeleteAllForUser.)
+// (Now split into booklike.Service.DeleteAllForUser + chapterupvote.Service.DeleteAllForUser.)
 func wrapDeleteAccount(h *Handlers) gin.HandlerFunc {
         return func(c *gin.Context) {
                 h.User.DeleteAccount(c)
@@ -193,21 +198,21 @@ func wrapDeleteAccount(h *Handlers) gin.HandlerFunc {
                                 c.Header("X-Cleanup-Warning", "follower cleanup failed")
                         }
                 }
-                // Like cleanup (best-effort) — both book + chapter likes.
+                // Like cleanup (best-effort) — both book likes + chapter upvotes.
                 if h.bookLikeSvc != nil {
                         if err := h.bookLikeSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
                                 c.Header("X-Cleanup-Warning", "book like cleanup failed")
                         }
                 }
-                if h.chapterLikeSvc != nil {
-                        if err := h.chapterLikeSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
-                                c.Header("X-Cleanup-Warning", "chapter like cleanup failed")
+                if h.chapterUpvoteSvc != nil {
+                        if err := h.chapterUpvoteSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
+                                c.Header("X-Cleanup-Warning", "chapter upvote cleanup failed")
                         }
                 }
-                // Book follower cleanup (best-effort).
-                if h.bookFollowerSvc != nil {
-                        if err := h.bookFollowerSvc.UnfollowAllForUser(c.Request.Context(), userID); err != nil {
-                                c.Header("X-Cleanup-Warning", "book follower cleanup failed")
+                // Bookmark cleanup (best-effort).
+                if h.bookmarkSvc != nil {
+                        if err := h.bookmarkSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
+                                c.Header("X-Cleanup-Warning", "bookmark cleanup failed")
                         }
                 }
                 // Rating cleanup (best-effort). The denormalized rating_count +
