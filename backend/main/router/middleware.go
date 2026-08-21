@@ -63,23 +63,28 @@ func RegisterMiddlewares(r *gin.Engine, deps *Deps) error {
 	// 2. Request-ID injection.
 	r.Use(requestIDMiddleware())
 
-	// 3. Structured access logger.
-	r.Use(accessLoggerMiddleware(deps.Logger))
+  // 3. Recommendation cookies (timezone + locale + locale_default).
+  //    Parsed from cookies or X-Timezone / X-Locale headers. Published on
+  //    the gin context so handlers can personalise responses later.
+  r.Use(middleware.CookiesMiddleware())
 
-	// 4. CORS.
+	// 4. Structured access logger.
+	r.Use(accessLoggerMiddleware(deps.Logger))
+	
+	// 5. CORS.
 	corsConfig := headers.DefaultCORSConfig(deps.Cfg)
 	r.Use(cors.New(corsConfig.ToGinOptions()))
 
-	// 5. Security headers.
+	// 6. Security headers.
 	r.Use(headers.DefaultSecurityHeaders().Apply())
 
-	// 6. Global rate limiter (per-IP / per-user).
+	// 7. Global rate limiter (per-IP / per-user).
 	r.Use(deps.RateLimiter.Middleware(nil))
 
-	// 7. CSRF protection.
+	// 8. CSRF protection.
 	r.Use(deps.CSRFMiddleware.Protect())
 
-	// 8. Anti-bot + risk pipeline.
+	// 9. Anti-bot + risk pipeline.
 	if deps.Cfg.Security.EnableAntiBot {
 		r.Use(antiBotMiddleware(deps))
 	}
