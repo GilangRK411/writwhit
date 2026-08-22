@@ -25,6 +25,8 @@ type Repository interface {
 	CountByBook(ctx context.Context, bookID string) (int64, error)
 	DeleteAllForUser(ctx context.Context, userID string) error
 	DeleteAllForBook(ctx context.Context, bookID string) error
+	ListReplies(ctx context.Context, bookID, parentID string, page, pageSize int) ([]BookComment, int64, error)
+	FindRootID(ctx context.Context, commentID string) (string, error)
 }
 
 // gormRepository implements Repository over *gorm.DB.
@@ -76,7 +78,7 @@ func (r *gormRepository) ListByBook(ctx context.Context, bookID string, page, pa
 	page, pageSize = clampPaging(page, pageSize)
 	var comments []BookComment
 	var total int64
-	db := r.db.WithContext(ctx).Model(&BookComment{}).Where("book_id = ?", bookID)
+	db := r.db.WithContext(ctx).Model(&BookComment{}).Where("book_id = ? AND parent_id IS NULL", bookID)
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -102,6 +104,42 @@ func (r *gormRepository) DeleteAllForUser(ctx context.Context, userID string) er
 
 func (r *gormRepository) DeleteAllForBook(ctx context.Context, bookID string) error {
 	return r.db.WithContext(ctx).Where("book_id = ?", bookID).Delete(&BookComment{}).Error
+}
+
+// ListReplies returns replies for a parent comment on bookID, paginated.
+// Replies are ordered chronologically (oldest first) unlike top-level comments.
+func (r *gormRepository) ListReplies(ctx context.Context, bookID, parentID string, page, pageSize int) ([]BookComment, int64, error) {
+	page, pageSize = clampPaging(page, pageSize)
+	var comments []BookComment
+	var total int64
+	db := r.db.WithContext(ctx).Model(&BookComment{}).Where("book_id = ? AND parent_id = ?", bookID, parentID)
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	offset := (page - 1) * pageSize
+	if err := db.Order("created_at ASC").Offset(offset).Limit(pageSize).Find(&comments).Error; err != nil {
+		return nil, 0, err
+	}
+	return comments, total, nil
+}
+
+// FindRootID traverses the parent chain from commentID up to the root (parent_id IS NULL)
+// and returns the root comment ID. Used when flattening over-depth replies.
+func (r *gormRepository) FindRootID(ctx context.Context, commentID string) (string, error) {
+	currentID := commentID
+	for {
+		var comment BookComment
+		if err := r.db.WithContext(ctx).Select("id, parent_id").First(&comment, "id = ?", currentID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return "", utils.ErrNotFound
+			}
+			return "", err
+		}
+		if comment.ParentID == nil || *comment.ParentID == "" {
+			return comment.ID, nil
+		}
+		currentID = *comment.ParentID
+	}
 }
 
 // clampPaging normalises page / pageSize.

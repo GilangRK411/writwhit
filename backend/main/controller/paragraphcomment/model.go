@@ -14,6 +14,7 @@ import (
 type ParagraphComment struct {
 	ID         string         `gorm:"primaryKey;type:text" json:"id"`
 	ParagraphID string         `gorm:"size:36;not null;index" json:"paragraph_id"`
+	ParentID   *string        `gorm:"size:36;index" json:"parent_id,omitempty"`
 	UserID     string         `gorm:"size:36;not null;index" json:"user_id"`
 	Content    string         `gorm:"type:text;not null" json:"content"`
 	CreatedAt  time.Time      `json:"created_at"`

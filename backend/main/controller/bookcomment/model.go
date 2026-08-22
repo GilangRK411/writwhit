@@ -14,6 +14,8 @@ import (
 type BookComment struct {
 	ID        string         `gorm:"primaryKey;type:text" json:"id"`
 	BookID    string         `gorm:"size:36;not null;index" json:"book_id"`
+	ParentID  *string        `gorm:"size:36;index" json:"parent_id,omitempty"`
+	Depth     int            `gorm:"default:0;not null" json:"depth"`
 	UserID    string         `gorm:"size:36;not null;index" json:"user_id"`
 	Content   string         `gorm:"type:text;not null" json:"content"`
 	CreatedAt time.Time      `json:"created_at"`

@@ -39,9 +39,53 @@ func (s *Service) SetAdjuster(a CommentCountAdjuster) *Service {
 	return s
 }
 
+// maxThreadDepth is the maximum nesting level for book comment threads.
+// Depth 0 = top-level, 1 = reply to top-level, …, 3 = deepest allowed.
+// Replies beyond depth 3 are flattened to depth 1 (direct child of the
+// root) and the user is expected to use @username mentions to indicate
+// which comment they are responding to — identical to how paragraph
+// comments work.
+const maxThreadDepth = 3
+
 // CreateComment creates a new comment from userID on bookID.
-func (s *Service) CreateComment(ctx context.Context, userID, bookID, content string) (*BookComment, error) {
-	c := &BookComment{UserID: userID, BookID: bookID, Content: content}
+//
+// Threading rules:
+//   - Top-level comments have depth 0 (parentID nil).
+//   - A reply inherits parentID from the targeted comment and depth = parent.Depth+1.
+//   - When the target is at maxThreadDepth (3), the reply is automatically
+//     flattened: parentID is rewritten to the thread root and depth is set
+//     to 1. The caller should include an @username mention in the content so
+//     readers know which comment is being responded to.
+func (s *Service) CreateComment(ctx context.Context, userID, bookID, content string, parentID *string) (*BookComment, error) {
+	var depth int
+	var effectiveParentID *string
+
+	if parentID != nil && *parentID != "" {
+		parent, err := s.repo.FindByID(ctx, *parentID)
+		if err != nil {
+			return nil, utils.ErrNotFound
+		}
+		if parent.BookID != bookID {
+			return nil, utils.ErrBadRequest
+		}
+
+		if parent.Depth < maxThreadDepth {
+			// Normal tree reply within the depth limit.
+			depth = parent.Depth + 1
+			effectiveParentID = parentID
+		} else {
+			// Max depth exceeded — flatten: attach to thread root at depth 1.
+			// The frontend/content should use @username to indicate the target.
+			rootID, err := s.repo.FindRootID(ctx, *parentID)
+			if err != nil {
+				return nil, err
+			}
+			depth = 1
+			effectiveParentID = &rootID
+		}
+	}
+
+	c := &BookComment{UserID: userID, BookID: bookID, Content: content, ParentID: effectiveParentID, Depth: depth}
 	if err := s.repo.Create(ctx, c); err != nil {
 		return nil, err
 	}
@@ -85,6 +129,11 @@ func (s *Service) ListByBook(ctx context.Context, bookID string, page, pageSize 
 // CountByBook returns the comment count for bookID.
 func (s *Service) CountByBook(ctx context.Context, bookID string) (int64, error) {
 	return s.repo.CountByBook(ctx, bookID)
+}
+
+// ListReplies returns paginated replies for a parent comment.
+func (s *Service) ListReplies(ctx context.Context, bookID, parentID string, page, pageSize int) ([]BookComment, int64, error) {
+	return s.repo.ListReplies(ctx, bookID, parentID, page, pageSize)
 }
 
 // DeleteAllForUser removes every comment by userID (account deletion).

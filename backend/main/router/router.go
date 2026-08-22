@@ -58,7 +58,9 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 
         // Comments (public reads).
         r.GET("/books/:id/comments", handlers.BookComment.ListByBook)
+        r.GET("/books/:id/comments/:commentId/replies", handlers.BookComment.ListReplies)
         r.GET("/paragraphs/:id/comments", handlers.ParagraphComment.ListByParagraph)
+        r.GET("/paragraphs/:id/comments/:commentId/replies", handlers.ParagraphComment.ListReplies)
 
         // Like (For Books) and Upvote (For Chapters) (public count reads).
         r.GET("/books/:id/likes", handlers.BookLike.Count)

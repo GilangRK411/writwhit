@@ -6,6 +6,8 @@ package paragraphcomment
 import (
 	"context"
 
+	"net/http"
+
 	"go.uber.org/zap"
 
 	"github.com/writwhit/backend/main/logger"
@@ -40,8 +42,22 @@ func (s *Service) SetAdjuster(a CommentCountAdjuster) *Service {
 }
 
 // CreateComment creates a new comment from userID on paragraphID.
-func (s *Service) CreateComment(ctx context.Context, userID, paragraphID, content string) (*ParagraphComment, error) {
-	c := &ParagraphComment{UserID: userID, ParagraphID: paragraphID, Content: content}
+func (s *Service) CreateComment(ctx context.Context, userID, paragraphID, content string, parentID *string) (*ParagraphComment, error) {
+	// Validate parent comment when replying.
+	if parentID != nil && *parentID != "" {
+		parent, err := s.repo.FindByID(ctx, *parentID)
+		if err != nil {
+			return nil, utils.ErrNotFound
+		}
+		if parent.ParagraphID != paragraphID {
+			return nil, utils.ErrBadRequest
+		}
+		// YouTube-style: only 1 level of replies allowed.
+		if parent.ParentID != nil {
+			return nil, utils.New(http.StatusBadRequest, "cannot reply to a reply; use @username to mention the user in a reply to the top-level comment")
+		}
+	}
+	c := &ParagraphComment{UserID: userID, ParagraphID: paragraphID, Content: content, ParentID: parentID}
 	if err := s.repo.Create(ctx, c); err != nil {
 		return nil, err
 	}
@@ -85,6 +101,11 @@ func (s *Service) ListByParagraph(ctx context.Context, paragraphID string, page,
 // CountByParagraph returns the comment count for paragraphID.
 func (s *Service) CountByParagraph(ctx context.Context, paragraphID string) (int64, error) {
 	return s.repo.CountByParagraph(ctx, paragraphID)
+}
+
+// ListReplies returns paginated replies for a parent comment.
+func (s *Service) ListReplies(ctx context.Context, paragraphID, parentID string, page, pageSize int) ([]ParagraphComment, int64, error) {
+	return s.repo.ListReplies(ctx, paragraphID, parentID, page, pageSize)
 }
 
 // DeleteAllForUser removes every comment by userID (account deletion).

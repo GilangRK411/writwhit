@@ -34,7 +34,8 @@ func NewHandler(svc *Service, log *zap.Logger) *Handler {
 
 // createRequest is the body of POST /paragraphs/:id/comments.
 type createRequest struct {
-	Content string `json:"content" binding:"required,min=1,max=2000"`
+	Content  string  `json:"content" binding:"required,min=1,max=2000"`
+	ParentID *string `json:"parent_id,omitempty"`
 }
 
 // Create handles POST /paragraphs/:id/comments. Requires auth.
@@ -54,7 +55,7 @@ func (h *Handler) Create(c *gin.Context) {
 		utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
 		return
 	}
-	comment, err := h.svc.CreateComment(c.Request.Context(), userID, paragraphID, req.Content)
+	comment, err := h.svc.CreateComment(c.Request.Context(), userID, paragraphID, req.Content, req.ParentID)
 	if err != nil {
 		utils.Error(c, err)
 		return
@@ -101,6 +102,28 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 	utils.OK(c, map[string]bool{"deleted": true})
+}
+
+// ListReplies handles GET /paragraphs/:id/comments/:commentId/replies. Public, paginated.
+// Replies are returned chronologically (oldest first).
+func (h *Handler) ListReplies(c *gin.Context) {
+	paragraphID := c.Param("id")
+	if paragraphID == "" {
+		utils.Error(c, utils.ErrBadRequest)
+		return
+	}
+	parentID := c.Param("commentId")
+	if parentID == "" {
+		utils.Error(c, utils.ErrBadRequest)
+		return
+	}
+	page, pageSize := parsePaging(c)
+	comments, total, err := h.svc.ListReplies(c.Request.Context(), paragraphID, parentID, page, pageSize)
+	if err != nil {
+		utils.Error(c, err)
+		return
+	}
+	utils.Paginated(c, comments, total, page, pageSize)
 }
 
 // parsePaging extracts page + page_size from query params.

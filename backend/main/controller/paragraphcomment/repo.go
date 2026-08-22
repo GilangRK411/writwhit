@@ -25,6 +25,7 @@ type Repository interface {
 	CountByParagraph(ctx context.Context, paragraphID string) (int64, error)
 	DeleteAllForUser(ctx context.Context, userID string) error
 	DeleteAllForParagraph(ctx context.Context, paragraphID string) error
+	ListReplies(ctx context.Context, paragraphID, parentID string, page, pageSize int) ([]ParagraphComment, int64, error)
 }
 
 // gormRepository implements Repository over *gorm.DB.
@@ -76,7 +77,7 @@ func (r *gormRepository) ListByParagraph(ctx context.Context, paragraphID string
 	page, pageSize = clampPaging(page, pageSize)
 	var comments []ParagraphComment
 	var total int64
-	db := r.db.WithContext(ctx).Model(&ParagraphComment{}).Where("paragraph_id = ?", paragraphID)
+	db := r.db.WithContext(ctx).Model(&ParagraphComment{}).Where("paragraph_id = ? AND parent_id IS NULL", paragraphID)
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -102,6 +103,23 @@ func (r *gormRepository) DeleteAllForUser(ctx context.Context, userID string) er
 
 func (r *gormRepository) DeleteAllForParagraph(ctx context.Context, paragraphID string) error {
 	return r.db.WithContext(ctx).Where("paragraph_id = ?", paragraphID).Delete(&ParagraphComment{}).Error
+}
+
+// ListReplies returns replies for a parent comment on paragraphID, paginated.
+// Replies are ordered chronologically (oldest first) unlike top-level comments.
+func (r *gormRepository) ListReplies(ctx context.Context, paragraphID, parentID string, page, pageSize int) ([]ParagraphComment, int64, error) {
+	page, pageSize = clampPaging(page, pageSize)
+	var comments []ParagraphComment
+	var total int64
+	db := r.db.WithContext(ctx).Model(&ParagraphComment{}).Where("paragraph_id = ? AND parent_id = ?", paragraphID, parentID)
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	offset := (page - 1) * pageSize
+	if err := db.Order("created_at ASC").Offset(offset).Limit(pageSize).Find(&comments).Error; err != nil {
+		return nil, 0, err
+	}
+	return comments, total, nil
 }
 
 // clampPaging normalises page / pageSize.
