@@ -50,6 +50,8 @@ import (
         _ "github.com/writwhit/backend/main/controller/rating"
         _ "github.com/writwhit/backend/main/controller/category"
         _ "github.com/writwhit/backend/main/controller/tag"
+        _ "github.com/writwhit/backend/main/controller/bookcomment"
+        _ "github.com/writwhit/backend/main/controller/paragraphcomment"
 
 )
 

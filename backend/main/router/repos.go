@@ -17,6 +17,8 @@ import (
         "github.com/writwhit/backend/main/controller/chapterupvote"
         "github.com/writwhit/backend/main/controller/userfollower"
         "github.com/writwhit/backend/main/controller/paragraph"
+        "github.com/writwhit/backend/main/controller/bookcomment"
+        "github.com/writwhit/backend/main/controller/paragraphcomment"
         "github.com/writwhit/backend/main/controller/rating"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
@@ -38,6 +40,8 @@ type Repos struct {
         ChapterUpvote  chapterupvote.Repository
         Rating         rating.Repository
         Bookmark       bookmark.Repository
+        BookComment       bookcomment.Repository
+        ParagraphComment  paragraphcomment.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -79,6 +83,11 @@ type Handlers struct {
         // bookmarkSvc is held so the wiring layer can orchestrate bookmark
         // cleanup on account / book deletion.
         bookmarkSvc *bookmark.Service
+
+        BookComment       *bookcomment.Handler
+        ParagraphComment  *paragraphcomment.Handler
+        bookCommentSvc    *bookcomment.Service
+        paragraphCommentSvc *paragraphcomment.Service
 }
 
 // BuildRepos constructs all repositories from db. db may be nil, in which
@@ -98,6 +107,8 @@ func BuildRepos(db *gorm.DB) *Repos {
                 ChapterUpvote:  chapterupvote.NewRepository(db),
                 Rating:         rating.NewRepository(db),
                 Bookmark:       bookmark.NewRepository(db),
+                BookComment:       bookcomment.NewRepository(db),
+                ParagraphComment:  paragraphcomment.NewRepository(db),
         }
 }
 
@@ -164,6 +175,14 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         bookmarkSvc := bookmark.NewService(repos.Bookmark, log)
 
+        bookCommentSvc := bookcomment.NewService(repos.BookComment, nil, log).SetAdjuster(&bookCommentCountAdjusterAdapter{
+                books: repos.Book,
+        })
+
+        paragraphCommentSvc := paragraphcomment.NewService(repos.ParagraphComment, nil, log).SetAdjuster(&paragraphCommentCountAdjusterAdapter{
+                paragraphs: repos.Paragraph,
+        })
+
         bookSvc := book.NewService(repos.Book, authorNameResolver, log).
                 SetStorage(deps.Storage).
                 SetCategoryResolver(categoryResolver).
@@ -194,6 +213,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         chapterUpvoteH := chapterupvote.NewHandler(chapterUpvoteSvc, log)
         ratingH := rating.NewHandler(ratingSvc, log)
         bookmarkH := bookmark.NewHandler(bookmarkSvc, log)
+        bookCommentH := bookcomment.NewHandler(bookCommentSvc, log)
+        paragraphCommentH := paragraphcomment.NewHandler(paragraphCommentSvc, log)
 
         countsProvider := &countsProviderAdapter{
                 followers: followerSvc,
@@ -220,6 +241,10 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 chapterUpvoteSvc: chapterUpvoteSvc,
                 ratingSvc:      ratingSvc,
                 bookmarkSvc:    bookmarkSvc,
+                BookComment:       bookCommentH,
+                ParagraphComment:  paragraphCommentH,
+                bookCommentSvc:    bookCommentSvc,
+                paragraphCommentSvc: paragraphCommentSvc,
         }, nil
 }
 

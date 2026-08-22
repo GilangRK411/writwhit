@@ -30,6 +30,8 @@ type Repository interface {
 	Reorder(ctx context.Context, chapterID string, orders map[string]int) error
 	// UpdateWordCount sets the word_count column.
 	UpdateWordCount(ctx context.Context, id string, words int) error
+	// IncrementCommentCount atomically adjusts the comment_count column by delta.
+	IncrementCommentCount(ctx context.Context, id string, delta int) error
 	// CountByChapterID returns the paragraph count for chapterID.
 	CountByChapterID(ctx context.Context, chapterID string) (int64, error)
 }
@@ -130,6 +132,12 @@ func (r *gormRepository) Reorder(ctx context.Context, chapterID string, orders m
 func (r *gormRepository) UpdateWordCount(ctx context.Context, id string, words int) error {
 	return r.db.WithContext(ctx).Model(&Paragraph{}).Where("id = ?", id).
 		UpdateColumn("word_count", words).Error
+}
+
+// IncrementCommentCount atomically adjusts the comment_count column by delta.
+func (r *gormRepository) IncrementCommentCount(ctx context.Context, id string, delta int) error {
+	return r.db.WithContext(ctx).Model(&Paragraph{}).Where("id = ?", id).
+		UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count + ?, 0)", delta)).Error
 }
 
 // CountByChapterID returns the paragraph count for chapterID.

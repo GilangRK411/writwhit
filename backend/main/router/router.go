@@ -56,6 +56,10 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.GET("/chapters/:id/paragraphs", handlers.Paragraph.ListByChapter)
         r.GET("/paragraphs/:id", handlers.Paragraph.GetByID)
 
+        // Comments (public reads).
+        r.GET("/books/:id/comments", handlers.BookComment.ListByBook)
+        r.GET("/paragraphs/:id/comments", handlers.ParagraphComment.ListByParagraph)
+
         // Like (For Books) and Upvote (For Chapters) (public count reads).
         r.GET("/books/:id/likes", handlers.BookLike.Count)
         r.GET("/chapters/:id/upvotes", handlers.ChapterUpvote.CountUpvotes)
@@ -152,6 +156,12 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.POST("/books/:id/bookmark", handlers.Bookmark.Bookmark)
         authGrp.DELETE("/books/:id/bookmark", handlers.Bookmark.Unbookmark)
         authGrp.GET("/books/:id/bookmark", handlers.Bookmark.IsBookmarked)
+
+        // Comments (mutations).
+        authGrp.POST("/books/:id/comments", handlers.BookComment.Create)
+        authGrp.DELETE("/books/:id/comments/:commentId", handlers.BookComment.Delete)
+        authGrp.POST("/paragraphs/:id/comments", handlers.ParagraphComment.Create)
+        authGrp.DELETE("/paragraphs/:id/comments/:commentId", handlers.ParagraphComment.Delete)
 
         return nil
 }

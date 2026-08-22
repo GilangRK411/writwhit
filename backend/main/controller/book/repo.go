@@ -40,6 +40,8 @@ type Repository interface {
         // IncrementLikeCount atomically adjusts the like_count column by delta
         // (+1 on like, -1 on unlike). Clamped at 0 to prevent negative counts.
         IncrementLikeCount(ctx context.Context, id string, delta int) error
+        // IncrementCommentCount atomically adjusts the comment_count column by delta.
+        IncrementCommentCount(ctx context.Context, id string, delta int) error
         // AdjustRating atomically adjusts the denormalized rating_count +
         // rating_sum columns on the book. countDelta is +1 / -1 / 0 (0 on
         // re-rate); sumDelta is the score change (any integer). Both are clamped
@@ -194,6 +196,12 @@ func (r *gormRepository) UpdateWordCount(ctx context.Context, id string, words i
 func (r *gormRepository) IncrementLikeCount(ctx context.Context, id string, delta int) error {
         return r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
                 UpdateColumn("like_count", gorm.Expr("GREATEST(like_count + ?, 0)", delta)).Error
+}
+
+// IncrementCommentCount atomically adjusts the comment_count column by delta.
+func (r *gormRepository) IncrementCommentCount(ctx context.Context, id string, delta int) error {
+        return r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
+                UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count + ?, 0)", delta)).Error
 }
 
 // AdjustRating atomically adjusts rating_count + rating_sum in a single

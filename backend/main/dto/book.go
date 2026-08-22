@@ -49,6 +49,7 @@ type BookResponse struct {
         LikeCount     int       `json:"like_count"`
         RatingCount   int       `json:"rating_count"`
         RatingAvg     float64   `json:"rating_avg"`
+        CommentCount int       `json:"comment_count"`
         CreatedAt     time.Time `json:"created_at"`
         UpdatedAt     time.Time `json:"updated_at"`
 }
@@ -116,6 +117,7 @@ type ParagraphResponse struct {
         MediaURL   string    `json:"media_url,omitempty"`
         Type       string    `json:"type"`
         Order      int       `json:"order"`
+        CommentCount int     `json:"comment_count"`
         CreatedAt  time.Time `json:"created_at"`
         UpdatedAt  time.Time `json:"updated_at"`
 }

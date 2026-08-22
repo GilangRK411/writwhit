@@ -36,6 +36,7 @@ type Paragraph struct {
         Type      string         `gorm:"size:32;default:'narration'" json:"type"`
         Order     int            `gorm:"default:0;index" json:"order"`
         WordCount int            `gorm:"default:0" json:"word_count"`
+        CommentCount int            `gorm:"default:0" json:"comment_count"`
         CreatedAt time.Time      `json:"created_at"`
         UpdatedAt time.Time      `json:"updated_at"`
         DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
@@ -56,6 +57,7 @@ func (p *Paragraph) ToDTO() dto.ParagraphResponse {
                 MediaURL:  p.MediaURL,
                 Type:      p.Type,
                 Order:     p.Order,
+                CommentCount: p.CommentCount,
                 CreatedAt: p.CreatedAt,
                 UpdatedAt: p.UpdatedAt,
         }

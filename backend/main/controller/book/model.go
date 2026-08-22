@@ -45,6 +45,7 @@ type Book struct {
         LikeCount     int                `gorm:"default:0" json:"like_count"`
         RatingCount   int                `gorm:"default:0" json:"rating_count"`
         RatingSum     int                `gorm:"default:0" json:"rating_sum"`
+        CommentCount   int                `gorm:"default:0" json:"comment_count"`
         Status        string             `gorm:"size:20;default:'draft';index" json:"status"`
         CreatedAt     time.Time          `json:"created_at"`
         UpdatedAt     time.Time          `json:"updated_at"`
@@ -86,6 +87,7 @@ func (b *Book) ToDTO() dto.BookResponse {
                 LikeCount:     b.LikeCount,
                 RatingCount:   b.RatingCount,
                 RatingAvg:     ratingAvg(b.RatingCount, b.RatingSum),
+                CommentCount: b.CommentCount,
                 CreatedAt:     b.CreatedAt,
                 UpdatedAt:     b.UpdatedAt,
         }

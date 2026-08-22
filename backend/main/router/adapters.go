@@ -15,6 +15,7 @@ import (
         "github.com/writwhit/backend/main/controller/rating"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
+        "github.com/writwhit/backend/main/controller/paragraph"
         "github.com/writwhit/backend/main/utils"
 )
 
@@ -204,3 +205,21 @@ func (a *ratingAdjusterAdapter) AdjustBookRating(ctx context.Context, bookID str
 // unused guard to keep the rating import referenced (the adapter above uses
 // it via the interface satisfaction; this var guard is a safety net).
 var _ rating.RatingAdjuster = (*ratingAdjusterAdapter)(nil)
+
+// bookCommentCountAdjusterAdapter wraps book.Repository.
+type bookCommentCountAdjusterAdapter struct {
+        books book.Repository
+}
+
+func (a *bookCommentCountAdjusterAdapter) AdjustBookCommentCount(ctx context.Context, bookID string, delta int) error {
+        return a.books.IncrementCommentCount(ctx, bookID, delta)
+}
+
+// paragraphCommentCountAdjusterAdapter wraps paragraph.Repository.
+type paragraphCommentCountAdjusterAdapter struct {
+        paragraphs paragraph.Repository
+}
+
+func (a *paragraphCommentCountAdjusterAdapter) AdjustParagraphCommentCount(ctx context.Context, paragraphID string, delta int) error {
+        return a.paragraphs.IncrementCommentCount(ctx, paragraphID, delta)
+}
