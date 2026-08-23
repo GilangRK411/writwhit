@@ -13,10 +13,9 @@
 // scoped. All durations are time.Duration; downstream callers must use
 // strconv helpers to read numeric env values.
 //
-// Database configuration supports PostgreSQL (default) and SQLite (for
-// local dev / tests). The DB_CONNECTION env var selects the driver:
+// Database configuration supports PostgreSQL.
+// The DB_CONNECTION env var selects the driver:
 //   - "pgsql" or "postgres"  → PostgreSQL (gorm.io/driver/postgres)
-//   - "sqlite"               → SQLite     (gorm.io/driver/sqlite)
 //
 // PostgreSQL connection is assembled from the DB_HOST / DB_PORT /
 // DB_DATABASE / DB_USERNAME / DB_PASSWORD / DB_SSLMODE env vars.
@@ -54,13 +53,11 @@ type ServerConfig struct {
 
 // DatabaseConfig governs GORM / connection pool tuning.
 //
-// For PostgreSQL, the connection is assembled from the discrete fields
+// The connection is assembled from the discrete fields
 // (Host, Port, Database, Username, Password, SSLMode) via BuildDSN().
-// For SQLite, only DSN (a file path) is consulted.
 type DatabaseConfig struct {
         // Driver selects the gorm dialector. Accepted values:
         //   "pgsql" | "postgres" → PostgreSQL
-        //   "sqlite"              → SQLite
         Driver string
 
         // --- PostgreSQL-specific ---
@@ -72,12 +69,12 @@ type DatabaseConfig struct {
         SSLMode  string
         TimeZone string
 
-        // --- SQLite-specific (file path) ---
+        // DSN is an optional raw connection string.
         // Also used as a fall-back raw DSN when set explicitly via
-        // WRITWHIT_DB_DSN. When non-empty, it overrides BuildDSN().
+        // DATABASE_URL or WRITWHIT_DB_DSN. When non-empty, it overrides BuildDSN().
         DSN string
 
-        // --- Connection pool tuning (applies to both drivers) ---
+        // --- Connection pool tuning ---
         MaxOpenConns int
         MaxIdleConns int
         MaxLifetime  time.Duration
@@ -89,8 +86,7 @@ type DatabaseConfig struct {
 //      "host=%s port=%d user=%s password=%s dbname=%s sslmode=%s TimeZone=%s"
 //
 // Callers should use this only when DatabaseConfig.DSN is empty. When
-// DatabaseConfig.DSN is non-empty (e.g. a SQLite file path or an explicit
-// PG URL), it takes precedence.
+// DatabaseConfig.DSN is non-empty (e.g. an explicit PG URL), it takes precedence.
 func (d DatabaseConfig) BuildDSN() string {
         if d.DSN != "" {
                 return d.DSN
@@ -285,8 +281,7 @@ func loadFrom(envPath string) (*Config, error) {
         }
 
         // --- Database ---
-        // DB_CONNECTION selects the driver: "pgsql"/"postgres" → PostgreSQL,
-        // "sqlite" → SQLite. Defaults to "pgsql".
+        // DB_CONNECTION selects the driver: "pgsql"/"postgres" → PostgreSQL. Defaults to "pgsql".
         if v := os.Getenv("DB_CONNECTION"); v != "" {
                 cfg.Database.Driver = normalizeDriver(v)
         } else if v := os.Getenv("DB_DRIVER"); v != "" {
@@ -332,7 +327,7 @@ func loadFrom(envPath string) (*Config, error) {
         } else if v := os.Getenv("DB_URL"); v != "" {
                 cfg.Database.DSN = v
         } else if v := os.Getenv("WRITWHIT_DB_DSN"); v != "" {
-                // Legacy alias from the previous (SQLite-only) config.
+                // Legacy alias from previous config versions.
                 cfg.Database.DSN = v
         }
         // Connection pool tuning.
