@@ -106,21 +106,51 @@ func (r *gormRepository) DeleteAllForBook(ctx context.Context, bookID string) er
 	return r.db.WithContext(ctx).Where("book_id = ?", bookID).Delete(&BookComment{}).Error
 }
 
-// ListReplies returns replies for a parent comment on bookID, paginated.
-// Replies are ordered chronologically (oldest first) unlike top-level comments.
+// ListReplies returns ALL descendants of parentID (depth 1, 2, 3, ...)
+// using a recursive CTE. Ordered chronologically (oldest first).
+// Frontend should rebuild the tree from the flat list using parent_id.
 func (r *gormRepository) ListReplies(ctx context.Context, bookID, parentID string, page, pageSize int) ([]BookComment, int64, error) {
-	page, pageSize = clampPaging(page, pageSize)
-	var comments []BookComment
-	var total int64
-	db := r.db.WithContext(ctx).Model(&BookComment{}).Where("book_id = ? AND parent_id = ?", bookID, parentID)
-	if err := db.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-	offset := (page - 1) * pageSize
-	if err := db.Order("created_at ASC").Offset(offset).Limit(pageSize).Find(&comments).Error; err != nil {
-		return nil, 0, err
-	}
-	return comments, total, nil
+    page, pageSize = clampPaging(page, pageSize)
+    offset := (page - 1) * pageSize
+
+    // Single recursive query — fetch all descendants + total count via window function
+    query := `
+        WITH RECURSIVE thread AS (
+            -- Anchor: direct children of parentID
+            SELECT * FROM book_comments
+            WHERE book_id = ? AND parent_id = ? AND deleted_at IS NULL
+
+            UNION ALL
+
+            -- Recursive: children of any thread member
+            SELECT c.* FROM book_comments c
+            INNER JOIN thread t ON c.parent_id = t.id
+            WHERE c.deleted_at IS NULL
+        )
+        SELECT *, COUNT(*) OVER () AS total_count
+        FROM thread
+        ORDER BY created_at ASC
+        LIMIT ? OFFSET ?
+    `
+
+    type row struct {
+        BookComment
+        TotalCount int64 `gorm:"column:total_count"`
+    }
+    var rows []row
+    if err := r.db.WithContext(ctx).Raw(query, bookID, parentID, pageSize, offset).Scan(&rows).Error; err != nil {
+        return nil, 0, err
+    }
+
+    var total int64
+    comments := make([]BookComment, 0, len(rows))
+    for i := range rows {
+        if i == 0 {
+            total = rows[i].TotalCount
+        }
+        comments = append(comments, rows[i].BookComment)
+    }
+    return comments, total, nil
 }
 
 // FindRootID traverses the parent chain from commentID up to the root (parent_id IS NULL)

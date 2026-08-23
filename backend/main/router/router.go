@@ -52,6 +52,9 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.GET("/arcs/:id", handlers.Arc.GetByID)
         r.GET("/books/:id/arcs", handlers.Arc.ListByBook)
 
+        // Characters (public reads).
+        r.GET("/books/:id/characters", handlers.Character.ListByBook)
+
         // Paragraphs (public reads).
         r.GET("/chapters/:id/paragraphs", handlers.Paragraph.ListByChapter)
         r.GET("/paragraphs/:id", handlers.Paragraph.GetByID)
@@ -122,6 +125,13 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.PATCH("/arcs/:id", handlers.Arc.Update)
         authGrp.DELETE("/arcs/:id", handlers.Arc.Delete)
         authGrp.POST("/books/:id/arcs/reorder", handlers.Arc.Reorder)
+
+        // Characters (mutations + photo management).
+        authGrp.POST("/books/:id/characters", handlers.Character.Create)
+        authGrp.PATCH("/characters/:id", handlers.Character.Update)
+        authGrp.DELETE("/characters/:id", handlers.Character.Delete)
+        authGrp.POST("/characters/:id/photo", handlers.Character.UploadPhoto)
+        authGrp.DELETE("/characters/:id/photo", handlers.Character.DeletePhoto)
 
         // Followers (mutations + IsFollowing).
         authGrp.POST("/users/:username/follow", handlers.Follower.Follow)

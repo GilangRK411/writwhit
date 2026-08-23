@@ -10,6 +10,7 @@ import (
 
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
+        "github.com/writwhit/backend/main/controller/bookcharacter"
         "github.com/writwhit/backend/main/controller/booklike"
         "github.com/writwhit/backend/main/controller/bookmark"
         "github.com/writwhit/backend/main/controller/category"
@@ -42,6 +43,7 @@ type Repos struct {
         Bookmark       bookmark.Repository
         BookComment       bookcomment.Repository
         ParagraphComment  paragraphcomment.Repository
+        Character      bookcharacter.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -58,6 +60,7 @@ type Handlers struct {
         ChapterUpvote  *chapterupvote.Handler
         Rating         *rating.Handler
         Bookmark       *bookmark.Handler
+        Character      *bookcharacter.Handler
 
         // followerSvc is held alongside the follower handler so the
         // DELETE /users/me route can orchestrate follower cleanup after a
@@ -88,6 +91,7 @@ type Handlers struct {
         ParagraphComment  *paragraphcomment.Handler
         bookCommentSvc    *bookcomment.Service
         paragraphCommentSvc *paragraphcomment.Service
+        characterSvc      *bookcharacter.Service
 }
 
 // BuildRepos constructs all repositories from db. db may be nil, in which
@@ -109,6 +113,7 @@ func BuildRepos(db *gorm.DB) *Repos {
                 Bookmark:       bookmark.NewRepository(db),
                 BookComment:       bookcomment.NewRepository(db),
                 ParagraphComment:  paragraphcomment.NewRepository(db),
+                Character:      bookcharacter.NewRepository(db),
         }
 }
 
@@ -198,6 +203,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         arcSvc := arc.NewService(repos.Arc, bookAuthorResolver, log)
 
+        characterSvc := bookcharacter.NewService(repos.Character, bookAuthorResolver, log).SetStorage(deps.Storage)
+
         followerSvc := follower.NewService(repos.Follower, repos.User, log)
 
         // --- Handlers ---
@@ -215,6 +222,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         bookmarkH := bookmark.NewHandler(bookmarkSvc, log)
         bookCommentH := bookcomment.NewHandler(bookCommentSvc, log)
         paragraphCommentH := paragraphcomment.NewHandler(paragraphCommentSvc, log)
+        characterH := bookcharacter.NewHandler(characterSvc, log)
 
         countsProvider := &countsProviderAdapter{
                 followers: followerSvc,
@@ -245,6 +253,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 ParagraphComment:  paragraphCommentH,
                 bookCommentSvc:    bookCommentSvc,
                 paragraphCommentSvc: paragraphCommentSvc,
+                characterSvc:      characterSvc,
+                Character:         characterH,
         }, nil
 }
 

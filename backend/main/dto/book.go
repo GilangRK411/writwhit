@@ -154,3 +154,35 @@ type ArcResponse struct {
         CreatedAt     time.Time `json:"created_at"`
         UpdatedAt     time.Time `json:"updated_at"`
 }
+
+// --- Book Characters ---
+
+// CreateBookCharacterRequest is the body of POST /books/:id/characters. The
+// BookID field is populated from the URL path param by the handler, so the
+// client may omit it from the JSON body.
+type CreateBookCharacterRequest struct {
+        BookID      string `json:"book_id" binding:"-"`
+        Name        string `json:"name"        binding:"required,min=1,max=200"`
+        Description string `json:"description" binding:"omitempty,max=2000"`
+        Role        string `json:"role"        binding:"omitempty,max=64"`
+}
+
+// UpdateBookCharacterRequest is the body of PATCH /characters/:id. Pointer
+// fields so omitted fields are not modified (partial update).
+type UpdateBookCharacterRequest struct {
+        Name        *string `json:"name,omitempty"`
+        Description *string `json:"description,omitempty"`
+        Role        *string `json:"role,omitempty"`
+}
+
+// BookCharacterResponse is the canonical book-character representation.
+type BookCharacterResponse struct {
+        ID          string    `json:"id"`
+        BookID      string    `json:"book_id"`
+        Name        string    `json:"name"`
+        Description string    `json:"description"`
+        Role        string    `json:"role"`
+        PhotoURL    string    `json:"photo_url"`
+        CreatedAt   time.Time `json:"created_at"`
+        UpdatedAt   time.Time `json:"updated_at"`
+}
