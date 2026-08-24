@@ -4,18 +4,9 @@
 /backend/.env
 
 # ========================
-# Vue (frontend/)
+# Next.js (frontend/)
 # ========================
-/frontend/node_modules
-/frontend/dist
-/frontend/dist-ssr
-/frontend/.DS_Store
-/frontend/*.local
-/frontend/npm-debug.log*
-/frontend/yarn-debug.log*
-/frontend/yarn-error.log*
-/frontend/pnpm-debug.log*
-/frontend/lerna-debug.log*
+
 
 # ========================
 # IDE/Editor files (root-level)
@@ -35,12 +26,5 @@
 *.log
 
 # ========================
-# AI ========================
-/AI
-
-# ========================
 # Miscellaneous
 /backup
-
-
-frontend
