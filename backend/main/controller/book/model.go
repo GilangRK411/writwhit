@@ -22,6 +22,7 @@ import (
         "github.com/google/uuid"
         "github.com/writwhit/backend/main/controller/category"
         "github.com/writwhit/backend/main/controller/tag"
+        "github.com/writwhit/backend/main/controller/bookcharacter"
         "github.com/writwhit/backend/main/database"
         "github.com/writwhit/backend/main/dto"
         "gorm.io/gorm"
@@ -37,6 +38,7 @@ type Book struct {
         AuthorID      string             `gorm:"column:user_id;size:36;not null;index" json:"user_id"`
         Categories    []category.Category `gorm:"many2many:book_pivot_categories;" json:"categories"`
         Tags          []tag.Tag           `gorm:"many2many:book_pivot_tags;" json:"tags"`
+        BookCharacters []bookcharacter.BookCharacter     `gorm:"foreignKey:BookID" json:"characters"`
         IsPublic      bool               `gorm:"default:false;index" json:"is_public"`
         IsCompleted   bool               `gorm:"default:false" json:"is_completed"`
         ChapterCount  int                `gorm:"default:0" json:"chapter_count"`
@@ -69,27 +71,32 @@ func (b *Book) ToDTO() dto.BookResponse {
         for i := range b.Tags {
                 tags = append(tags, b.Tags[i].ToSummary())
         }
+        chars := make([]dto.BookCharacterResponse, 0, len(b.BookCharacters))
+        for i := range b.BookCharacters {
+                chars = append(chars, b.BookCharacters[i].ToDTO())
+        }
         return dto.BookResponse{
-                ID:            b.ID,
-                Title:         b.Title,
-                Description:   b.Description,
-                CoverURL:      b.CoverURL,
-                Language:      b.Language,
-                AuthorID:      b.AuthorID,
-                AuthorName:    "",
-                Categories:    cats,
-                Tags:          tags,
-                IsPublic:      b.IsPublic,
-                IsCompleted:   b.IsCompleted,
-                ChapterCount:  b.ChapterCount,
-                WordCount:     b.WordCount,
-                FollowerCount: b.FollowerCount,
-                LikeCount:     b.LikeCount,
-                RatingCount:   b.RatingCount,
-                RatingAvg:     ratingAvg(b.RatingCount, b.RatingSum),
-                CommentCount: b.CommentCount,
-                CreatedAt:     b.CreatedAt,
-                UpdatedAt:     b.UpdatedAt,
+                ID:             b.ID,
+                Title:          b.Title,
+                Description:    b.Description,
+                CoverURL:       b.CoverURL,
+                Language:       b.Language,
+                AuthorID:       b.AuthorID,
+                AuthorName:     "",
+                Categories:     cats,
+                Tags:           tags,
+                BookCharacters: chars,
+                IsPublic:       b.IsPublic,
+                IsCompleted:    b.IsCompleted,
+                ChapterCount:   b.ChapterCount,
+                WordCount:      b.WordCount,
+                FollowerCount:  b.FollowerCount,
+                LikeCount:      b.LikeCount,
+                RatingCount:    b.RatingCount,
+                RatingAvg:      ratingAvg(b.RatingCount, b.RatingSum),
+                CommentCount:   b.CommentCount,
+                CreatedAt:      b.CreatedAt,
+                UpdatedAt:      b.UpdatedAt,
         }
 }
 

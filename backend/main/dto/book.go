@@ -41,6 +41,7 @@ type BookResponse struct {
         AuthorName    string    `json:"author_name"`
         Categories    []CategorySummary `json:"categories"`
         Tags          []TagSummary      `json:"tags"`
+        BookCharacters []BookCharacterResponse `json:"characters"`
         IsPublic      bool      `json:"is_public"`
         IsCompleted   bool      `json:"is_completed"`
         ChapterCount  int       `json:"chapter_count"`

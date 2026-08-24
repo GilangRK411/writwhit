@@ -31,10 +31,17 @@ export function BookCard({ book }: { book: BookResponse }) {
   const categories = categoryList(book);
   const tags = tagList(book).slice(0, 3);
 
+  // Defensive: if book.id is missing (e.g. backend returned a book without an
+  // id field), don't link to /books/undefined — link to # (no-op) + log warning.
+  const bookHref = book.id ? `/books/${book.id}` : "#";
+  if (!book.id) {
+    console.warn("[BookCard] Book missing id field:", JSON.stringify(book.title || book));
+  }
+
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:shadow-xl hover:shadow-zinc-900/10 dark:hover:shadow-black/30 hover:border-orange-200 dark:hover:border-orange-900/50 hover:-translate-y-1 transition-all duration-300">
-      {/* Cover */}
-      <Link href="/" className="block" aria-label={`Open ${book.title}`}>
+      {/* Cover — clicking anywhere on the cover or the title navigates to the book detail page */}
+      <Link href={bookHref} className="block" aria-label={`Open ${book.title}`}>
         <div className="relative aspect-[3/4] w-full overflow-hidden">
           {/* Inner content scales on hover (kept inside overflow-hidden so it never spills the card) */}
           <div
@@ -76,7 +83,7 @@ export function BookCard({ book }: { book: BookResponse }) {
         <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
           <span>by</span>
           <Link
-            href="/"
+            href={book.author_username ? `/users/${book.author_username}` : bookHref}
             className="font-medium text-zinc-700 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-500 transition-colors"
           >
             {book.author_name || book.author_username || "Unknown"}

@@ -42,18 +42,43 @@ export interface BookResponse {
   description?: string | null;
   cover_url?: string | null;
   cover_gradient?: string | null;
+  language?: string;
+  user_id?: string;
   author_id?: string;
   author_name?: string;
   author_username?: string;
   categories?: CategorySummary[] | string[];
   tags?: TagSummary[] | string[];
+  is_public?: boolean;
+  is_completed?: boolean;
+  is_featured?: boolean;
+  chapter_count?: number;
+  word_count?: number;
+  follower_count?: number;
   like_count?: number;
   view_count?: number;
   rating_avg?: number;
   rating_count?: number;
-  chapter_count?: number;
-  is_completed?: boolean;
-  is_featured?: boolean;
+  comment_count?: number;
+  status?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type ChapterStatus = "draft" | "published" | "archived";
+
+export interface ChapterResponse {
+  id: string;
+  book_id: string;
+  title: string;
+  summary?: string | null;
+  cover_url?: string | null;
+  arc_id?: string | null;
+  status?: ChapterStatus | string;
+  order: number;
+  word_count?: number;
+  upvote_count?: number;
+  published_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }

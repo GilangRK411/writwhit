@@ -87,10 +87,10 @@ func (r *gormRepository) Create(ctx context.Context, book *Book) error {
         return nil
 }
 
-// FindByID loads a book by id, preloading Categories + Tags.
+// FindByID loads a book by id, preloading Categories + Tags + BookCharacters.
 func (r *gormRepository) FindByID(ctx context.Context, id string) (*Book, error) {
         var b Book
-        if err := r.db.WithContext(ctx).Preload("Categories").Preload("Tags").First(&b, "id = ?", id).Error; err != nil {
+        if err := r.db.WithContext(ctx).Preload("Categories").Preload("Tags").Preload("BookCharacters").First(&b, "id = ?", id).Error; err != nil {
                 if errors.Is(err, gorm.ErrRecordNotFound) {
                         return nil, utils.ErrNotFound
                 }
@@ -100,8 +100,8 @@ func (r *gormRepository) FindByID(ctx context.Context, id string) (*Book, error)
 }
 
 // FindByAuthorID returns books owned by authorID, paginated, newest first.
-// Categories + Tags are preloaded so the service can serialise them without
-// extra queries.
+// Categories + Tags + BookCharacters are preloaded so the service can
+// serialise them without extra queries.
 func (r *gormRepository) FindByAuthorID(ctx context.Context, authorID string, page, pageSize int) ([]Book, int64, error) {
         page, pageSize = clampPaging(page, pageSize)
         var books []Book
@@ -111,15 +111,15 @@ func (r *gormRepository) FindByAuthorID(ctx context.Context, authorID string, pa
                 return nil, 0, err
         }
         offset := (page - 1) * pageSize
-        if err := db.Preload("Categories").Preload("Tags").Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
+        if err := db.Preload("Categories").Preload("Tags").Preload("BookCharacters").Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
                 return nil, 0, err
         }
         return books, total, nil
 }
 
 // List returns a page of books. onlyPublic filters IsPublic=false out.
-// authorID (when non-empty) further restricts to that author. Categories +
-// Tags are preloaded.
+// authorID (when non-empty) further restricts to that author. Categories,
+// Tags, and BookCharacters are preloaded.
 func (r *gormRepository) List(ctx context.Context, onlyPublic bool, authorID string, page, pageSize int) ([]Book, int64, error) {
         page, pageSize = clampPaging(page, pageSize)
         var books []Book
@@ -135,14 +135,14 @@ func (r *gormRepository) List(ctx context.Context, onlyPublic bool, authorID str
                 return nil, 0, err
         }
         offset := (page - 1) * pageSize
-        if err := db.Preload("Categories").Preload("Tags").Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
+        if err := db.Preload("Categories").Preload("Tags").Preload("BookCharacters").Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
                 return nil, 0, err
         }
         return books, total, nil
 }
 
 // Search returns books whose title or description matches query (LIKE).
-// Categories + Tags are preloaded.
+// Categories + Tags + BookCharacters are preloaded.
 func (r *gormRepository) Search(ctx context.Context, query string, onlyPublic bool, page, pageSize int) ([]Book, int64, error) {
         page, pageSize = clampPaging(page, pageSize)
         pattern := "%" + query + "%"
@@ -156,7 +156,7 @@ func (r *gormRepository) Search(ctx context.Context, query string, onlyPublic bo
                 return nil, 0, err
         }
         offset := (page - 1) * pageSize
-        if err := db.Preload("Categories").Preload("Tags").Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
+        if err := db.Preload("Categories").Preload("Tags").Preload("BookCharacters").Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
                 return nil, 0, err
         }
         return books, total, nil
@@ -269,7 +269,7 @@ func (r *gormRepository) ListByCategory(ctx context.Context, categorySlug string
                 return nil, 0, err
         }
         offset := (page - 1) * pageSize
-        if err := db.Preload("Categories").Preload("Tags").Order("books.created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
+        if err := db.Preload("Categories").Preload("Tags").Preload("BookCharacters").Order("books.created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
                 return nil, 0, err
         }
         return books, total, nil
@@ -288,7 +288,7 @@ func (r *gormRepository) ListByTag(ctx context.Context, tagSlug string, page, pa
                 return nil, 0, err
         }
         offset := (page - 1) * pageSize
-        if err := db.Preload("Categories").Preload("Tags").Order("books.created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
+        if err := db.Preload("Categories").Preload("Tags").Preload("BookCharacters").Order("books.created_at DESC").Offset(offset).Limit(pageSize).Find(&books).Error; err != nil {
                 return nil, 0, err
         }
         return books, total, nil
