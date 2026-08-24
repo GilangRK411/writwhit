@@ -45,8 +45,8 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.GET("/users/:username/following", handlers.Follower.ListFollowing)
 
         // Chapters (public reads).
-        r.GET("/books/:id/chapters", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.ListByBook)
-        r.GET("/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.GetByID)
+        r.GET("/chapters/:id", handlers.Chapter.GetByID)
+        r.GET("/books/:id/chapters", handlers.Chapter.ListByBook)
 
         // Arcs (public reads).
         r.GET("/arcs/:id", handlers.Arc.GetByID)
@@ -158,6 +158,14 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         // Chapter cover (auth — upload / delete).
         authGrp.POST("/chapters/:id/cover", handlers.Chapter.UploadCover)
         authGrp.DELETE("/chapters/:id/cover", handlers.Chapter.DeleteCover)
+
+        // Chapter checkpoints / autosave / version history (auth).
+        authGrp.POST("/chapters/:id/checkpoints", handlers.Checkpoint.Create)
+        authGrp.GET("/chapters/:id/checkpoints", handlers.Checkpoint.List)
+        authGrp.GET("/chapters/:id/checkpoints/latest", handlers.Checkpoint.GetLatest)
+        authGrp.GET("/chapters/:id/checkpoints/:checkpointId", handlers.Checkpoint.GetByID)
+        authGrp.POST("/chapters/:id/checkpoints/:checkpointId/restore", handlers.Checkpoint.Restore)
+        authGrp.DELETE("/chapters/:id/checkpoints/:checkpointId", handlers.Checkpoint.Delete)
 
         // Bookmarks (auth — folder management + bookmark toggle).
         authGrp.GET("/users/me/bookmarks/folders", handlers.Bookmark.ListFolders)

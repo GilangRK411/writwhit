@@ -53,6 +53,7 @@ import (
         _ "github.com/writwhit/backend/main/controller/bookcomment"
         _ "github.com/writwhit/backend/main/controller/paragraphcomment"
         _ "github.com/writwhit/backend/main/controller/bookcharacter"
+        _ "github.com/writwhit/backend/main/controller/checkpoint"
 )
 
 // sessionSweeperInterval is how often the session store's background goroutine

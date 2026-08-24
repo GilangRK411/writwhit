@@ -14,6 +14,7 @@ import (
         "github.com/writwhit/backend/main/controller/booklike"
         "github.com/writwhit/backend/main/controller/bookmark"
         "github.com/writwhit/backend/main/controller/category"
+        "github.com/writwhit/backend/main/controller/checkpoint"
         "github.com/writwhit/backend/main/controller/chapter"
         "github.com/writwhit/backend/main/controller/chapterupvote"
         "github.com/writwhit/backend/main/controller/userfollower"
@@ -44,6 +45,7 @@ type Repos struct {
         BookComment       bookcomment.Repository
         ParagraphComment  paragraphcomment.Repository
         Character      bookcharacter.Repository
+        Checkpoint     checkpoint.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -92,6 +94,9 @@ type Handlers struct {
         bookCommentSvc    *bookcomment.Service
         paragraphCommentSvc *paragraphcomment.Service
         characterSvc      *bookcharacter.Service
+
+        Checkpoint     *checkpoint.Handler
+        checkpointSvc    *checkpoint.Service
 }
 
 // BuildRepos constructs all repositories from db. db may be nil, in which
@@ -114,6 +119,7 @@ func BuildRepos(db *gorm.DB) *Repos {
                 BookComment:       bookcomment.NewRepository(db),
                 ParagraphComment:  paragraphcomment.NewRepository(db),
                 Character:      bookcharacter.NewRepository(db),
+                Checkpoint:     checkpoint.NewRepository(db),
         }
 }
 
@@ -207,6 +213,18 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         followerSvc := follower.NewService(repos.Follower, repos.User, log)
 
+        // --- Checkpoint service + adapters ---
+        chapterSnapshotter := &chapterSnapshotterAdapter{chapters: repos.Chapter}
+        paragraphSnapshotter := &paragraphSnapshotterAdapter{}
+
+        checkpointSvc := checkpoint.NewService(
+                repos.Checkpoint,
+                chapterSnapshotter,
+                paragraphSnapshotter,
+                chapterAuthorResolver,
+                log,
+        ).SetWordCountUpdater(chapterWordCount)
+
         // --- Handlers ---
         userH := user.NewHandler(userSvc, log)
         bookH := book.NewHandler(bookSvc, log).WithUserIDResolver(userIDResolver)
@@ -223,6 +241,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         bookCommentH := bookcomment.NewHandler(bookCommentSvc, log)
         paragraphCommentH := paragraphcomment.NewHandler(paragraphCommentSvc, log)
         characterH := bookcharacter.NewHandler(characterSvc, log)
+        checkpointH := checkpoint.NewHandler(checkpointSvc, log)
 
         countsProvider := &countsProviderAdapter{
                 followers: followerSvc,
@@ -255,6 +274,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 paragraphCommentSvc: paragraphCommentSvc,
                 characterSvc:      characterSvc,
                 Character:         characterH,
+                Checkpoint:        checkpointH,
+                checkpointSvc:    checkpointSvc,
         }, nil
 }
 

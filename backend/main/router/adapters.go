@@ -11,12 +11,15 @@ import (
         "github.com/writwhit/backend/main/controller/book"
         "github.com/writwhit/backend/main/controller/category"
         "github.com/writwhit/backend/main/controller/chapter"
+        "github.com/writwhit/backend/main/controller/checkpoint"
         "github.com/writwhit/backend/main/controller/userfollower"
         "github.com/writwhit/backend/main/controller/rating"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
         "github.com/writwhit/backend/main/controller/paragraph"
+        "github.com/writwhit/backend/main/database"
         "github.com/writwhit/backend/main/utils"
+        "gorm.io/gorm"
 )
 
 // bookAuthorResolverAdapter resolves bookID → AuthorID. Satisfies both
@@ -222,4 +225,95 @@ type paragraphCommentCountAdjusterAdapter struct {
 
 func (a *paragraphCommentCountAdjusterAdapter) AdjustParagraphCommentCount(ctx context.Context, paragraphID string, delta int) error {
         return a.paragraphs.IncrementCommentCount(ctx, paragraphID, delta)
+}
+
+// -------------------------------------------------------------------
+// Checkpoint adapters
+// -------------------------------------------------------------------
+
+// chapterSnapshotterAdapter satisfies checkpoint.ChapterSnapshotter.
+// It loads and updates chapter metadata for checkpoint snapshots.
+type chapterSnapshotterAdapter struct {
+        chapters chapter.Repository
+}
+
+func (a *chapterSnapshotterAdapter) LoadChapter(ctx context.Context, chapterID string) (checkpoint.ChapterData, error) {
+        ch, err := a.chapters.FindByID(ctx, chapterID)
+        if err != nil {
+                return checkpoint.ChapterData{}, err
+        }
+        return checkpoint.ChapterData{
+                Title:   ch.Title,
+                Summary: ch.Summary,
+                ArcID:   ch.ArcID,
+        }, nil
+}
+
+func (a *chapterSnapshotterAdapter) UpdateChapter(ctx context.Context, chapterID string, data checkpoint.ChapterData) error {
+        ch, err := a.chapters.FindByID(ctx, chapterID)
+        if err != nil {
+                return err
+        }
+        ch.Title = data.Title
+        ch.Summary = data.Summary
+        ch.ArcID = data.ArcID
+        return a.chapters.Update(ctx, ch)
+}
+
+// paragraphSnapshotterAdapter satisfies checkpoint.ParagraphSnapshotter.
+// It loads all paragraphs for a chapter and replaces them on restore.
+// Uses database.GetDB() directly for the bulk replace operation
+// (hard-delete all + bulk insert in a transaction).
+type paragraphSnapshotterAdapter struct{}
+
+func (a *paragraphSnapshotterAdapter) LoadAllParagraphs(ctx context.Context, chapterID string) ([]checkpoint.ParagraphData, error) {
+        db := database.GetDB()
+        var paragraphs []paragraph.Paragraph
+        if err := db.WithContext(ctx).
+                Where("chapter_id = ?", chapterID).
+                Order("\"order\" ASC, created_at ASC").
+                Find(&paragraphs).Error; err != nil {
+                return nil, err
+        }
+        out := make([]checkpoint.ParagraphData, 0, len(paragraphs))
+        for _, p := range paragraphs {
+                out = append(out, checkpoint.ParagraphData{
+                        ID:        p.ID,
+                        Content:   p.Content,
+                        MediaURL:  p.MediaURL,
+                        Type:      p.Type,
+                        Order:     p.Order,
+                        WordCount: p.WordCount,
+                })
+        }
+        return out, nil
+}
+
+func (a *paragraphSnapshotterAdapter) ReplaceAllParagraphs(ctx context.Context, chapterID string, paras []checkpoint.ParagraphData) error {
+        db := database.GetDB()
+        return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+                // 1. Hard-delete ALL paragraphs for this chapter (including
+                //    previously soft-deleted rows) to avoid ID conflicts.
+                if err := tx.Unscoped().
+                        Where("chapter_id = ?", chapterID).
+                        Delete(&paragraph.Paragraph{}).Error; err != nil {
+                        return err
+                }
+                // 2. Insert paragraphs from the snapshot.
+                for _, p := range paras {
+                        newP := &paragraph.Paragraph{
+                                ID:        p.ID,
+                                ChapterID: chapterID,
+                                Content:   p.Content,
+                                MediaURL:  p.MediaURL,
+                                Type:      p.Type,
+                                Order:     p.Order,
+                                WordCount: p.WordCount,
+                        }
+                        if err := tx.Create(newP).Error; err != nil {
+                                return err
+                        }
+                }
+                return nil
+        })
 }
