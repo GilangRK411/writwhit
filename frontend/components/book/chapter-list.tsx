@@ -1,15 +1,51 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { AlertCircle, ChevronUp, Clock, FileText, Lock, Inbox } from "lucide-react";
+import { toast } from "sonner";
+import {
+  AlertCircle,
+  ChevronUp,
+  ChevronDown,
+  Clock,
+  FileText,
+  Lock,
+  Inbox,
+  Layers,
+  FileText as FileTextIcon,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { listChaptersByBook } from "@/lib/api/chapter";
-import { ApiError, type ChapterResponse, type ChapterStatus } from "@/types/api";
+import { listArcsByBook, deleteArc as deleteArcApi } from "@/lib/api/arcs";
+import { ArcCreateDialog } from "@/components/book/arc-create-dialog";
+import {
+  ApiError,
+  type ArcResponse,
+  type ChapterResponse,
+  type ChapterStatus,
+} from "@/types/api";
 
 function formatNumber(n?: number) {
   if (!n && n !== 0) return "0";
@@ -107,7 +143,7 @@ function ChapterRow({
         className="group flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
       >
         {/* Order number */}
-        <div className="shrink-0 flex flex-col items-center justify-center w-12 sm:w-14 h-12 sm:h-14 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 group-hover:bg-orange-100 dark:group-hover:bg-orange-500/15 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors font-semibold text-sm sm:text-base">
+        <div className="shrink-0 flex flex-col items-center justify-center w-10 sm:w-12 h-10 sm:h-12 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 group-hover:bg-orange-100 dark:group-hover:bg-orange-500/15 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors font-semibold text-xs sm:text-sm">
           {String(chapter.order ?? index + 1).padStart(2, "0")}
         </div>
 
@@ -153,7 +189,7 @@ function ChapterRow({
 function ChapterRowSkeleton() {
   return (
     <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg">
-      <Skeleton className="shrink-0 w-12 sm:w-14 h-12 sm:h-14 rounded-md" />
+      <Skeleton className="shrink-0 w-10 sm:w-12 h-10 sm:h-12 rounded-md" />
       <div className="flex-1 flex flex-col gap-2">
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="h-3 w-full" />
@@ -166,10 +202,12 @@ function ChapterRowSkeleton() {
 
 function ChapterListSkeleton() {
   return (
-    <div className="flex flex-col gap-1">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <ChapterRowSkeleton key={i} />
-      ))}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <ChapterRowSkeleton key={i} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -223,10 +261,184 @@ function EmptyState() {
   );
 }
 
-export function ChapterList({ bookId }: { bookId: string }) {
-  const { data, isLoading, isError, error, refetch } = useQuery({
+/**
+ * A collapsible arc group. Shows the arc header (colored dot + title +
+ * description + chapter count badge + chevron + author-only edit/delete
+ * buttons). When expanded, shows the chapters belonging to this arc.
+ */
+function ArcGroup({
+  arc,
+  chapters,
+  defaultOpen = true,
+  isAuthor = false,
+  onEditArc,
+  onDeleteArc,
+}: {
+  arc: ArcResponse;
+  chapters: ChapterResponse[];
+  defaultOpen?: boolean;
+  isAuthor?: boolean;
+  onEditArc?: (arc: ArcResponse) => void;
+  onDeleteArc?: (arc: ArcResponse) => void;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const arcColor = arc.color || "#ea580c";
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+      {/* Arc header (clickable) */}
+      <div className="flex items-center gap-2 p-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
+        {/* Colored dot + collapsible trigger */}
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            className="flex flex-1 items-center gap-3 text-left min-w-0"
+          >
+            <span
+              className="shrink-0 h-3 w-3 rounded-full ring-2 ring-zinc-100 dark:ring-zinc-800"
+              style={{ backgroundColor: arcColor }}
+              aria-hidden
+            />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-semibold text-zinc-900 dark:text-zinc-100 line-clamp-1">
+                  {arc.title}
+                </h3>
+                <Badge variant="secondary" className="font-normal text-[10px] h-5">
+                  {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}
+                </Badge>
+              </div>
+              {arc.description && (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
+                  {arc.description}
+                </p>
+              )}
+            </div>
+            <div className="shrink-0 text-zinc-400 dark:text-zinc-500">
+              {open ? (
+                <ChevronDown className="h-5 w-5" />
+              ) : (
+                <ChevronUp className="h-5 w-5 rotate-90" />
+              )}
+            </div>
+          </button>
+        </CollapsibleTrigger>
+
+        {/* Author-only edit/delete buttons */}
+        {isAuthor && (
+          <div className="flex items-center gap-1 shrink-0 pl-2 border-l border-zinc-100 dark:border-zinc-800">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+              onClick={() => onEditArc?.(arc)}
+              aria-label={`Edit arc ${arc.title}`}
+              title="Edit arc"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+              onClick={() => onDeleteArc?.(arc)}
+              aria-label={`Delete arc ${arc.title}`}
+              title="Delete arc"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Chapters inside this arc (collapsible content) */}
+      <CollapsibleContent>
+        <div className="border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/30">
+          {chapters.length === 0 ? (
+            <div className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              No chapters in this arc yet.
+            </div>
+          ) : (
+            <div className="flex flex-col">
+              {chapters.map((chapter, i) => (
+                <div key={chapter.id}>
+                  <ChapterRow chapter={chapter} index={i} />
+                  {i < chapters.length - 1 && (
+                    <Separator className="bg-zinc-100 dark:bg-zinc-800/60" />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/**
+ * Standalone chapters section — chapters without an arc_id. Rendered as a
+ * flat list (no collapsible wrapper, since there's no arc to group by).
+ */
+function StandaloneChapters({ chapters }: { chapters: ChapterResponse[] }) {
+  return (
+    <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+      {/* Section header */}
+      <div className="flex items-center gap-2 p-4 border-b border-zinc-100 dark:border-zinc-800">
+        <FileTextIcon className="h-4 w-4 text-zinc-400 dark:text-zinc-500" />
+        <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">
+          Standalone Chapters
+        </h3>
+        <Badge variant="secondary" className="font-normal text-[10px] h-5">
+          {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}
+        </Badge>
+      </div>
+      {/* Chapter rows */}
+      <div className="flex flex-col">
+        {chapters.map((chapter, i) => (
+          <div key={chapter.id}>
+            <ChapterRow chapter={chapter} index={i} />
+            {i < chapters.length - 1 && (
+              <Separator className="bg-zinc-100 dark:bg-zinc-800/60" />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ChapterList({
+  bookId,
+  isAuthor = false,
+}: {
+  bookId: string;
+  isAuthor?: boolean;
+}) {
+  const [editArc, setEditArc] = useState<ArcResponse | null>(null);
+  const [deleteArc, setDeleteArc] = useState<ArcResponse | null>(null);
+  const [arcDialogOpen, setArcDialogOpen] = useState(false);
+  const [arcDeleteOpen, setArcDeleteOpen] = useState(false);
+  const queryClient = useQueryClient();
+
+  // Fetch chapters — TanStack Query dedupes with page.tsx's chapters query.
+  const {
+    data: chaptersData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["chapters", bookId],
     queryFn: () => listChaptersByBook(bookId, 1, 100),
+    retry: 1,
+    throwOnError: false,
+  });
+
+  // Fetch arcs — TanStack Query dedupes with page.tsx's arcs query (same key).
+  const { data: arcs } = useQuery({
+    queryKey: ["arcs", bookId],
+    queryFn: () => listArcsByBook(bookId),
     retry: 1,
     throwOnError: false,
   });
@@ -242,21 +454,137 @@ export function ChapterList({ bookId }: { bookId: string }) {
     return <ErrorState message={message} onRetry={() => refetch()} />;
   }
 
-  const chapters = (data?.items ?? [])
+  // Normalize + sort chapters by order.
+  const rawChapters = Array.isArray(chaptersData?.items)
+    ? chaptersData!.items
+    : Array.isArray(chaptersData)
+    ? chaptersData
+    : [];
+  const chapters = rawChapters
     .slice()
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
-  if (chapters.length === 0) return <EmptyState />;
+  if (chapters.length === 0 && (arcs?.length ?? 0) === 0) return <EmptyState />;
+
+  // Sort arcs by order.
+  const sortedArcs = (arcs ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+  // Group chapters by arc_id.
+  // - arcChapters: Map<arc_id, ChapterResponse[]>
+  // - standalone: chapters with arc_id === null/undefined/"" (no arc)
+  const arcChapters = new Map<string, ChapterResponse[]>();
+  const standalone: ChapterResponse[] = [];
+
+  for (const chapter of chapters) {
+    const arcId = chapter.arc_id;
+    // Treat null, undefined, empty string, and literal "null" as standalone.
+    if (!arcId || arcId === "null" || arcId === "") {
+      standalone.push(chapter);
+    } else {
+      const existing = arcChapters.get(arcId);
+      if (existing) {
+        existing.push(chapter);
+      } else {
+        arcChapters.set(arcId, [chapter]);
+      }
+    }
+  }
+
+  // Arc edit/delete handlers (author only).
+  const handleEditArc = (arc: ArcResponse) => {
+    setEditArc(arc);
+    setArcDialogOpen(true);
+  };
+  const handleDeleteArc = (arc: ArcResponse) => {
+    setDeleteArc(arc);
+    setArcDeleteOpen(true);
+  };
+  const confirmDeleteArc = async () => {
+    if (!deleteArc) return;
+    try {
+      await deleteArcApi(deleteArc.id);
+      toast.success("Arc deleted");
+      await queryClient.invalidateQueries({ queryKey: ["arcs", bookId] });
+      await queryClient.invalidateQueries({ queryKey: ["chapters", bookId] });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete arc");
+    } finally {
+      setArcDeleteOpen(false);
+      setDeleteArc(null);
+    }
+  };
 
   return (
-    <div className="flex flex-col">
-      <Separator className="bg-zinc-200 dark:bg-zinc-800" />
-      {chapters.map((chapter, i) => (
-        <div key={chapter.id}>
-          <ChapterRow chapter={chapter} index={i} />
-          <Separator className="bg-zinc-100 dark:bg-zinc-800/60" />
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="flex flex-col gap-3">
+        {/* Arc groups — render all arcs (sorted by order) */}
+        {sortedArcs.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {sortedArcs.map((arc) => (
+              <ArcGroup
+                key={arc.id}
+                arc={arc}
+                chapters={arcChapters.get(arc.id) ?? []}
+                defaultOpen={true}
+                isAuthor={isAuthor}
+                onEditArc={handleEditArc}
+                onDeleteArc={handleDeleteArc}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Standalone chapters (no arc) */}
+        {standalone.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {sortedArcs.length > 0 && (
+              <div className="flex items-center gap-2 px-1">
+                <FileTextIcon className="h-4 w-4 text-zinc-400 dark:text-zinc-500" />
+                <h3 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                  Without Arc
+                </h3>
+              </div>
+            )}
+            <StandaloneChapters chapters={standalone} />
+          </div>
+        )}
+      </div>
+
+      {/* Arc edit dialog — only render for authors */}
+      {isAuthor && (
+        <ArcCreateDialog
+          bookId={bookId}
+          arc={editArc ?? undefined}
+          open={arcDialogOpen}
+          onOpenChange={(open) => {
+            setArcDialogOpen(open);
+            if (!open) setEditArc(null);
+          }}
+        />
+      )}
+
+      {/* Arc delete confirmation */}
+      <AlertDialog open={arcDeleteOpen} onOpenChange={setArcDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete arc?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete <strong>{deleteArc?.title}</strong>.
+              Chapters inside this arc will become standalone (they won&apos;t be
+              deleted).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDeleteArc}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

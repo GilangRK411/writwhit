@@ -1,15 +1,25 @@
 "use client";
 
-import { use } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { AlertCircle, ArrowLeft, BookOpen, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  BookOpen,
+  Loader2,
+  Plus,
+} from "lucide-react";
 import { Navbar } from "@/components/layouts/navbar";
 import { BookHero } from "@/components/book/book-hero";
 import { ChapterList } from "@/components/book/chapter-list";
+import { ArcCreateDialog } from "@/components/book/arc-create-dialog";
+import { ChapterCreateDialog } from "@/components/book/chapter-create-dialog";
 import { getBook } from "@/lib/api/books";
+import { listArcsByBook } from "@/lib/api/arcs";
+import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/types/api";
@@ -136,21 +146,52 @@ function BookDetailError({
   );
 }
 
-interface BookDetailPageProps {
-  params: Promise<{ bookId?: string; bookid?: string }>;
-}
+/**
+ * Merged book detail page (previously split across page.tsx as a server
+ * component + book-detail-client.tsx as a client component).
+ *
+ * CRITICAL — Next.js 16 case-sensitivity bug:
+ * In Next.js 16, the params key for a dynamic route segment like [bookId]
+ * may be normalized to LOWERCASE. So `useParams()` returns `{ bookid: "..." }`
+ * (lowercase) even though the folder is `[bookId]` (camelCase). We check
+ * BOTH casings to handle this — do NOT revert to a single-casing lookup.
+ *
+ * This mirrors the fix from Task 19 — keeping both casings is mandatory.
+ *
+ * Debug logging is included — check the browser console (F12 → Console) for
+ * [DEBUG] messages to trace where bookId comes from.
+ */
+export default function BookDetailPage() {
+  // Both casings — Next.js 16 normalizes param keys to lowercase in some setups.
+  const params = useParams<{ bookId?: string; bookid?: string }>();
+  const bookId = params?.bookId || params?.bookid || "";
 
-export default function BookDetailPage({ params }: BookDetailPageProps) {
-  // 1. Unwrap promise dari props (khusus untuk Next.js 15+ / React 19)
-  const resolvedParams = use(params);
-  const serverBookId = resolvedParams.bookId || resolvedParams.bookid || "";
+  // Read the auth store reactively so the UI updates when the user logs in/out.
+  const currentUser = useAuthStore((s) => s.user);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
-  // 2. Fallback menggunakan client-side hook (defensive)
-  const navParams = useParams<{ bookId?: string; bookid?: string }>();
-  const bookId = serverBookId || navParams?.bookId || navParams?.bookid || "";
-  
-  // 3. Defensive guard
-  const isValidBookId = Boolean(bookId) && bookId !== "undefined" && bookId !== "null" && bookId !== "";
+  // Debug logging — helps identify the source of undefined bookId.
+  console.log("[DEBUG] BookDetailPage:", {
+    paramsBookId: params?.bookId,
+    paramsbookid: params?.bookid,
+    finalBookId: bookId,
+    isAuthenticated,
+    currentUserId: currentUser?.id,
+  });
+
+  // Defensive guard — don't fire the query if bookId is missing or invalid.
+  const isValidBookId =
+    Boolean(bookId) &&
+    bookId !== "undefined" &&
+    bookId !== "null" &&
+    bookId !== "";
+
+  console.log(
+    "[DEBUG] isValidBookId:",
+    isValidBookId,
+    "— will query fire?",
+    isValidBookId
+  );
 
   const {
     data: book,
@@ -160,11 +201,45 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     refetch,
   } = useQuery({
     queryKey: ["book", bookId],
-    queryFn: () => getBook(bookId),
+    queryFn: () => {
+      console.log(
+        "[DEBUG] queryFn EXECUTED — calling getBook with bookId:",
+        bookId
+      );
+      return getBook(bookId);
+    },
     enabled: isValidBookId,
     retry: 1,
     throwOnError: false,
   });
+
+  console.log("[DEBUG] Query state:", {
+    isLoading,
+    isError,
+    hasData: !!book,
+    bookId,
+  });
+
+  // Fetch arcs only when we have a book + the current user is the author.
+  // Arcs are an authoring tool — readers never see them. The fetched list
+  // is passed to ChapterCreateDialog so authors can pick an arc when adding
+  // a chapter. The ArcList component re-fetches the same query internally
+  // via TanStack Query (cached, so no double network call).
+  const isAuthor =
+    isAuthenticated && !!currentUser && !!book?.user_id && currentUser.id === book.user_id;
+
+  const { data: arcs } = useQuery({
+    queryKey: ["arcs", bookId],
+    queryFn: () => listArcsByBook(bookId),
+    enabled: isValidBookId && isAuthor,
+    retry: 1,
+    throwOnError: false,
+  });
+
+  // Dialog open states — managed here so the page owns the section headers
+  // and the buttons that open them.
+  const [arcDialogOpen, setArcDialogOpen] = useState(false);
+  const [chapterDialogOpen, setChapterDialogOpen] = useState(false);
 
   if (!isValidBookId || isLoading) {
     return (
@@ -188,14 +263,15 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
     <>
       <Navbar />
       <main className="flex-1 bg-white dark:bg-zinc-950">
-        {isLoading && <BookDetailSkeleton />}
-
         {isError && <BookDetailError error={error} onRetry={refetch} />}
 
         {book && (
           <>
-            <BookHero book={book} />
+            <BookHero book={book} isAuthor={isAuthor} />
 
+            {/* Table of Contents — includes arc groups (with edit/delete
+                actions for authors) + standalone chapters. New Arc + New
+                Chapter buttons are side by side for authors. */}
             <motion.section
               id="chapters"
               initial={{ opacity: 0, y: 12 }}
@@ -205,17 +281,55 @@ export default function BookDetailPage({ params }: BookDetailPageProps) {
               className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 scroll-mt-16"
               aria-label="Table of Contents"
             >
-              <div className="flex items-center gap-2 mb-6">
-                <BookOpen className="h-6 w-6 text-orange-500" />
-                <h2 className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50">
-                  Table of Contents
-                </h2>
+              <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-6 w-6 text-orange-500" />
+                  <h2 className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50">
+                    Table of Contents
+                  </h2>
+                </div>
+                {isAuthor && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button
+                      variant="outline"
+                      className="border-zinc-300 dark:border-zinc-700 hover:-translate-y-0.5 hover:shadow-md transition-all"
+                      onClick={() => setArcDialogOpen(true)}
+                    >
+                      <Plus className="h-4 w-4" />
+                      New Arc
+                    </Button>
+                    <Button
+                      className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
+                      onClick={() => setChapterDialogOpen(true)}
+                    >
+                      <Plus className="h-4 w-4" />
+                      New Chapter
+                    </Button>
+                  </div>
+                )}
               </div>
-              <ChapterList bookId={bookId} />
+              <ChapterList bookId={bookId} isAuthor={isAuthor} />
             </motion.section>
           </>
         )}
       </main>
+
+      {/* Dialogs — rendered at the page level so they overlay everything. */}
+      {book && isAuthor && (
+        <>
+          <ArcCreateDialog
+            bookId={bookId}
+            open={arcDialogOpen}
+            onOpenChange={setArcDialogOpen}
+          />
+          <ChapterCreateDialog
+            bookId={bookId}
+            arcs={arcs ?? []}
+            open={chapterDialogOpen}
+            onOpenChange={setChapterDialogOpen}
+          />
+        </>
+      )}
     </>
   );
 }

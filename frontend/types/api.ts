@@ -83,6 +83,60 @@ export interface ChapterResponse {
   updated_at?: string;
 }
 
+/**
+ * Story Arc (a grouping layer over chapters — an authoring tool, not a reader
+ * concept). Mirrors Go dto.book.go ArcResponse.
+ */
+export interface ArcResponse {
+  id: string;
+  book_id: string;
+  title: string;
+  description?: string | null;
+  color?: string | null; // hex like "#ea580c"
+  order: number;
+  chapter_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** POST /books/:id/arcs — body shape (book_id is overridden by URL path param). */
+export interface CreateArcRequest {
+  book_id?: string;
+  title: string; // 1-200 chars
+  description?: string; // max 2000 chars
+  color?: string; // hex like "#1f77b4"
+  order?: number;
+}
+
+/** POST /books/:id/chapters — body shape (book_id is overridden by URL path param). */
+export interface CreateChapterRequest {
+  book_id?: string;
+  title: string; // 1-200 chars
+  summary?: string; // max 1000 chars
+  order?: number;
+  /** OPTIONAL — chapter can exist outside any arc. null = standalone. */
+  arc_id?: string | null;
+  /** Status is settable on PATCH but typically not on create (defaults to draft). */
+  status?: ChapterStatus | string;
+}
+
+/** PATCH /arcs/:id — all fields optional (partial update). */
+export interface UpdateArcRequest {
+  title?: string;
+  description?: string | null;
+  color?: string | null;
+  order?: number;
+}
+
+/** PATCH /chapters/:id — all fields optional (partial update). */
+export interface UpdateChapterRequest {
+  title?: string;
+  summary?: string | null;
+  order?: number;
+  arc_id?: string | null;
+  status?: ChapterStatus | string;
+}
+
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;

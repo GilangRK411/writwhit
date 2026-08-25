@@ -8,6 +8,7 @@ import {
   Heart,
   CheckCircle2,
   Clock,
+  Pencil,
   PenSquare,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -67,7 +68,13 @@ function resolveCover(book: BookResponse): {
   return { className: "bg-gradient-to-br from-orange-400 to-rose-500", style: {} };
 }
 
-export function BookHero({ book }: { book: BookResponse }) {
+interface BookHeroProps {
+  book: BookResponse;
+  /** When true (current user is the book's author), show Edit + Like instead of the reader action row. */
+  isAuthor?: boolean;
+}
+
+export function BookHero({ book, isAuthor = false }: BookHeroProps) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const cover = resolveCover(book);
 
@@ -77,10 +84,10 @@ export function BookHero({ book }: { book: BookResponse }) {
   const authorDisplayName = book.author_name || book.author_username || "Unknown";
   const authorInitials = authorDisplayName.slice(0, 2).toUpperCase();
 
-  // Auth-gated actions render as a Link to /login when the user is logged
-  // out (one consistent behavior — never a half-working state). When
-  // authenticated, show a Button that surfaces a "coming soon" toast since
-  // the like/bookmark backend endpoints land in Phase 2.
+  // Reader-facing auth-gated actions render as a Link to /login when the
+  // user is logged out (one consistent behavior — never a half-working
+  // state). When authenticated, show a Button that surfaces a "coming
+  // soon" toast since the like/bookmark backend endpoints land in Phase 2.
   const renderActionButton = (
     label: string,
     icon: React.ReactNode,
@@ -116,6 +123,35 @@ export function BookHero({ book }: { book: BookResponse }) {
       </Button>
     );
   };
+
+  // Like button — used by both author + reader views (auth-gated toast).
+  // For an unauthenticated reader, it renders as a Link to /login.
+  const likeButton = !isAuthenticated ? (
+    <Button
+      asChild
+      variant="outline"
+      className="hover:-translate-y-0.5 transition-all"
+    >
+      <Link href="/login">
+        <Heart className="h-4 w-4" />
+        Like
+      </Link>
+    </Button>
+  ) : (
+    <Button
+      variant="outline"
+      className="hover:-translate-y-0.5 transition-all"
+      onClick={() =>
+        toast.info("Like is coming soon", {
+          description:
+            "We're still wiring up the engagement backend. Check back shortly.",
+        })
+      }
+    >
+      <Heart className="h-4 w-4" />
+      Like
+    </Button>
+  );
 
   return (
     <section
@@ -216,32 +252,47 @@ export function BookHero({ book }: { book: BookResponse }) {
 
             {/* Action buttons */}
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button asChild className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all">
-                <a href="#chapters">
-                  <BookOpen className="h-4 w-4" />
-                  Read Now
-                </a>
-              </Button>
+              {isAuthor ? (
+                <>
+                  {/* Author view: Edit (placeholder URL) + Like */}
+                  <Button
+                    asChild
+                    className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
+                  >
+                    <Link href={`/books/${book.id}/edit`}>
+                      <Pencil className="h-4 w-4" />
+                      Edit
+                    </Link>
+                  </Button>
+                  {likeButton}
+                </>
+              ) : (
+                <>
+                  {/* Reader view: Read Now + Bookmark + Like (+ Write Your Own if authed) */}
+                  <Button asChild className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all">
+                    <a href="#chapters">
+                      <BookOpen className="h-4 w-4" />
+                      Read Now
+                    </a>
+                  </Button>
 
-              {renderActionButton(
-                "Bookmark",
-                <Bookmark className="h-4 w-4" />,
-                "outline"
-              )}
+                  {renderActionButton(
+                    "Bookmark",
+                    <Bookmark className="h-4 w-4" />,
+                    "outline"
+                  )}
 
-              {renderActionButton(
-                "Like",
-                <Heart className="h-4 w-4" />,
-                "outline"
-              )}
+                  {likeButton}
 
-              {isAuthenticated && (
-                <Button asChild variant="ghost" className="hover:-translate-y-0.5 transition-all">
-                  <Link href="/">
-                    <PenSquare className="h-4 w-4" />
-                    Write Your Own
-                  </Link>
-                </Button>
+                  {isAuthenticated && (
+                    <Button asChild variant="ghost" className="hover:-translate-y-0.5 transition-all">
+                      <Link href="/">
+                        <PenSquare className="h-4 w-4" />
+                        Write Your Own
+                      </Link>
+                    </Button>
+                  )}
+                </>
               )}
             </div>
 

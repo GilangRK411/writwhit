@@ -45,8 +45,8 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.GET("/users/:username/following", handlers.Follower.ListFollowing)
 
         // Chapters (public reads).
-        r.GET("/chapters/:id", handlers.Chapter.GetByID)
-        r.GET("/books/:id/chapters", handlers.Chapter.ListByBook)
+        r.GET("/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.GetByID)
+        r.GET("/books/:id/chapters", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.ListByBook)
 
         // Arcs (public reads).
         r.GET("/arcs/:id", handlers.Arc.GetByID)

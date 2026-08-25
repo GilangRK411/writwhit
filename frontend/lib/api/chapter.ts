@@ -1,7 +1,11 @@
 "use client";
 
-import { apiGet } from "@/lib/api/client";
-import type { ChapterResponse, PaginatedResponse } from "@/types/api";
+import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/api/client";
+import type {
+  ChapterResponse,
+  CreateChapterRequest,
+  PaginatedResponse,
+} from "@/types/api";
 
 /**
  * GET /books/:id/chapters?page=1&page_size=100 → PaginatedResponse<ChapterResponse>.
@@ -25,4 +29,35 @@ export async function listChaptersByBook(
  */
 export async function getChapter(id: string): Promise<ChapterResponse> {
   return apiGet<ChapterResponse>(`/chapters/${id}`);
+}
+
+/**
+ * POST /books/:id/chapters body {title, summary?, order?, arc_id?} → ChapterResponse (201).
+ * `arc_id` is OPTIONAL — chapter can exist outside any arc (standalone).
+ * Auth-gated mutation (requires Authorization: Bearer + CSRF).
+ */
+export async function createChapter(
+  bookId: string,
+  body: CreateChapterRequest
+): Promise<ChapterResponse> {
+  return apiPost<ChapterResponse>(`/books/${bookId}/chapters`, body);
+}
+
+/**
+ * PATCH /chapters/:id body {title?, summary?, order?, arc_id?, status?} → ChapterResponse.
+ * Auth-gated mutation.
+ */
+export async function updateChapter(
+  id: string,
+  body: Partial<CreateChapterRequest>
+): Promise<ChapterResponse> {
+  return apiPatch<ChapterResponse>(`/chapters/${id}`, body);
+}
+
+/**
+ * DELETE /chapters/:id → 204.
+ * Auth-gated mutation.
+ */
+export async function deleteChapter(id: string): Promise<void> {
+  return apiDelete<void>(`/chapters/${id}`);
 }
