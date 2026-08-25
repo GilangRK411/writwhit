@@ -240,6 +240,9 @@ export default function BookDetailPage() {
   // and the buttons that open them.
   const [arcDialogOpen, setArcDialogOpen] = useState(false);
   const [chapterDialogOpen, setChapterDialogOpen] = useState(false);
+  // Track whether BookHero is in edit mode — when true, the rest of the page
+  // (Table of Contents) gets a "liquid glass" overlay + all actions disabled.
+  const [isBookEditing, setIsBookEditing] = useState(false);
 
   if (!isValidBookId || isLoading) {
     return (
@@ -267,18 +270,28 @@ export default function BookDetailPage() {
 
         {book && (
           <>
-            <BookHero book={book} isAuthor={isAuthor} />
+            <BookHero
+              book={book}
+              isAuthor={isAuthor}
+              onEditingChange={setIsBookEditing}
+            />
 
             {/* Table of Contents — includes arc groups (with edit/delete
                 actions for authors) + standalone chapters. New Arc + New
-                Chapter buttons are side by side for authors. */}
+                Chapter buttons are side by side for authors.
+                When BookHero is in edit mode, this section gets a "liquid
+                glass" overlay + all interactive elements disabled. */}
             <motion.section
               id="chapters"
               initial={{ opacity: 0, y: 12 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 scroll-mt-16"
+              className={`relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 scroll-mt-16 transition-all duration-300 ${
+                isBookEditing
+                  ? "pointer-events-none select-none blur-[2px] opacity-50 grayscale"
+                  : ""
+              }`}
               aria-label="Table of Contents"
             >
               <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
@@ -294,6 +307,7 @@ export default function BookDetailPage() {
                       variant="outline"
                       className="border-zinc-300 dark:border-zinc-700 hover:-translate-y-0.5 hover:shadow-md transition-all"
                       onClick={() => setArcDialogOpen(true)}
+                      disabled={isBookEditing}
                     >
                       <Plus className="h-4 w-4" />
                       New Arc
@@ -301,6 +315,7 @@ export default function BookDetailPage() {
                     <Button
                       className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
                       onClick={() => setChapterDialogOpen(true)}
+                      disabled={isBookEditing}
                     >
                       <Plus className="h-4 w-4" />
                       New Chapter
@@ -308,7 +323,11 @@ export default function BookDetailPage() {
                   </div>
                 )}
               </div>
-              <ChapterList bookId={bookId} isAuthor={isAuthor} />
+              <ChapterList
+                bookId={bookId}
+                isAuthor={isAuthor}
+                disabled={isBookEditing}
+              />
             </motion.section>
           </>
         )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -10,12 +11,25 @@ import {
   Clock,
   Pencil,
   PenSquare,
+  Users,
+  X,
+  Check,
+  Loader2,
+  Upload,
+  Trash2,
+  ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { BookStats } from "@/components/book/book-stats";
+import { CharacterListDialog } from "@/components/book/character-list-dialog";
+import { useBookEdit } from "@/hooks/use-book-edit";
 import { useAuthStore } from "@/stores/auth-store";
 import type { BookResponse } from "@/types/api";
 
@@ -33,11 +47,9 @@ function tagList(book: BookResponse): string[] {
  * Resolve the cover styling for the book.
  *
  * - If `book.cover_gradient` is set → use it as Tailwind gradient classes
- *   (e.g. "from-orange-400 to-rose-500" → `bg-gradient-to-br from-orange-400 to-rose-500`).
  * - Else if `book.cover_url` starts with "linear-gradient" → use as CSS
  *   background-image.
  * - Else if `book.cover_url` looks like a URL → use as background-image
- *   (cover sizing + center position).
  * - Otherwise → default `from-orange-400 to-rose-500` gradient.
  */
 function resolveCover(book: BookResponse): {
@@ -54,7 +66,6 @@ function resolveCover(book: BookResponse): {
     if (book.cover_url.startsWith("linear-gradient")) {
       return { className: "", style: { backgroundImage: book.cover_url } };
     }
-    // Looks like a URL → use as cover image.
     return {
       className: "",
       style: {
@@ -64,7 +75,6 @@ function resolveCover(book: BookResponse): {
       },
     };
   }
-  // Default fallback.
   return { className: "bg-gradient-to-br from-orange-400 to-rose-500", style: {} };
 }
 
@@ -72,11 +82,21 @@ interface BookHeroProps {
   book: BookResponse;
   /** When true (current user is the book's author), show Edit + Like instead of the reader action row. */
   isAuthor?: boolean;
+  /** Called when edit mode is entered/exited — parent uses this to apply "liquid glass" overlay to other sections. */
+  onEditingChange?: (isEditing: boolean) => void;
 }
 
-export function BookHero({ book, isAuthor = false }: BookHeroProps) {
+export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroProps) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const edit = useBookEdit({ book, enabled: isAuthor });
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
   const cover = resolveCover(book);
+  const characterDialogOpen = useCharacterDialogState();
+
+  // Notify parent when edit mode changes (for liquid glass overlay on other sections).
+  useEffect(() => {
+    onEditingChange?.(edit.isEditing);
+  }, [edit.isEditing, onEditingChange]);
 
   const categories = categoryList(book);
   const tags = tagList(book);
@@ -84,10 +104,17 @@ export function BookHero({ book, isAuthor = false }: BookHeroProps) {
   const authorDisplayName = book.author_name || book.author_username || "Unknown";
   const authorInitials = authorDisplayName.slice(0, 2).toUpperCase();
 
+  // Cover preview during edit mode — use the pending upload preview if set.
+  const displayCover =
+    edit.isEditing && edit.coverPreview
+      ? { className: "", style: { backgroundImage: `url(${edit.coverPreview})`, backgroundSize: "cover", backgroundPosition: "center" } }
+      : edit.isEditing && edit.coverAction === "remove"
+      ? { className: "bg-gradient-to-br from-orange-400 to-rose-500", style: {} }
+      : cover;
+
   // Reader-facing auth-gated actions render as a Link to /login when the
-  // user is logged out (one consistent behavior — never a half-working
-  // state). When authenticated, show a Button that surfaces a "coming
-  // soon" toast since the like/bookmark backend endpoints land in Phase 2.
+  // user is logged out. When authenticated, show a Button that surfaces a
+  // "coming soon" toast since the like/bookmark backend endpoints land in Phase 2.
   const renderActionButton = (
     label: string,
     icon: React.ReactNode,
@@ -95,11 +122,7 @@ export function BookHero({ book, isAuthor = false }: BookHeroProps) {
   ) => {
     if (!isAuthenticated) {
       return (
-        <Button
-          asChild
-          variant={variant}
-          className="hover:-translate-y-0.5 transition-all"
-        >
+        <Button asChild variant={variant} className="hover:-translate-y-0.5 transition-all">
           <Link href="/login">
             {icon}
             {label}
@@ -113,8 +136,7 @@ export function BookHero({ book, isAuthor = false }: BookHeroProps) {
         className="hover:-translate-y-0.5 transition-all"
         onClick={() =>
           toast.info(`${label} is coming soon`, {
-            description:
-              "We're still wiring up the engagement backend. Check back shortly.",
+            description: "We're still wiring up the engagement backend. Check back shortly.",
           })
         }
       >
@@ -124,14 +146,8 @@ export function BookHero({ book, isAuthor = false }: BookHeroProps) {
     );
   };
 
-  // Like button — used by both author + reader views (auth-gated toast).
-  // For an unauthenticated reader, it renders as a Link to /login.
   const likeButton = !isAuthenticated ? (
-    <Button
-      asChild
-      variant="outline"
-      className="hover:-translate-y-0.5 transition-all"
-    >
+    <Button asChild variant="outline" className="hover:-translate-y-0.5 transition-all">
       <Link href="/login">
         <Heart className="h-4 w-4" />
         Like
@@ -143,8 +159,7 @@ export function BookHero({ book, isAuthor = false }: BookHeroProps) {
       className="hover:-translate-y-0.5 transition-all"
       onClick={() =>
         toast.info("Like is coming soon", {
-          description:
-            "We're still wiring up the engagement backend. Check back shortly.",
+          description: "We're still wiring up the engagement backend. Check back shortly.",
         })
       }
     >
@@ -153,9 +168,21 @@ export function BookHero({ book, isAuthor = false }: BookHeroProps) {
     </Button>
   );
 
+  // "Liquid glass" CSS — applied to non-editable areas during edit mode so
+  // they appear frozen/blurred and are non-interactive. Only the editable
+  // fields (cover upload overlay, title input, description textarea,
+  // visibility switch, Cancel/Confirm buttons) remain interactive.
+  const glassClass = edit.isEditing
+    ? "pointer-events-none select-none blur-[1.5px] opacity-50 grayscale transition-all duration-300"
+    : "transition-all duration-300";
+
   return (
     <section
-      className="border-b border-zinc-200 dark:border-zinc-800 bg-gradient-to-b from-zinc-50 to-white dark:from-zinc-900 dark:to-zinc-950"
+      className={`border-b border-zinc-200 dark:border-zinc-800 transition-all duration-300 ${
+        edit.isEditing
+          ? "bg-zinc-100 dark:bg-zinc-900"
+          : "bg-gradient-to-b from-zinc-50 to-white dark:from-zinc-900 dark:to-zinc-950"
+      }`}
       aria-label={`Book details for ${book.title}`}
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16">
@@ -166,152 +193,320 @@ export function BookHero({ book, isAuthor = false }: BookHeroProps) {
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
           className="flex flex-col sm:flex-row gap-6 sm:gap-8 lg:gap-12"
         >
-          {/* Cover */}
-          <div className="shrink-0 mx-auto sm:mx-0 w-48 sm:w-56 lg:w-60">
-            <div
-              className={`relative aspect-[3/4] w-full rounded-xl overflow-hidden shadow-xl shadow-zinc-900/10 dark:shadow-black/40 ring-1 ring-zinc-200 dark:ring-zinc-800 ${cover.className}`}
-              style={cover.style}
-              aria-hidden
-            >
-              <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-              {book.is_completed && (
-                <Badge className="absolute top-3 left-3 bg-white/90 text-zinc-900 hover:bg-white/90 border-0 backdrop-blur-sm">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Completed
-                </Badge>
+          {/* Cover + Main Character button + cover edit (author-only) */}
+          <div className="shrink-0 mx-auto sm:mx-0 w-48 sm:w-56 lg:w-60 flex flex-col gap-3">
+            <div className="relative">
+              <div
+                className={`relative aspect-[3/4] w-full rounded-xl overflow-hidden shadow-xl shadow-zinc-900/10 dark:shadow-black/40 ring-1 ring-zinc-200 dark:ring-zinc-800 ${displayCover.className}`}
+                style={displayCover.style}
+                aria-hidden
+              >
+                <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+                {!edit.isEditing && book.is_completed && (
+                  <Badge className="absolute top-3 left-3 bg-white/90 text-zinc-900 hover:bg-white/90 border-0 backdrop-blur-sm">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Completed
+                  </Badge>
+                )}
+                {!edit.isEditing && !book.is_completed && (
+                  <Badge className="absolute top-3 left-3 bg-white/90 text-orange-600 hover:bg-white/90 border-0 backdrop-blur-sm">
+                    <Clock className="h-3 w-3" />
+                    Ongoing
+                  </Badge>
+                )}
+              </div>
+
+              {/* Cover edit overlay (author + edit mode only) */}
+              {edit.isEditing && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-black/50 backdrop-blur-sm">
+                  <input
+                    ref={coverFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) edit.handleCoverSelect(file);
+                    }}
+                    className="hidden"
+                    id="book-cover-input"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="bg-white/90 text-zinc-900 hover:bg-white border-0"
+                    onClick={() => coverFileInputRef.current?.click()}
+                    disabled={edit.submitting}
+                  >
+                    <Upload className="h-4 w-4" />
+                    {(book.cover_url || book.cover_gradient) && edit.coverAction === "none"
+                      ? "Change cover"
+                      : "Upload cover"}
+                  </Button>
+                  {(book.cover_url || book.cover_gradient) && edit.coverAction !== "remove" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-white hover:bg-white/20"
+                      onClick={edit.handleCoverClear}
+                      disabled={edit.submitting}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Remove cover
+                    </Button>
+                  )}
+                  {edit.coverAction === "remove" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-white hover:bg-white/20"
+                      onClick={() => edit.handleCoverSelect(new File([], "dummy"))}
+                      disabled={edit.submitting}
+                    >
+                      <X className="h-4 w-4" />
+                      Undo remove
+                    </Button>
+                  )}
+                </div>
               )}
-              {!book.is_completed && (
-                <Badge className="absolute top-3 left-3 bg-white/90 text-orange-600 hover:bg-white/90 border-0 backdrop-blur-sm">
-                  <Clock className="h-3 w-3" />
-                  Ongoing
-                </Badge>
-              )}
+            </div>
+
+            {/* Main Character button — opens popup with the book's characters */}
+            <div className={glassClass}>
+              <Button
+                variant="outline"
+                className="w-full border-zinc-300 dark:border-zinc-700 hover:border-orange-300 dark:hover:border-orange-500/50 hover:text-orange-600 dark:hover:text-orange-400 hover:-translate-y-0.5 transition-all"
+                onClick={() => characterDialogOpen.setOpen(true)}
+                disabled={edit.isEditing}
+              >
+                <Users className="h-4 w-4" />
+                Main Character
+              </Button>
             </div>
           </div>
 
           {/* Info */}
           <div className="flex-1 flex flex-col gap-4 min-w-0">
-            {/* Categories + status badges */}
-            {categories.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {categories.map((c) => (
-                  <Badge
-                    key={c}
-                    variant="secondary"
-                    className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-normal"
-                  >
-                    {c}
-                  </Badge>
-                ))}
-              </div>
-            )}
-
-            {/* Title */}
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50 leading-tight">
-              {book.title}
-            </h1>
-
-            {/* Author row */}
-            <div className="flex items-center gap-3">
-              <Avatar>
-                <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-xs font-semibold">
-                  {authorInitials}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  by
-                </span>
-                {book.author_username ? (
-                  <Link
-                    href={`/users/${book.author_username}`}
-                    className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-orange-600 dark:hover:text-orange-500 transition-colors"
-                  >
-                    {authorDisplayName}
-                    <span className="ml-1 font-normal text-zinc-500 dark:text-zinc-400">
-                      @{book.author_username}
-                    </span>
-                  </Link>
-                ) : (
-                  <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {authorDisplayName}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Stats */}
-            <BookStats book={book} />
-
-            {/* Description */}
-            {book.description && (
-              <p className="text-base text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line line-clamp-6">
-                {book.description}
-              </p>
-            )}
-
-            {/* Action buttons */}
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              {isAuthor ? (
-                <>
-                  {/* Author view: Edit (placeholder URL) + Like */}
-                  <Button
-                    asChild
-                    className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
-                  >
-                    <Link href={`/books/${book.id}/edit`}>
-                      <Pencil className="h-4 w-4" />
-                      Edit
-                    </Link>
-                  </Button>
-                  {likeButton}
-                </>
-              ) : (
-                <>
-                  {/* Reader view: Read Now + Bookmark + Like (+ Write Your Own if authed) */}
-                  <Button asChild className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all">
-                    <a href="#chapters">
-                      <BookOpen className="h-4 w-4" />
-                      Read Now
-                    </a>
-                  </Button>
-
-                  {renderActionButton(
-                    "Bookmark",
-                    <Bookmark className="h-4 w-4" />,
-                    "outline"
-                  )}
-
-                  {likeButton}
-
-                  {isAuthenticated && (
-                    <Button asChild variant="ghost" className="hover:-translate-y-0.5 transition-all">
-                      <Link href="/">
-                        <PenSquare className="h-4 w-4" />
-                        Write Your Own
-                      </Link>
-                    </Button>
-                  )}
-                </>
+            {/* Categories badges — glass when editing */}
+            <div className={glassClass}>
+              {categories.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {categories.map((c) => (
+                    <Badge
+                      key={c}
+                      variant="secondary"
+                      className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-normal"
+                    >
+                      {c}
+                    </Badge>
+                  ))}
+                </div>
               )}
             </div>
 
-            {/* Tags */}
-            {tags.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-2 text-sm">
-                {tags.map((t) => (
-                  <span
-                    key={t}
-                    className="text-zinc-500 dark:text-zinc-400 hover:text-orange-600 dark:hover:text-orange-500 transition-colors cursor-default"
-                  >
-                    #{t}
+            {/* Title — input when editing, h1 when not */}
+            {edit.isEditing ? (
+              <Input
+                value={edit.fields.title}
+                onChange={(e) => edit.setField("title", e.target.value)}
+                disabled={edit.submitting}
+                className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight h-auto py-2"
+                placeholder="Book title"
+              />
+            ) : (
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50 leading-tight">
+                {edit.fields.title}
+              </h1>
+            )}
+
+            {/* Author row — glass when editing */}
+            <div className={glassClass}>
+              <div className="flex items-center gap-3">
+                <Avatar>
+                  <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-xs font-semibold">
+                    {authorInitials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">by</span>
+                  {book.author_username ? (
+                    <Link
+                      href={`/users/${book.author_username}`}
+                      className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-orange-600 dark:hover:text-orange-500 transition-colors"
+                    >
+                      {authorDisplayName}
+                      <span className="ml-1 font-normal text-zinc-500 dark:text-zinc-400">
+                        @{book.author_username}
+                      </span>
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      {authorDisplayName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Stats — always show (not editable here) — glass when editing */}
+            <div className={glassClass}>
+              <BookStats book={book} />
+            </div>
+
+            {/* Description — textarea when editing, p when not */}
+            {edit.isEditing ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="book-description" className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Description
+                </Label>
+                <Textarea
+                  id="book-description"
+                  value={edit.fields.description}
+                  onChange={(e) => edit.setField("description", e.target.value)}
+                  disabled={edit.submitting}
+                  rows={4}
+                  className="resize-none"
+                  placeholder="A short description of your book..."
+                />
+              </div>
+            ) : (
+              book.description && (
+                <p className="text-base text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line line-clamp-6">
+                  {book.description}
+                </p>
+              )
+            )}
+
+            {/* Visibility toggle (edit mode only) */}
+            {edit.isEditing && (
+              <div className="flex items-center gap-3 rounded-lg border border-zinc-200 dark:border-zinc-800 p-3">
+                <Switch
+                  id="book-public"
+                  checked={edit.fields.is_public}
+                  onCheckedChange={(checked) => edit.setField("is_public", checked)}
+                  disabled={edit.submitting}
+                />
+                <div className="flex flex-col">
+                  <Label htmlFor="book-public" className="text-sm font-medium cursor-pointer">
+                    Public book
+                  </Label>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {edit.fields.is_public
+                      ? "Visible to all readers"
+                      : "Only you can see this book"}
                   </span>
-                ))}
+                </div>
               </div>
             )}
+
+            {/* Action buttons row */}
+            {!edit.isEditing && (
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                {isAuthor ? (
+                  <>
+                    {/* Author view: Edit (toggle edit mode) + Like */}
+                    <Button
+                      className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
+                      onClick={edit.startEditing}
+                    >
+                      <Pencil className="h-4 w-4" />
+                      Edit
+                    </Button>
+                    {likeButton}
+                  </>
+                ) : (
+                  <>
+                    {/* Reader view: Read Now + Bookmark + Like (+ Write Your Own if authed) */}
+                    <Button asChild className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all">
+                      <a href="#chapters">
+                        <BookOpen className="h-4 w-4" />
+                        Read Now
+                      </a>
+                    </Button>
+                    {renderActionButton("Bookmark", <Bookmark className="h-4 w-4" />, "outline")}
+                    {likeButton}
+                    {isAuthenticated && (
+                      <Button asChild variant="ghost" className="hover:-translate-y-0.5 transition-all">
+                        <Link href="/">
+                          <PenSquare className="h-4 w-4" />
+                          Write Your Own
+                        </Link>
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Edit mode controls: Cancel (X) + Confirm (✓) */}
+            {edit.isEditing && (
+              <div className="flex items-center gap-3 pt-2">
+                <Button
+                  variant="outline"
+                  onClick={edit.cancelEditing}
+                  disabled={edit.submitting}
+                  className="border-zinc-300 dark:border-zinc-700"
+                >
+                  <X className="h-4 w-4" />
+                  Cancel
+                </Button>
+                <Button
+                  onClick={edit.saveChanges}
+                  disabled={!edit.isDirty || edit.submitting}
+                  className="bg-orange-500 hover:bg-orange-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {edit.submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Check className="h-4 w-4" />
+                  )}
+                  {edit.submitting ? "Saving..." : "Confirm"}
+                </Button>
+                {!edit.isDirty && !edit.submitting && (
+                  <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                    Make changes to enable save
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Tags — display only (not editable here) — glass when editing */}
+            <div className={glassClass}>
+              {tags.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-2 text-sm">
+                  {tags.map((t) => (
+                    <span
+                      key={t}
+                      className="text-zinc-500 dark:text-zinc-400 hover:text-orange-600 dark:hover:text-orange-500 transition-colors cursor-default"
+                    >
+                      #{t}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </motion.div>
       </div>
+
+      {/* Main Character popup — fetches + manages characters for this book */}
+      <CharacterListDialog
+        bookId={book.id}
+        isAuthor={isAuthor}
+        open={characterDialogOpen.open}
+        onOpenChange={characterDialogOpen.setOpen}
+      />
     </section>
   );
+}
+
+/**
+ * Tiny helper hook to manage the CharacterListDialog open state — extracted
+ * so the main component body stays readable.
+ */
+function useCharacterDialogState() {
+  const [open, setOpen] = useState(false);
+  return { open, setOpen };
 }

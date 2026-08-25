@@ -19,6 +19,11 @@ import {
   Trash2,
   MoreVertical,
   FolderInput,
+  Eye,
+  EyeOff,
+  Archive,
+  ChevronRight,
+  Loader2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +39,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
@@ -45,7 +56,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { listChaptersByBook } from "@/lib/api/chapter";
+import { listChaptersByBook, updateChapter, deleteChapter } from "@/lib/api/chapter";
 import { listArcsByBook, deleteArc as deleteArcApi } from "@/lib/api/arcs";
 import { ArcCreateDialog } from "@/components/book/arc-create-dialog";
 import { MoveChapterDialog } from "@/components/book/move-chapter-dialog";
@@ -133,11 +144,17 @@ function ChapterRow({
   index,
   isAuthor = false,
   onMoveChapter,
+  onDeleteChapter,
+  onSetChapterStatus,
+  disabled = false,
 }: {
   chapter: ChapterResponse;
   index: number;
   isAuthor?: boolean;
   onMoveChapter?: (chapter: ChapterResponse) => void;
+  onDeleteChapter?: (chapter: ChapterResponse) => void;
+  onSetChapterStatus?: (chapter: ChapterResponse, status: string) => void;
+  disabled?: boolean;
 }) {
   const published = formatDate(chapter.published_at ?? chapter.created_at);
   return (
@@ -200,8 +217,8 @@ function ChapterRow({
           </span>
         </div>
 
-        {/* Author-only: move chapter dropdown menu — clickable, does NOT navigate */}
-        {isAuthor && onMoveChapter && (
+        {/* Author-only: chapter actions dropdown menu — clickable, does NOT navigate */}
+        {isAuthor && (onMoveChapter || onDeleteChapter || onSetChapterStatus) && (
           <div className="shrink-0">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -210,18 +227,65 @@ function ChapterRow({
                   variant="ghost"
                   className="h-8 w-8 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                   aria-label={`Chapter actions for ${chapter.title}`}
+                  disabled={disabled}
                 >
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem
-                  onClick={() => onMoveChapter(chapter)}
-                  className="cursor-pointer"
-                >
-                  <FolderInput className="h-4 w-4" />
-                  Move to arc...
-                </DropdownMenuItem>
+              <DropdownMenuContent align="end" className="w-52">
+                {/* Move to arc */}
+                {onMoveChapter && (
+                  <DropdownMenuItem
+                    onClick={() => onMoveChapter(chapter)}
+                    className="cursor-pointer"
+                  >
+                    <FolderInput className="h-4 w-4" />
+                    Move to arc...
+                  </DropdownMenuItem>
+                )}
+
+                {/* Set Chapter Status — submenu with 3 options */}
+                {onSetChapterStatus && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger className="cursor-pointer">
+                      <Eye className="h-4 w-4" />
+                      Set status
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="w-44">
+                      <DropdownMenuRadioGroup
+                        value={String(chapter.status ?? "draft")}
+                        onValueChange={(status) => onSetChapterStatus(chapter, status)}
+                      >
+                        <DropdownMenuRadioItem value="published" className="cursor-pointer">
+                          <Eye className="h-4 w-4 text-emerald-500" />
+                          <span>Published</span>
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="draft" className="cursor-pointer">
+                          <EyeOff className="h-4 w-4 text-zinc-500" />
+                          <span>Draft</span>
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="archived" className="cursor-pointer">
+                          <Archive className="h-4 w-4 text-rose-500" />
+                          <span>Archived</span>
+                        </DropdownMenuRadioItem>
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+
+                {/* Separator before destructive action */}
+                {onDeleteChapter && <DropdownMenuSeparator />}
+
+                {/* Delete Chapter — destructive */}
+                {onDeleteChapter && (
+                  <DropdownMenuItem
+                    onClick={() => onDeleteChapter(chapter)}
+                    className="cursor-pointer text-rose-600 dark:text-rose-400 focus:text-rose-700 dark:focus:text-rose-300 focus:bg-rose-50 dark:focus:bg-rose-500/10"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete chapter
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -319,6 +383,9 @@ function ArcGroup({
   onEditArc,
   onDeleteArc,
   onMoveChapter,
+  onDeleteChapter,
+  onSetChapterStatus,
+  disabled = false,
 }: {
   arc: ArcResponse;
   chapters: ChapterResponse[];
@@ -327,6 +394,9 @@ function ArcGroup({
   onEditArc?: (arc: ArcResponse) => void;
   onDeleteArc?: (arc: ArcResponse) => void;
   onMoveChapter?: (chapter: ChapterResponse) => void;
+  onDeleteChapter?: (chapter: ChapterResponse) => void;
+  onSetChapterStatus?: (chapter: ChapterResponse, status: string) => void;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const arcColor = arc.color || "#ea580c";
@@ -379,6 +449,7 @@ function ArcGroup({
               variant="ghost"
               className="h-7 w-7 text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10"
               onClick={() => onEditArc?.(arc)}
+              disabled={disabled}
               aria-label={`Edit arc ${arc.title}`}
               title="Edit arc"
             >
@@ -389,6 +460,7 @@ function ArcGroup({
               variant="ghost"
               className="h-7 w-7 text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
               onClick={() => onDeleteArc?.(arc)}
+              disabled={disabled}
               aria-label={`Delete arc ${arc.title}`}
               title="Delete arc"
             >
@@ -414,6 +486,9 @@ function ArcGroup({
                     index={i}
                     isAuthor={isAuthor}
                     onMoveChapter={onMoveChapter}
+                    onDeleteChapter={onDeleteChapter}
+                    onSetChapterStatus={onSetChapterStatus}
+                    disabled={disabled}
                   />
                   {i < chapters.length - 1 && (
                     <Separator className="bg-zinc-100 dark:bg-zinc-800/60" />
@@ -436,10 +511,16 @@ function StandaloneChapters({
   chapters,
   isAuthor = false,
   onMoveChapter,
+  onDeleteChapter,
+  onSetChapterStatus,
+  disabled = false,
 }: {
   chapters: ChapterResponse[];
   isAuthor?: boolean;
   onMoveChapter?: (chapter: ChapterResponse) => void;
+  onDeleteChapter?: (chapter: ChapterResponse) => void;
+  onSetChapterStatus?: (chapter: ChapterResponse, status: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
@@ -462,6 +543,9 @@ function StandaloneChapters({
               index={i}
               isAuthor={isAuthor}
               onMoveChapter={onMoveChapter}
+              onDeleteChapter={onDeleteChapter}
+              onSetChapterStatus={onSetChapterStatus}
+              disabled={disabled}
             />
             {i < chapters.length - 1 && (
               <Separator className="bg-zinc-100 dark:bg-zinc-800/60" />
@@ -476,9 +560,11 @@ function StandaloneChapters({
 export function ChapterList({
   bookId,
   isAuthor = false,
+  disabled = false,
 }: {
   bookId: string;
   isAuthor?: boolean;
+  disabled?: boolean;
 }) {
   const [editArc, setEditArc] = useState<ArcResponse | null>(null);
   const [deleteArc, setDeleteArc] = useState<ArcResponse | null>(null);
@@ -486,6 +572,10 @@ export function ChapterList({
   const [arcDeleteOpen, setArcDeleteOpen] = useState(false);
   const [moveChapterTarget, setMoveChapterTarget] = useState<ChapterResponse | null>(null);
   const [moveChapterDialogOpen, setMoveChapterDialogOpen] = useState(false);
+  const [deleteChapterTarget, setDeleteChapterTarget] = useState<ChapterResponse | null>(null);
+  const [chapterDeleteOpen, setChapterDeleteOpen] = useState(false);
+  const [deletingChapter, setDeletingChapter] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const queryClient = useQueryClient();
 
   // Fetch chapters — TanStack Query dedupes with page.tsx's chapters query.
@@ -587,6 +677,59 @@ export function ChapterList({
     setMoveChapterDialogOpen(true);
   };
 
+  // Chapter delete handler (author only) — opens AlertDialog confirmation.
+  const handleDeleteChapter = (chapter: ChapterResponse) => {
+    setDeleteChapterTarget(chapter);
+    setChapterDeleteOpen(true);
+  };
+
+  // Confirm chapter deletion — calls DELETE /chapters/:id.
+  const confirmDeleteChapter = async () => {
+    if (!deleteChapterTarget) return;
+    setDeletingChapter(true);
+    try {
+      await deleteChapter(deleteChapterTarget.id);
+      await queryClient.invalidateQueries({ queryKey: ["chapters", bookId] });
+      await queryClient.invalidateQueries({ queryKey: ["arcs", bookId] });
+      toast.success("Chapter deleted permanently");
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.code === 0
+            ? "Backend not reachable. Make sure your Go backend is running."
+            : err.message
+          : "Failed to delete chapter.";
+      toast.error(message);
+    } finally {
+      setDeletingChapter(false);
+      setChapterDeleteOpen(false);
+      setDeleteChapterTarget(null);
+    }
+  };
+
+  // Set chapter status handler (author only) — calls PATCH /chapters/:id
+  // with body { status: "draft" | "published" | "archived" }.
+  const handleSetChapterStatus = async (chapter: ChapterResponse, status: string) => {
+    // Skip if the status is already the same — no-op.
+    if (String(chapter.status ?? "draft") === status) return;
+    setUpdatingStatus(true);
+    try {
+      await updateChapter(chapter.id, { status });
+      await queryClient.invalidateQueries({ queryKey: ["chapters", bookId] });
+      toast.success(`Chapter status set to ${status}`);
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.code === 0
+            ? "Backend not reachable. Make sure your Go backend is running."
+            : err.message
+          : "Failed to update chapter status.";
+      toast.error(message);
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -603,6 +746,9 @@ export function ChapterList({
                 onEditArc={handleEditArc}
                 onDeleteArc={handleDeleteArc}
                 onMoveChapter={handleMoveChapter}
+                onDeleteChapter={handleDeleteChapter}
+                onSetChapterStatus={handleSetChapterStatus}
+                disabled={disabled || updatingStatus}
               />
             ))}
           </div>
@@ -623,6 +769,9 @@ export function ChapterList({
               chapters={standalone}
               isAuthor={isAuthor}
               onMoveChapter={handleMoveChapter}
+              onDeleteChapter={handleDeleteChapter}
+              onSetChapterStatus={handleSetChapterStatus}
+              disabled={disabled || updatingStatus}
             />
           </div>
         )}
@@ -672,6 +821,38 @@ export function ChapterList({
               className="bg-rose-600 hover:bg-rose-700 text-white"
             >
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Chapter delete confirmation — warns permanent deletion */}
+      <AlertDialog open={chapterDeleteOpen} onOpenChange={setChapterDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete chapter permanently?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. The chapter{" "}
+              <strong>&ldquo;{deleteChapterTarget?.title}&rdquo;</strong> and all
+              its content (paragraphs, comments, upvotes) will be permanently
+              removed from this book.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingChapter}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDeleteChapter}
+              disabled={deletingChapter}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {deletingChapter ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete permanently"
+              )}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

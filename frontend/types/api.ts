@@ -83,6 +83,33 @@ export interface ChapterResponse {
   updated_at?: string;
 }
 
+/** A book's main character (e.g. "Aria Stark — Protagonist"). */
+export interface BookCharacterResponse {
+  id: string;
+  book_id: string;
+  name: string;
+  description?: string | null;
+  role?: string | null;
+  photo_url?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateBookCharacterRequest {
+  /** Required, 1-200 chars. Book ID is taken from the URL path param. */
+  name: string;
+  /** Optional, max 2000 chars. */
+  description?: string;
+  /** Optional, max 64 chars (e.g. "Protagonist", "Antagonist", "Supporting"). */
+  role?: string;
+}
+
+export interface UpdateBookCharacterRequest {
+  name?: string;
+  description?: string;
+  role?: string;
+}
+
 /**
  * Story Arc (a grouping layer over chapters — an authoring tool, not a reader
  * concept). Mirrors Go dto.book.go ArcResponse.

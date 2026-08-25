@@ -2,6 +2,7 @@
 
 import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken, clearCsrfToken } from "@/lib/api/csrf";
+import { refreshAccessToken } from "@/lib/api/auth";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError, type Response, type ErrorResponse } from "@/types/api";
 
@@ -106,6 +107,14 @@ async function doRequest<T>(
     // code mirrors the HTTP status (200 OK, 201 Created, etc.) so we treat
     // any 2xx envelope code (or the legacy 0) as success.
     if (res && typeof res === "object" && "data" in res && "code" in res) {
+      // Debug: log the raw envelope so you can see the backend response shape.
+      console.log("[DEBUG] API envelope:", {
+        method,
+        path,
+        code: res.code,
+        hasData: res.data !== null && res.data !== undefined,
+        dataKeys: res.data && typeof res.data === "object" ? Object.keys(res.data).slice(0, 10) : "n/a",
+      });
       const isSuccess = res.code === 0 || (res.code >= 200 && res.code < 300);
       if (!isSuccess) {
         throw new ApiError(
@@ -131,11 +140,19 @@ async function doRequest<T>(
 }
 
 /**
- * Wrapper around doRequest that adds CSRF retry logic: if the backend
- * rejects with a 403 CSRF-related error (cookie expired, cached token
- * stale, mismatched token after a server restart, etc.), clears the
- * cached token + cookie, refetches a fresh one, and retries the request
- * exactly once.
+ * Wrapper around doRequest that adds TWO retry strategies:
+ *
+ * 1. CSRF retry (403): if the backend rejects with a 403 CSRF-related error,
+ *    clears the cached token, refetches a fresh one, and retries once.
+ *
+ * 2. Access token refresh (401): if the backend rejects with 401 (access
+ *    token expired), calls POST /auth/refresh to obtain a new access token,
+ *    then retries the original request with the new token. The refresh
+ *    function uses a promise lock so concurrent 401s only trigger ONE
+ *    refresh call. If refresh fails (refresh token also expired), the user
+ *    is logged out + the original 401 error is re-thrown.
+ *
+ * Both retries are guarded by `_isRetry` to prevent infinite loops.
  */
 async function request<T>(
   method: string,
@@ -146,6 +163,29 @@ async function request<T>(
   try {
     return await doRequest<T>(method, path, body, opts);
   } catch (err) {
+    // ── 401: access token expired → refresh + retry ──
+    if (err instanceof ApiError && err.code === 401 && !opts._isRetry) {
+      // Don't refresh for auth endpoints themselves (login/register/refresh)
+      // — they use skipAuth and a 401 there means wrong credentials.
+      const isAuthEndpoint =
+        path === "/auth/login" ||
+        path === "/auth/register" ||
+        path === "/auth/refresh";
+      if (!isAuthEndpoint) {
+        console.log("[auth] 401 received — attempting token refresh...");
+        const newToken = await refreshAccessToken();
+        if (newToken) {
+          // Refresh succeeded — retry the original request with the new token.
+          // The doRequest function reads accessToken from the store on each
+          // call, so the retry will automatically use the updated token.
+          return await doRequest<T>(method, path, body, { ...opts, _isRetry: true });
+        }
+        // Refresh failed — user is now logged out (refreshAccessToken clears
+        // state on failure). Re-throw the original 401 error.
+      }
+    }
+
+    // ── 403 CSRF: clear + refetch + retry ──
     if (err instanceof ApiError && err.code === 403 && !opts._isRetry) {
       const msg = (err.message || "").toLowerCase();
       const isCsrfRelated =
@@ -160,6 +200,7 @@ async function request<T>(
         return await doRequest<T>(method, path, body, { ...opts, _isRetry: true });
       }
     }
+
     throw err;
   }
 }
