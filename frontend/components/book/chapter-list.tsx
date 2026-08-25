@@ -17,6 +17,8 @@ import {
   FileText as FileTextIcon,
   Pencil,
   Trash2,
+  MoreVertical,
+  FolderInput,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +29,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,6 +48,7 @@ import {
 import { listChaptersByBook } from "@/lib/api/chapter";
 import { listArcsByBook, deleteArc as deleteArcApi } from "@/lib/api/arcs";
 import { ArcCreateDialog } from "@/components/book/arc-create-dialog";
+import { MoveChapterDialog } from "@/components/book/move-chapter-dialog";
 import {
   ApiError,
   type ArcResponse,
@@ -122,9 +131,13 @@ function StatusBadge({ status }: { status?: ChapterStatus | string }) {
 function ChapterRow({
   chapter,
   index,
+  isAuthor = false,
+  onMoveChapter,
 }: {
   chapter: ChapterResponse;
   index: number;
+  isAuthor?: boolean;
+  onMoveChapter?: (chapter: ChapterResponse) => void;
 }) {
   const published = formatDate(chapter.published_at ?? chapter.created_at);
   return (
@@ -138,17 +151,22 @@ function ChapterRow({
         delay: Math.min(index * 0.03, 0.3),
       }}
     >
-      <Link
-        href={`/chapters/${chapter.id}`}
-        className="group flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
-      >
-        {/* Order number */}
-        <div className="shrink-0 flex flex-col items-center justify-center w-10 sm:w-12 h-10 sm:h-12 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 group-hover:bg-orange-100 dark:group-hover:bg-orange-500/15 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors font-semibold text-xs sm:text-sm">
+      <div className="group flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors">
+        {/* Order number — clickable, navigates to chapter */}
+        <Link
+          href={`/chapters/${chapter.id}`}
+          className="shrink-0 flex flex-col items-center justify-center w-10 sm:w-12 h-10 sm:h-12 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 group-hover:bg-orange-100 dark:group-hover:bg-orange-500/15 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors font-semibold text-xs sm:text-sm no-underline"
+          aria-label={`Open ${chapter.title}`}
+        >
           {String(chapter.order ?? index + 1).padStart(2, "0")}
-        </div>
+        </Link>
 
-        {/* Title + meta */}
-        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+        {/* Title + meta — clickable, navigates to chapter */}
+        <Link
+          href={`/chapters/${chapter.id}`}
+          className="flex-1 min-w-0 flex flex-col gap-0.5 no-underline"
+          aria-label={`Open ${chapter.title}`}
+        >
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-orange-600 dark:group-hover:text-orange-500 transition-colors line-clamp-1">
               {chapter.title}
@@ -172,16 +190,43 @@ function ChapterRow({
               </span>
             )}
           </div>
-        </div>
+        </Link>
 
-        {/* Upvotes */}
-        <div className="shrink-0 flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors min-w-[3rem]">
+        {/* Upvotes — NOT clickable (display only) */}
+        <div className="shrink-0 flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors min-w-[3rem] pointer-events-none">
           <ChevronUp className="h-4 w-4" />
           <span className="text-xs font-medium">
             {formatNumber(chapter.upvote_count)}
           </span>
         </div>
-      </Link>
+
+        {/* Author-only: move chapter dropdown menu — clickable, does NOT navigate */}
+        {isAuthor && onMoveChapter && (
+          <div className="shrink-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  aria-label={`Chapter actions for ${chapter.title}`}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem
+                  onClick={() => onMoveChapter(chapter)}
+                  className="cursor-pointer"
+                >
+                  <FolderInput className="h-4 w-4" />
+                  Move to arc...
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
+      </div>
     </motion.div>
   );
 }
@@ -273,6 +318,7 @@ function ArcGroup({
   isAuthor = false,
   onEditArc,
   onDeleteArc,
+  onMoveChapter,
 }: {
   arc: ArcResponse;
   chapters: ChapterResponse[];
@@ -280,6 +326,7 @@ function ArcGroup({
   isAuthor?: boolean;
   onEditArc?: (arc: ArcResponse) => void;
   onDeleteArc?: (arc: ArcResponse) => void;
+  onMoveChapter?: (chapter: ChapterResponse) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const arcColor = arc.color || "#ea580c";
@@ -362,7 +409,12 @@ function ArcGroup({
             <div className="flex flex-col">
               {chapters.map((chapter, i) => (
                 <div key={chapter.id}>
-                  <ChapterRow chapter={chapter} index={i} />
+                  <ChapterRow
+                    chapter={chapter}
+                    index={i}
+                    isAuthor={isAuthor}
+                    onMoveChapter={onMoveChapter}
+                  />
                   {i < chapters.length - 1 && (
                     <Separator className="bg-zinc-100 dark:bg-zinc-800/60" />
                   )}
@@ -380,7 +432,15 @@ function ArcGroup({
  * Standalone chapters section — chapters without an arc_id. Rendered as a
  * flat list (no collapsible wrapper, since there's no arc to group by).
  */
-function StandaloneChapters({ chapters }: { chapters: ChapterResponse[] }) {
+function StandaloneChapters({
+  chapters,
+  isAuthor = false,
+  onMoveChapter,
+}: {
+  chapters: ChapterResponse[];
+  isAuthor?: boolean;
+  onMoveChapter?: (chapter: ChapterResponse) => void;
+}) {
   return (
     <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
       {/* Section header */}
@@ -397,7 +457,12 @@ function StandaloneChapters({ chapters }: { chapters: ChapterResponse[] }) {
       <div className="flex flex-col">
         {chapters.map((chapter, i) => (
           <div key={chapter.id}>
-            <ChapterRow chapter={chapter} index={i} />
+            <ChapterRow
+              chapter={chapter}
+              index={i}
+              isAuthor={isAuthor}
+              onMoveChapter={onMoveChapter}
+            />
             {i < chapters.length - 1 && (
               <Separator className="bg-zinc-100 dark:bg-zinc-800/60" />
             )}
@@ -419,6 +484,8 @@ export function ChapterList({
   const [deleteArc, setDeleteArc] = useState<ArcResponse | null>(null);
   const [arcDialogOpen, setArcDialogOpen] = useState(false);
   const [arcDeleteOpen, setArcDeleteOpen] = useState(false);
+  const [moveChapterTarget, setMoveChapterTarget] = useState<ChapterResponse | null>(null);
+  const [moveChapterDialogOpen, setMoveChapterDialogOpen] = useState(false);
   const queryClient = useQueryClient();
 
   // Fetch chapters — TanStack Query dedupes with page.tsx's chapters query.
@@ -514,6 +581,12 @@ export function ChapterList({
     }
   };
 
+  // Chapter move handler (author only) — opens the MoveChapterDialog.
+  const handleMoveChapter = (chapter: ChapterResponse) => {
+    setMoveChapterTarget(chapter);
+    setMoveChapterDialogOpen(true);
+  };
+
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -529,6 +602,7 @@ export function ChapterList({
                 isAuthor={isAuthor}
                 onEditArc={handleEditArc}
                 onDeleteArc={handleDeleteArc}
+                onMoveChapter={handleMoveChapter}
               />
             ))}
           </div>
@@ -545,7 +619,11 @@ export function ChapterList({
                 </h3>
               </div>
             )}
-            <StandaloneChapters chapters={standalone} />
+            <StandaloneChapters
+              chapters={standalone}
+              isAuthor={isAuthor}
+              onMoveChapter={handleMoveChapter}
+            />
           </div>
         )}
       </div>
@@ -559,6 +637,19 @@ export function ChapterList({
           onOpenChange={(open) => {
             setArcDialogOpen(open);
             if (!open) setEditArc(null);
+          }}
+        />
+      )}
+
+      {/* Move chapter dialog — only render for authors */}
+      {isAuthor && (
+        <MoveChapterDialog
+          bookId={bookId}
+          chapter={moveChapterTarget}
+          open={moveChapterDialogOpen}
+          onOpenChange={(open) => {
+            setMoveChapterDialogOpen(open);
+            if (!open) setMoveChapterTarget(null);
           }}
         />
       )}

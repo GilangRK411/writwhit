@@ -33,11 +33,6 @@ export async function listChaptersByBook(
 ): Promise<PaginatedResponse<ChapterResponse>> {
   // Debug: log whether a Bearer token will be sent.
   const token = useAuthStore.getState().accessToken;
-  console.log("[DEBUG] listChaptersByBook:", {
-    bookId,
-    hasBearerToken: Boolean(token),
-    tokenPreview: token ? `${token.slice(0, 12)}...` : "(none)",
-  });
   return apiGet<PaginatedResponse<ChapterResponse>>(`/books/${bookId}/chapters`, {
     query: { page, page_size: pageSize },
   });
