@@ -44,7 +44,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.GET("/users/:username/followers", handlers.Follower.ListFollowers)
         r.GET("/users/:username/following", handlers.Follower.ListFollowing)
 
-        // Chapters (public reads).
+        // Chapters (public reads — OptionalAuth lets authors see their own drafts).
         r.GET("/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.GetByID)
         r.GET("/books/:id/chapters", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.ListByBook)
 
@@ -62,6 +62,8 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         // Comments (public reads).
         r.GET("/books/:id/comments", handlers.BookComment.ListByBook)
         r.GET("/books/:id/comments/:commentId/replies", handlers.BookComment.ListReplies)
+        r.GET("/chapters/:id/comments", handlers.ChapterComment.ListByChapter)
+        r.GET("/chapters/:id/comments/:commentId/replies", handlers.ChapterComment.ListReplies)
         r.GET("/paragraphs/:id/comments", handlers.ParagraphComment.ListByParagraph)
         r.GET("/paragraphs/:id/comments/:commentId/replies", handlers.ParagraphComment.ListReplies)
 
@@ -180,6 +182,8 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         // Comments (mutations).
         authGrp.POST("/books/:id/comments", handlers.BookComment.Create)
         authGrp.DELETE("/books/:id/comments/:commentId", handlers.BookComment.Delete)
+        authGrp.POST("/chapters/:id/comments", handlers.ChapterComment.Create)
+        authGrp.DELETE("/chapters/:id/comments/:commentId", handlers.ChapterComment.Delete)
         authGrp.POST("/paragraphs/:id/comments", handlers.ParagraphComment.Create)
         authGrp.DELETE("/paragraphs/:id/comments/:commentId", handlers.ParagraphComment.Delete)
 
@@ -253,6 +257,12 @@ func wrapDeleteAccount(h *Handlers) gin.HandlerFunc {
                 if h.ratingSvc != nil {
                         if _, err := h.ratingSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
                                 c.Header("X-Cleanup-Warning", "rating cleanup failed")
+                        }
+                }
+                // Chapter comment cleanup (best-effort).
+                if h.chapterCommentSvc != nil {
+                        if err := h.chapterCommentSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
+                                c.Header("X-Cleanup-Warning", "chapter comment cleanup failed")
                         }
                 }
         }

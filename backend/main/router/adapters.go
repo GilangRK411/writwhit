@@ -227,6 +227,15 @@ func (a *paragraphCommentCountAdjusterAdapter) AdjustParagraphCommentCount(ctx c
         return a.paragraphs.IncrementCommentCount(ctx, paragraphID, delta)
 }
 
+// chapterCommentCountAdjusterAdapter wraps chapter.Repository.
+type chapterCommentCountAdjusterAdapter struct {
+        chapters chapter.Repository
+}
+
+func (a *chapterCommentCountAdjusterAdapter) AdjustChapterCommentCount(ctx context.Context, chapterID string, delta int) error {
+        return a.chapters.IncrementCommentCount(ctx, chapterID, delta)
+}
+
 // -------------------------------------------------------------------
 // Checkpoint adapters
 // -------------------------------------------------------------------
