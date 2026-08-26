@@ -19,32 +19,31 @@ export function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(emptySubscribe, getMounted, getServerSnapshot);
 
-  if (!mounted) {
-    return (
-      <Button
-        variant="ghost"
-        size="icon"
-        className={className}
-        aria-label="Toggle theme"
-        disabled
-      >
-        <Sun className="h-5 w-5" />
-      </Button>
-    );
-  }
-
-  const isDark = resolvedTheme === "dark";
+  // Use the same button structure in both server + client renders to avoid
+  // hydration mismatches. Only the onClick handler + icon differ — but
+  // those are applied identically on both sides (server renders the
+  // "not-mounted" fallback icon + no onClick; client hydrates with the
+  // same until mounted=true flips to the real icon).
+  //
+  // The `disabled` prop is explicitly set to a boolean (true when not
+  // mounted, false when mounted) so the attribute is consistent between
+  // server SSR and client hydration.
+  const isDark = mounted && resolvedTheme === "dark";
 
   return (
     <Button
       variant="ghost"
       size="icon"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
       className={className}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={mounted ? (isDark ? "Switch to light mode" : "Switch to dark mode") : "Toggle theme"}
+      title={mounted ? (isDark ? "Switch to light mode" : "Switch to dark mode") : undefined}
+      disabled={!mounted}
+      onClick={mounted ? () => setTheme(isDark ? "light" : "dark") : undefined}
     >
-      {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+      {/* Render Sun icon as the initial SSR placeholder — when mounted and
+          dark mode is active, switch to Moon. This keeps the SSR HTML
+          stable (Sun icon) until the client knows the real theme. */}
+      {mounted && isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
     </Button>
   );
 }
