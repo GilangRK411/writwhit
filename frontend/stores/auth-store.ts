@@ -7,22 +7,22 @@ import type { UserResponse } from "@/types/api";
 interface AuthState {
   user: UserResponse | null;
   accessToken: string | null;
-  /** Refresh token — used to obtain a new access token when the current
-   *  one expires (default 15 min TTL in the Go backend). Stored for
-   *  manual refresh; also mirrored in the writwhit_refresh httpOnly cookie
-   *  (set by the backend) for cookie-based refresh. */
-  refreshToken: string | null;
   isAuthenticated: boolean;
   /** Hydration flag — true once the persisted store has been loaded. */
   _hydrated: boolean;
 }
 
 interface AuthActions {
-  /** Set user + tokens (called after successful login/register/refresh). */
-  setAuth: (user: UserResponse, accessToken: string, refreshToken?: string | null) => void;
-  /** Update only the tokens (used by the 401 refresh interceptor — user
-   *  stays the same, only access + refresh tokens rotate). */
-  updateTokens: (accessToken: string, refreshToken?: string | null) => void;
+  /** Set user + access token (called after successful login/register/refresh).
+   *
+   * NOTE: refresh_token is NOT stored here — the backend manages it entirely
+   * via the writwhit_refresh httpOnly cookie (set on login, rotated on
+   * refresh, cleared on logout). The cookie is sent automatically by the
+   * browser on same-origin requests via credentials: "include". */
+  setAuth: (user: UserResponse, accessToken: string) => void;
+  /** Update only the access token (used by the 401 refresh interceptor —
+   *  user stays the same, only the short-lived access token rotates). */
+  updateAccessToken: (accessToken: string) => void;
   /** Clear all auth state (logout). */
   logout: () => void;
   /** Internal — mark the persisted store as hydrated. */
@@ -36,27 +36,17 @@ export const useAuthStore = create<AuthStore>()(
     (set) => ({
       user: null,
       accessToken: null,
-      refreshToken: null,
       isAuthenticated: false,
       _hydrated: false,
 
-      setAuth: (user, accessToken, refreshToken = null) =>
-        set({
-          user,
-          accessToken,
-          refreshToken: refreshToken ?? undefined,
-          isAuthenticated: true,
-        }),
+      setAuth: (user, accessToken) =>
+        set({ user, accessToken, isAuthenticated: true }),
 
-      updateTokens: (accessToken, refreshToken = null) =>
-        set((state) => ({
-          accessToken,
-          // Only overwrite refreshToken if a new one is provided (rotation).
-          refreshToken: refreshToken ?? state.refreshToken,
-        })),
+      updateAccessToken: (accessToken) =>
+        set((state) => ({ accessToken, user: state.user })),
 
       logout: () =>
-        set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false }),
+        set({ user: null, accessToken: null, isAuthenticated: false }),
 
       setHydrated: () => set({ _hydrated: true }),
     }),
