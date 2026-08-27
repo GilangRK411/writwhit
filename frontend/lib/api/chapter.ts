@@ -31,7 +31,6 @@ export async function listChaptersByBook(
   page = 1,
   pageSize = 100
 ): Promise<PaginatedResponse<ChapterResponse>> {
-  // Debug: log whether a Bearer token will be sent.
   const token = useAuthStore.getState().accessToken;
   return apiGet<PaginatedResponse<ChapterResponse>>(`/books/${bookId}/chapters`, {
     query: { page, page_size: pageSize },

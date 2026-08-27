@@ -107,14 +107,6 @@ async function doRequest<T>(
     // code mirrors the HTTP status (200 OK, 201 Created, etc.) so we treat
     // any 2xx envelope code (or the legacy 0) as success.
     if (res && typeof res === "object" && "data" in res && "code" in res) {
-      // Debug: log the raw envelope so you can see the backend response shape.
-      console.log("[DEBUG] API envelope:", {
-        method,
-        path,
-        code: res.code,
-        hasData: res.data !== null && res.data !== undefined,
-        dataKeys: res.data && typeof res.data === "object" ? Object.keys(res.data).slice(0, 10) : "n/a",
-      });
       const isSuccess = res.code === 0 || (res.code >= 200 && res.code < 300);
       if (!isSuccess) {
         throw new ApiError(

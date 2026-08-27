@@ -110,6 +110,43 @@ export interface UpdateBookCharacterRequest {
   role?: string;
 }
 
+/** A top-level or reply comment on a book. */
+export interface BookCommentResponse {
+  id: string;
+  book_id: string;
+  /** Parent comment ID for replies (null for top-level comments). */
+  parent_id?: string | null;
+  /** 0 for top-level, 1 for direct replies, etc. */
+  depth?: number;
+  /** Author's user ID — used to compare with current user for delete permission. */
+  user_id: string;
+  /** Comment text (1-2000 chars). */
+  content: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Body of POST /books/:id/comments. */
+export interface CreateBookCommentRequest {
+  /** Required, 1-2000 chars. */
+  content: string;
+  /** Optional — set when replying to another comment. */
+  parent_id?: string | null;
+}
+
+/** Response shape of GET /books/:id/ratings (public). */
+export interface BookRatingStats {
+  rating_count: number;
+  /** Average score (0-5), rounded to 2 decimals by backend. */
+  rating_avg: number;
+}
+
+/** Response shape of GET /books/:id/rating (my rating). */
+export interface BookMyRating {
+  /** The authenticated user's rating score (1-5), or 0 if no rating. */
+  score: number;
+}
+
 /**
  * Story Arc (a grouping layer over chapters — an authoring tool, not a reader
  * concept). Mirrors Go dto.book.go ArcResponse.

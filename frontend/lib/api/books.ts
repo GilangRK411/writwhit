@@ -2,6 +2,7 @@
 
 import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/api/client";
 import { buildApiUrl } from "@/lib/config";
+import { ensureCsrfToken } from "@/lib/api/csrf";
 import { useAuthStore } from "@/stores/auth-store";
 import type { BookResponse, PaginatedResponse } from "@/types/api";
 
@@ -27,9 +28,6 @@ export interface UpdateBookPayload {
  * GET /books → PaginatedResponse<BookResponse>.
  * Throws ApiError on any failure (network, 4xx, 5xx) — callers should
  * handle loading/error/empty states via TanStack Query.
- *
- * Debug logging is included — check browser console (F12 → Console) for
- * [DEBUG] messages to see the raw response from the backend.
  */
 export async function listBooks(
   page = 1,
@@ -45,25 +43,12 @@ export async function listBooks(
       q: params.q,
     },
   });
-  // Debug: log the response so you can see if books have an `id` field.
-  console.log("[DEBUG] listBooks response:", {
-    total: result.total,
-    itemCount: result.items?.length,
-    firstBookId: result.items?.[0]?.id,
-    firstBookKeys: result.items?.[0] ? Object.keys(result.items[0]) : [],
-  });
   return result;
 }
 
 /** GET /books/:id → BookResponse. Throws ApiError if not found / unreachable. */
 export async function getBook(id: string): Promise<BookResponse> {
-  console.log("[DEBUG] getBook called with id:", JSON.stringify(id));
   const result = await apiGet<BookResponse>(`/books/${id}`);
-  console.log("[DEBUG] getBook response:", {
-    id: result.id,
-    title: result.title,
-    keys: Object.keys(result),
-  });
   return result;
 }
 
@@ -93,12 +78,18 @@ export async function uploadBookCover(
   const formData = new FormData();
   formData.append("file", file);
 
+  // Ensure we have a CSRF token — the raw fetch below bypasses apiPost
+  // which would normally auto-inject the X-CSRF-Token header. Since this
+  // is a POST (unsafe method), the backend's CSRF middleware requires it.
+  const csrf = await ensureCsrfToken();
+
   const url = buildApiUrl(`/books/${id}/cover`);
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
 
   const res = await fetch(url, {
     method: "POST",

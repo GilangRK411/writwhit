@@ -10,11 +10,13 @@ import {
   ArrowLeft,
   BookOpen,
   Loader2,
+  MessageSquare,
   Plus,
 } from "lucide-react";
 import { Navbar } from "@/components/layouts/navbar";
 import { BookHero } from "@/components/book/book-hero";
 import { ChapterList } from "@/components/book/chapter-list";
+import { CommentsAndRating } from "@/components/book/comment-and-rating";
 import { ArcCreateDialog } from "@/components/book/arc-create-dialog";
 import { ChapterCreateDialog } from "@/components/book/chapter-create-dialog";
 import { getBook } from "@/lib/api/books";
@@ -22,6 +24,7 @@ import { listArcsByBook } from "@/lib/api/arcs";
 import { useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ApiError } from "@/types/api";
 
 function BookDetailSkeleton() {
@@ -147,16 +150,13 @@ function BookDetailError({
 }
 
 /**
- * Merged book detail page (previously split across page.tsx as a server
- * component + book-detail-client.tsx as a client component).
+ * Book detail page — single client component (no separate client wrapper).
  *
  * CRITICAL — Next.js 16 case-sensitivity bug:
  * In Next.js 16, the params key for a dynamic route segment like [bookId]
  * may be normalized to LOWERCASE. So `useParams()` returns `{ bookid: "..." }`
  * (lowercase) even though the folder is `[bookId]` (camelCase). We check
  * BOTH casings to handle this — do NOT revert to a single-casing lookup.
- *
- * This mirrors the fix from Task 19 — keeping both casings is mandatory.
  *
  * Debug logging is included — check the browser console (F12 → Console) for
  * [DEBUG] messages to trace where bookId comes from.
@@ -276,11 +276,11 @@ export default function BookDetailPage() {
               onEditingChange={setIsBookEditing}
             />
 
-            {/* Table of Contents — includes arc groups (with edit/delete
-                actions for authors) + standalone chapters. New Arc + New
-                Chapter buttons are side by side for authors.
-                When BookHero is in edit mode, this section gets a "liquid
-                glass" overlay + all interactive elements disabled. */}
+            {/* Table of Contents + Comments & Rating — tabbed navigation.
+                Tab 1: Content (chapters + arcs)
+                Tab 2: Comments and Rating (comments list + rating picker)
+                When BookHero is in edit mode, this entire section gets a
+                "liquid glass" overlay + all interactive elements disabled. */}
             <motion.section
               id="chapters"
               initial={{ opacity: 0, y: 12 }}
@@ -292,42 +292,63 @@ export default function BookDetailPage() {
                   ? "pointer-events-none select-none blur-[2px] opacity-50 grayscale"
                   : ""
               }`}
-              aria-label="Table of Contents"
+              aria-label="Book content + discussions"
             >
-              <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <BookOpen className="h-6 w-6 text-orange-500" />
-                  <h2 className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50">
-                    Table of Contents
-                  </h2>
-                </div>
-                {isAuthor && (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Button
-                      variant="outline"
-                      className="border-zinc-300 dark:border-zinc-700 hover:-translate-y-0.5 hover:shadow-md transition-all"
-                      onClick={() => setArcDialogOpen(true)}
-                      disabled={isBookEditing}
-                    >
-                      <Plus className="h-4 w-4" />
-                      New Arc
-                    </Button>
-                    <Button
-                      className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
-                      onClick={() => setChapterDialogOpen(true)}
-                      disabled={isBookEditing}
-                    >
-                      <Plus className="h-4 w-4" />
-                      New Chapter
-                    </Button>
+              <Tabs defaultValue="content" className="w-full">
+                <TabsList className="bg-zinc-100 dark:bg-zinc-900 h-11 w-full sm:w-auto">
+                  <TabsTrigger value="content" className="gap-2 flex-1 sm:flex-none">
+                    <BookOpen className="h-4 w-4" />
+                    Content
+                  </TabsTrigger>
+                  <TabsTrigger value="comments" className="gap-2 flex-1 sm:flex-none">
+                    <MessageSquare className="h-4 w-4" />
+                    Comments &amp; Rating
+                  </TabsTrigger>
+                </TabsList>
+
+                {/* Content tab */}
+                <TabsContent value="content" className="mt-6">
+                  <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="h-6 w-6 text-orange-500" />
+                      <h2 className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50">
+                        Table of Contents
+                      </h2>
+                    </div>
+                    {isAuthor && (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Button
+                          variant="outline"
+                          className="border-zinc-300 dark:border-zinc-700 hover:-translate-y-0.5 hover:shadow-md transition-all"
+                          onClick={() => setArcDialogOpen(true)}
+                          disabled={isBookEditing}
+                        >
+                          <Plus className="h-4 w-4" />
+                          New Arc
+                        </Button>
+                        <Button
+                          className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
+                          onClick={() => setChapterDialogOpen(true)}
+                          disabled={isBookEditing}
+                        >
+                          <Plus className="h-4 w-4" />
+                          New Chapter
+                        </Button>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-              <ChapterList
-                bookId={bookId}
-                isAuthor={isAuthor}
-                disabled={isBookEditing}
-              />
+                  <ChapterList
+                    bookId={bookId}
+                    isAuthor={isAuthor}
+                    disabled={isBookEditing}
+                  />
+                </TabsContent>
+
+                {/* Comments & Rating tab */}
+                <TabsContent value="comments" className="mt-6">
+                  <CommentsAndRating bookId={bookId} />
+                </TabsContent>
+              </Tabs>
             </motion.section>
           </>
         )}

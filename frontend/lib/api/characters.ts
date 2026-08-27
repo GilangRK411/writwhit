@@ -2,6 +2,7 @@
 
 import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/api/client";
 import { buildApiUrl } from "@/lib/config";
+import { ensureCsrfToken } from "@/lib/api/csrf";
 import { useAuthStore } from "@/stores/auth-store";
 import type {
   BookCharacterResponse,
@@ -74,6 +75,9 @@ export async function uploadCharacterPhoto(
   const formData = new FormData();
   formData.append("file", file);
 
+  // Ensure CSRF token — raw fetch bypasses apiPost's auto-injection.
+  const csrf = await ensureCsrfToken();
+
   const url = buildApiUrl(`/characters/${id}/photo`);
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -82,6 +86,7 @@ export async function uploadCharacterPhoto(
   // Auth header
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
 
   const res = await fetch(url, {
     method: "POST",
