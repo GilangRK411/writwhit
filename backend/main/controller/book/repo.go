@@ -63,6 +63,8 @@ type Repository interface {
         // exclude from the check (used during Update so the book's own title
         // doesn't count as a duplicate). Pass "" for excludeID on Create.
         ExistsByTitle(ctx context.Context, authorID, title string, excludeID string) (bool, error)
+        // SetCompleted atomically sets is_completed to the given value.
+        SetCompleted(ctx context.Context, id string, completed bool) error
 }
 
 // gormRepository is the production Repository backed by gorm.
@@ -312,6 +314,19 @@ func (r *gormRepository) ExistsByTitle(ctx context.Context, authorID, title stri
                 return false, err
         }
         return n > 0, nil
+}
+
+// SetCompleted atomically sets is_completed to the given value.
+func (r *gormRepository) SetCompleted(ctx context.Context, id string, completed bool) error {
+        result := r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
+                UpdateColumn("is_completed", completed)
+        if result.Error != nil {
+                return result.Error
+        }
+        if result.RowsAffected == 0 {
+                return utils.ErrNotFound
+        }
+        return nil
 }
 
 // clampPaging normalises page / pageSize to the 1..maxPageSize range.

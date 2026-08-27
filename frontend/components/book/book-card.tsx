@@ -22,11 +22,30 @@ function tagList(book: BookResponse): string[] {
 }
 
 export function BookCard({ book }: { book: BookResponse }) {
-  const gradient =
-    book.cover_gradient ||
-    book.cover_url?.startsWith("linear-gradient") ||
-    "from-orange-400 to-rose-500";
-  const gradientClass = book.cover_gradient ? `bg-gradient-to-br ${gradient}` : "";
+  // Resolve cover styling — same logic as book-hero.tsx resolveCover().
+  // 1. cover_gradient set → use as Tailwind gradient classes
+  // 2. cover_url starts with "linear-gradient" → use as CSS background-image
+  // 3. cover_url looks like a URL → use as url(...) background-image
+  // 4. neither → default orange gradient fallback
+  let coverClassName = "bg-gradient-to-br from-orange-400 to-rose-500";
+  let coverStyle: React.CSSProperties = {};
+
+  if (book.cover_gradient) {
+    coverClassName = `bg-gradient-to-br ${book.cover_gradient}`;
+  } else if (book.cover_url) {
+    if (book.cover_url.startsWith("linear-gradient")) {
+      coverClassName = "";
+      coverStyle = { backgroundImage: book.cover_url };
+    } else {
+      // URL image
+      coverClassName = "";
+      coverStyle = {
+        backgroundImage: `url(${book.cover_url})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      };
+    }
+  }
 
   const categories = categoryList(book);
   const tags = tagList(book).slice(0, 3);
@@ -43,14 +62,10 @@ export function BookCard({ book }: { book: BookResponse }) {
       {/* Cover — clicking anywhere on the cover or the title navigates to the book detail page */}
       <Link href={bookHref} className="block" aria-label={`Open ${book.title}`}>
         <div className="relative aspect-[3/4] w-full overflow-hidden">
-          {/* Inner content scales on hover (kept inside overflow-hidden so it never spills the card) */}
+          {/* Cover background — gradient or image URL */}
           <div
-            className={`absolute inset-0 transition-transform duration-500 group-hover:scale-105 ${gradientClass}`}
-            style={
-              !book.cover_gradient && book.cover_url
-                ? { backgroundImage: book.cover_url }
-                : undefined
-            }
+            className={`absolute inset-0 transition-transform duration-500 group-hover:scale-105 ${coverClassName}`}
+            style={coverStyle}
           />
           {/* Gradient overlay for better text contrast */}
           <div

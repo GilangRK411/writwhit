@@ -432,6 +432,28 @@ func (s *Service) Delete(ctx context.Context, authorID, id string) error {
         return s.repo.Delete(ctx, id)
 }
 
+// ToggleCompleted flips the is_completed flag on a book owned by authorID.
+// Returns the updated book as a BookResponse.
+func (s *Service) ToggleCompleted(ctx context.Context, authorID, id string) (dto.BookResponse, error) {
+        b, err := s.repo.FindByID(ctx, id)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        if b.AuthorID != authorID {
+                return dto.BookResponse{}, utils.ErrNotFound
+        }
+        newVal := !b.IsCompleted
+        if err := s.repo.SetCompleted(ctx, id, newVal); err != nil {
+                return dto.BookResponse{}, err
+        }
+        // Reload to return a full response with preloaded associations.
+        loaded, err := s.repo.FindByID(ctx, id)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        return s.toDTO(ctx, loaded), nil
+}
+
 // ListByCategory returns public books linked to the given category slug.
 func (s *Service) ListByCategory(ctx context.Context, categorySlug string, page, pageSize int) ([]dto.BookResponse, int64, error) {
         books, total, err := s.repo.ListByCategory(ctx, categorySlug, page, pageSize)

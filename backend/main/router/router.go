@@ -86,6 +86,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 
         // Tags (public reads).
         r.GET("/api/v1/tags", handlers.Tag.List)
+        r.GET("/api/v1/tags/search", handlers.Tag.Search)
         r.GET("/api/v1/tags/:slug", handlers.Tag.GetBySlug)
         r.GET("/api/v1/tags/:slug/books", handlers.Book.ListByTag)
 
@@ -105,6 +106,9 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.POST("/api/v1/users/me/password", handlers.User.ChangePassword)
         authGrp.POST("/api/v1/users/me/email", handlers.User.ChangeEmail)
         authGrp.DELETE("/api/v1/users/me", wrapDeleteAccount(handlers))
+
+        // Book (Sets Complete / Incomplete) (auth — toggle + status check).
+        authGrp.PATCH("/api/v1/books/:id/complete", handlers.Book.Complete)
 
         // Books (mutations).
         authGrp.POST("/api/v1/books", handlers.Book.Create)

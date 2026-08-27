@@ -225,6 +225,22 @@ func (h *Handler) DeleteCover(c *gin.Context) {
         utils.OK(c, map[string]bool{"deleted": true})
 }
 
+// Complete handles PATCH /books/:id/complete. Requires auth. Toggles
+// the book's is_completed flag (false↔true). Only the author can toggle.
+func (h *Handler) Complete(c *gin.Context) {
+        id := c.Param("id")
+        if id == "" {
+                utils.Error(c, utils.ErrBadRequest)
+                return
+        }
+        resp, err := h.svc.ToggleCompleted(c.Request.Context(), middleware.UserID(c), id)
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, resp)
+}
+
 // Search handles GET /books/search?q=<query>. Returns public books whose
 // title or description matches the query.
 func (h *Handler) Search(c *gin.Context) {
