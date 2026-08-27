@@ -17,6 +17,10 @@ import (
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
         "github.com/writwhit/backend/main/controller/paragraph"
+        "github.com/writwhit/backend/main/controller/bookcomment"
+        "github.com/writwhit/backend/main/controller/chaptercomment"
+        "github.com/writwhit/backend/main/controller/paragraphcomment"
+        "github.com/writwhit/backend/main/controller/commentlike"
         "github.com/writwhit/backend/main/database"
         "github.com/writwhit/backend/main/utils"
         "gorm.io/gorm"
@@ -234,6 +238,28 @@ type chapterCommentCountAdjusterAdapter struct {
 
 func (a *chapterCommentCountAdjusterAdapter) AdjustChapterCommentCount(ctx context.Context, chapterID string, delta int) error {
         return a.chapters.IncrementCommentCount(ctx, chapterID, delta)
+}
+
+// commentLikeCountAdjusterAdapter routes like-count adjustments to the
+// correct comment repo based on commentType. Satisfies
+// commentlike.LikeCountAdjuster.
+type commentLikeCountAdjusterAdapter struct {
+        bookComments     bookcomment.Repository
+        chapterComments  chaptercomment.Repository
+        paragraphComments paragraphcomment.Repository
+}
+
+func (a *commentLikeCountAdjusterAdapter) AdjustCommentLikeCount(ctx context.Context, commentType string, commentID string, delta int) error {
+        switch commentType {
+        case commentlike.CommentTypeBook:
+                return a.bookComments.IncrementLikeCount(ctx, commentID, delta)
+        case commentlike.CommentTypeChapter:
+                return a.chapterComments.IncrementLikeCount(ctx, commentID, delta)
+        case commentlike.CommentTypeParagraph:
+                return a.paragraphComments.IncrementLikeCount(ctx, commentID, delta)
+        default:
+                return utils.ErrBadRequest
+        }
 }
 
 // -------------------------------------------------------------------

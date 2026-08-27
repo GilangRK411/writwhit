@@ -24,65 +24,70 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         _ = repos
 
         // --- Public (no auth) routes ---
-        r.GET("/health", healthHandler)
-        r.GET("/ready", readyHandler)
-        r.GET("/csrf/token", deps.CSRFMiddleware.IssueToken)
+        r.GET("/api/v1/health", healthHandler)
+        r.GET("/api/v1/ready", readyHandler)
+        r.GET("/api/v1/csrf/token", deps.CSRFMiddleware.IssueToken)
 
         // Auth (login / register / refresh are public; logout is auth-gated).
-        r.POST("/auth/register", handlers.User.Register)
-        r.POST("/auth/login", handlers.User.Login)
-        r.POST("/auth/refresh", handlers.User.Refresh)
+        r.POST("/api/v1/auth/register", handlers.User.Register)
+        r.POST("/api/v1/auth/login", handlers.User.Login)
+        r.POST("/api/v1/auth/refresh", handlers.User.Refresh)
 
         // Books (public reads).
-        r.GET("/books", handlers.Book.ListPublic)
-        r.GET("/books/search", handlers.Book.Search)
-        r.GET("/books/:id", handlers.Book.GetByID)
+        r.GET("/api/v1/books", handlers.Book.ListPublic)
+        r.GET("/api/v1/books/search", handlers.Book.Search)
+        r.GET("/api/v1/books/:id", handlers.Book.GetByID)
 
         // Users (public profile + listings).
-        r.GET("/users/:username", handlers.User.GetPublicProfile)
-        r.GET("/users/:username/books", handlers.Book.ListByAuthor)
-        r.GET("/users/:username/followers", handlers.Follower.ListFollowers)
-        r.GET("/users/:username/following", handlers.Follower.ListFollowing)
+        r.GET("/api/v1/users/:username", handlers.User.GetPublicProfile)
+        r.GET("/api/v1/users/:username/books", handlers.Book.ListByAuthor)
+        r.GET("/api/v1/users/:username/followers", handlers.Follower.ListFollowers)
+        r.GET("/api/v1/users/:username/following", handlers.Follower.ListFollowing)
 
         // Chapters (public reads — OptionalAuth lets authors see their own drafts).
-        r.GET("/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.GetByID)
-        r.GET("/books/:id/chapters", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.ListByBook)
+        r.GET("/api/v1/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.GetByID)
+        r.GET("/api/v1/books/:id/chapters", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.ListByBook)
 
         // Arcs (public reads).
-        r.GET("/arcs/:id", handlers.Arc.GetByID)
-        r.GET("/books/:id/arcs", handlers.Arc.ListByBook)
+        r.GET("/api/v1/arcs/:id", handlers.Arc.GetByID)
+        r.GET("/api/v1/books/:id/arcs", handlers.Arc.ListByBook)
 
         // Characters (public reads).
-        r.GET("/books/:id/characters", handlers.Character.ListByBook)
+        r.GET("/api/v1/books/:id/characters", handlers.Character.ListByBook)
 
         // Paragraphs (public reads).
-        r.GET("/chapters/:id/paragraphs", handlers.Paragraph.ListByChapter)
-        r.GET("/paragraphs/:id", handlers.Paragraph.GetByID)
+        r.GET("/api/v1/chapters/:id/paragraphs", handlers.Paragraph.ListByChapter)
+        r.GET("/api/v1/paragraphs/:id", handlers.Paragraph.GetByID)
 
         // Comments (public reads).
-        r.GET("/books/:id/comments", handlers.BookComment.ListByBook)
-        r.GET("/books/:id/comments/:commentId/replies", handlers.BookComment.ListReplies)
-        r.GET("/chapters/:id/comments", handlers.ChapterComment.ListByChapter)
-        r.GET("/chapters/:id/comments/:commentId/replies", handlers.ChapterComment.ListReplies)
-        r.GET("/paragraphs/:id/comments", handlers.ParagraphComment.ListByParagraph)
-        r.GET("/paragraphs/:id/comments/:commentId/replies", handlers.ParagraphComment.ListReplies)
+        r.GET("/api/v1/books/:id/comments", handlers.BookComment.ListByBook)
+        r.GET("/api/v1/books/:id/comments/:commentId/replies", handlers.BookComment.ListReplies)
+        r.GET("/api/v1/chapters/:id/comments", handlers.ChapterComment.ListByChapter)
+        r.GET("/api/v1/chapters/:id/comments/:commentId/replies", handlers.ChapterComment.ListReplies)
+        r.GET("/api/v1/paragraphs/:id/comments", handlers.ParagraphComment.ListByParagraph)
+        r.GET("/api/v1/paragraphs/:id/comments/:commentId/replies", handlers.ParagraphComment.ListReplies)
 
         // Like (For Books) and Upvote (For Chapters) (public count reads).
-        r.GET("/books/:id/likes", handlers.BookLike.Count)
-        r.GET("/chapters/:id/upvotes", handlers.ChapterUpvote.CountUpvotes)
+        r.GET("/api/v1/books/:id/likes", handlers.BookLike.Count)
+        r.GET("/api/v1/chapters/:id/upvotes", handlers.ChapterUpvote.CountUpvotes)
+
+        // Comment likes (public count reads).
+        r.GET("/api/v1/books/:id/comments/:commentId/likes", handlers.BookCommentLike.Count)
+        r.GET("/api/v1/chapters/:id/comments/:commentId/likes", handlers.ChapterCommentLike.Count)
+        r.GET("/api/v1/paragraphs/:id/comments/:commentId/likes", handlers.ParagraphCommentLike.Count)
 
         // Ratings (public stats reads — frontend shows rating_avg without auth).
-        r.GET("/books/:id/ratings", handlers.Rating.GetBookStats)
+        r.GET("/api/v1/books/:id/ratings", handlers.Rating.GetBookStats)
 
         // Categories (public reads).
-        r.GET("/categories", handlers.Category.List)
-        r.GET("/categories/:slug", handlers.Category.GetBySlug)
-        r.GET("/categories/:slug/books", handlers.Book.ListByCategory)
+        r.GET("/api/v1/categories", handlers.Category.List)
+        r.GET("/api/v1/categories/:slug", handlers.Category.GetBySlug)
+        r.GET("/api/v1/categories/:slug/books", handlers.Book.ListByCategory)
 
         // Tags (public reads).
-        r.GET("/tags", handlers.Tag.List)
-        r.GET("/tags/:slug", handlers.Tag.GetBySlug)
-        r.GET("/tags/:slug/books", handlers.Book.ListByTag)
+        r.GET("/api/v1/tags", handlers.Tag.List)
+        r.GET("/api/v1/tags/:slug", handlers.Tag.GetBySlug)
+        r.GET("/api/v1/tags/:slug/books", handlers.Book.ListByTag)
 
         // --- Authenticated routes (RequireAuth → SessionGuard → handler) ---
         authGrp := r.Group("/")
@@ -90,102 +95,113 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.Use(deps.SessionGuard.Enforce())
 
         // Auth (logout).
-        authGrp.POST("/auth/logout", handlers.User.Logout)
+        authGrp.POST("/api/v1/auth/logout", handlers.User.Logout)
 
         // Users (self-management).
-        authGrp.GET("/users/me", handlers.User.GetProfile)
-        authGrp.PATCH("/users/me", handlers.User.UpdateProfile)
-        authGrp.POST("/users/me/avatar", handlers.User.UploadAvatar)
-        authGrp.DELETE("/users/me/avatar", handlers.User.DeleteAvatar)
-        authGrp.POST("/users/me/password", handlers.User.ChangePassword)
-        authGrp.POST("/users/me/email", handlers.User.ChangeEmail)
-        authGrp.DELETE("/users/me", wrapDeleteAccount(handlers))
+        authGrp.GET("/api/v1/users/me", handlers.User.GetProfile)
+        authGrp.PATCH("/api/v1/users/me", handlers.User.UpdateProfile)
+        authGrp.POST("/api/v1/users/me/avatar", handlers.User.UploadAvatar)
+        authGrp.DELETE("/api/v1/users/me/avatar", handlers.User.DeleteAvatar)
+        authGrp.POST("/api/v1/users/me/password", handlers.User.ChangePassword)
+        authGrp.POST("/api/v1/users/me/email", handlers.User.ChangeEmail)
+        authGrp.DELETE("/api/v1/users/me", wrapDeleteAccount(handlers))
 
         // Books (mutations).
-        authGrp.POST("/books", handlers.Book.Create)
-        authGrp.PATCH("/books/:id", handlers.Book.Update)
-        authGrp.DELETE("/books/:id", handlers.Book.Delete)
-        authGrp.POST("/books/:id/cover", handlers.Book.UploadCover)
-        authGrp.DELETE("/books/:id/cover", handlers.Book.DeleteCover)
+        authGrp.POST("/api/v1/books", handlers.Book.Create)
+        authGrp.PATCH("/api/v1/books/:id", handlers.Book.Update)
+        authGrp.DELETE("/api/v1/books/:id", handlers.Book.Delete)
+        authGrp.POST("/api/v1/books/:id/cover", handlers.Book.UploadCover)
+        authGrp.DELETE("/api/v1/books/:id/cover", handlers.Book.DeleteCover)
 
         // Chapters (mutations).
-        authGrp.POST("/books/:id/chapters", handlers.Chapter.Create)
-        authGrp.PATCH("/chapters/:id", handlers.Chapter.Update)
-        authGrp.DELETE("/chapters/:id", handlers.Chapter.Delete)
-        authGrp.POST("/books/:id/chapters/reorder", handlers.Chapter.Reorder)
+        authGrp.POST("/api/v1/books/:id/chapters", handlers.Chapter.Create)
+        authGrp.PATCH("/api/v1/chapters/:id", handlers.Chapter.Update)
+        authGrp.DELETE("/api/v1/chapters/:id", handlers.Chapter.Delete)
+        authGrp.POST("/api/v1/books/:id/chapters/reorder", handlers.Chapter.Reorder)
 
         // Paragraphs (mutations).
-        authGrp.POST("/chapters/:id/paragraphs", handlers.Paragraph.Create)
-        authGrp.POST("/chapters/:id/paragraphs/bulk", handlers.Paragraph.BulkCreate)
-        authGrp.POST("/chapters/:id/paragraphs/media", handlers.Paragraph.CreateMedia)
-        authGrp.PATCH("/paragraphs/:id", handlers.Paragraph.Update)
-        authGrp.PATCH("/paragraphs/:id/media", handlers.Paragraph.UpdateMedia)
-        authGrp.DELETE("/paragraphs/:id", handlers.Paragraph.Delete)
+        authGrp.POST("/api/v1/chapters/:id/paragraphs", handlers.Paragraph.Create)
+        authGrp.POST("/api/v1/chapters/:id/paragraphs/bulk", handlers.Paragraph.BulkCreate)
+        authGrp.POST("/api/v1/chapters/:id/paragraphs/media", handlers.Paragraph.CreateMedia)
+        authGrp.PATCH("/api/v1/paragraphs/:id", handlers.Paragraph.Update)
+        authGrp.PATCH("/api/v1/paragraphs/:id/media", handlers.Paragraph.UpdateMedia)
+        authGrp.DELETE("/api/v1/paragraphs/:id", handlers.Paragraph.Delete)
 
         // Arcs (mutations).
-        authGrp.POST("/books/:id/arcs", handlers.Arc.Create)
-        authGrp.PATCH("/arcs/:id", handlers.Arc.Update)
-        authGrp.DELETE("/arcs/:id", handlers.Arc.Delete)
-        authGrp.POST("/books/:id/arcs/reorder", handlers.Arc.Reorder)
+        authGrp.POST("/api/v1/books/:id/arcs", handlers.Arc.Create)
+        authGrp.PATCH("/api/v1/arcs/:id", handlers.Arc.Update)
+        authGrp.DELETE("/api/v1/arcs/:id", handlers.Arc.Delete)
+        authGrp.POST("/api/v1/books/:id/arcs/reorder", handlers.Arc.Reorder)
 
         // Characters (mutations + photo management).
-        authGrp.POST("/books/:id/characters", handlers.Character.Create)
-        authGrp.PATCH("/characters/:id", handlers.Character.Update)
-        authGrp.DELETE("/characters/:id", handlers.Character.Delete)
-        authGrp.POST("/characters/:id/photo", handlers.Character.UploadPhoto)
-        authGrp.DELETE("/characters/:id/photo", handlers.Character.DeletePhoto)
+        authGrp.POST("/api/v1/books/:id/characters", handlers.Character.Create)
+        authGrp.PATCH("/api/v1/characters/:id", handlers.Character.Update)
+        authGrp.DELETE("/api/v1/characters/:id", handlers.Character.Delete)
+        authGrp.POST("/api/v1/characters/:id/photo", handlers.Character.UploadPhoto)
+        authGrp.DELETE("/api/v1/characters/:id/photo", handlers.Character.DeletePhoto)
 
         // Followers (mutations + IsFollowing).
-        authGrp.POST("/users/:username/follow", handlers.Follower.Follow)
-        authGrp.DELETE("/users/:username/follow", handlers.Follower.Unfollow)
-        authGrp.GET("/users/:username/follow", handlers.Follower.IsFollowing)
+        authGrp.POST("/api/v1/users/:username/follow", handlers.Follower.Follow)
+        authGrp.DELETE("/api/v1/users/:username/follow", handlers.Follower.Unfollow)
+        authGrp.GET("/api/v1/users/:username/follow", handlers.Follower.IsFollowing)
 
         // Tag click tracking.
-        authGrp.POST("/tags/:slug/click", handlers.Tag.Click)
+        authGrp.POST("/api/v1/tags/:slug/click", handlers.Tag.Click)
 
         // Likes (For Books) And Upvote (For Chapters) (auth — toggle + status check).
-        authGrp.POST("/books/:id/like", handlers.BookLike.Like)
-        authGrp.DELETE("/books/:id/like", handlers.BookLike.Unlike)
-        authGrp.GET("/books/:id/like", handlers.BookLike.HasLiked)
-        authGrp.POST("/chapters/:id/upvote", handlers.ChapterUpvote.Upvote)
-        authGrp.DELETE("/chapters/:id/upvote", handlers.ChapterUpvote.RemoveUpvote)
-        authGrp.GET("/chapters/:id/upvote", handlers.ChapterUpvote.HasUpvoted)
+        authGrp.POST("/api/v1/books/:id/like", handlers.BookLike.Like)
+        authGrp.DELETE("/api/v1/books/:id/like", handlers.BookLike.Unlike)
+        authGrp.GET("/api/v1/books/:id/like", handlers.BookLike.HasLiked)
+        authGrp.POST("/api/v1/chapters/:id/upvote", handlers.ChapterUpvote.Upvote)
+        authGrp.DELETE("/api/v1/chapters/:id/upvote", handlers.ChapterUpvote.RemoveUpvote)
+        authGrp.GET("/api/v1/chapters/:id/upvote", handlers.ChapterUpvote.HasUpvoted)
 
         // Ratings (auth — set / get-my / delete). Stats read is public
         // (registered above) so anonymous users can see rating_avg.
-        authGrp.POST("/books/:id/rating", handlers.Rating.Rate)
-        authGrp.GET("/books/:id/rating", handlers.Rating.GetMyRating)
-        authGrp.DELETE("/books/:id/rating", handlers.Rating.DeleteRating)
+        authGrp.POST("/api/v1/books/:id/rating", handlers.Rating.Rate)
+        authGrp.GET("/api/v1/books/:id/rating", handlers.Rating.GetMyRating)
+        authGrp.DELETE("/api/v1/books/:id/rating", handlers.Rating.DeleteRating)
 
         // Chapter cover (auth — upload / delete).
-        authGrp.POST("/chapters/:id/cover", handlers.Chapter.UploadCover)
-        authGrp.DELETE("/chapters/:id/cover", handlers.Chapter.DeleteCover)
+        authGrp.POST("/api/v1/chapters/:id/cover", handlers.Chapter.UploadCover)
+        authGrp.DELETE("/api/v1/chapters/:id/cover", handlers.Chapter.DeleteCover)
 
         // Chapter checkpoints / autosave / version history (auth).
-        authGrp.POST("/chapters/:id/checkpoints", handlers.Checkpoint.Create)
-        authGrp.GET("/chapters/:id/checkpoints", handlers.Checkpoint.List)
-        authGrp.GET("/chapters/:id/checkpoints/latest", handlers.Checkpoint.GetLatest)
-        authGrp.GET("/chapters/:id/checkpoints/:checkpointId", handlers.Checkpoint.GetByID)
-        authGrp.POST("/chapters/:id/checkpoints/:checkpointId/restore", handlers.Checkpoint.Restore)
-        authGrp.DELETE("/chapters/:id/checkpoints/:checkpointId", handlers.Checkpoint.Delete)
+        authGrp.POST("/api/v1/chapters/:id/checkpoints", handlers.Checkpoint.Create)
+        authGrp.GET("/api/v1/chapters/:id/checkpoints", handlers.Checkpoint.List)
+        authGrp.GET("/api/v1/chapters/:id/checkpoints/latest", handlers.Checkpoint.GetLatest)
+        authGrp.GET("/api/v1/chapters/:id/checkpoints/:checkpointId", handlers.Checkpoint.GetByID)
+        authGrp.POST("/api/v1/chapters/:id/checkpoints/:checkpointId/restore", handlers.Checkpoint.Restore)
+        authGrp.DELETE("/api/v1/chapters/:id/checkpoints/:checkpointId", handlers.Checkpoint.Delete)
 
         // Bookmarks (auth — folder management + bookmark toggle).
-        authGrp.GET("/users/me/bookmarks/folders", handlers.Bookmark.ListFolders)
-        authGrp.POST("/users/me/bookmarks/folders", handlers.Bookmark.CreateFolder)
-        authGrp.PATCH("/users/me/bookmarks/folders/:id", handlers.Bookmark.RenameFolder)
-        authGrp.DELETE("/users/me/bookmarks/folders/:id", handlers.Bookmark.DeleteFolder)
-        authGrp.GET("/users/me/bookmarks", handlers.Bookmark.ListBookmarks)
-        authGrp.POST("/books/:id/bookmark", handlers.Bookmark.Bookmark)
-        authGrp.DELETE("/books/:id/bookmark", handlers.Bookmark.Unbookmark)
-        authGrp.GET("/books/:id/bookmark", handlers.Bookmark.IsBookmarked)
+        authGrp.GET("/api/v1/users/me/bookmarks/folders", handlers.Bookmark.ListFolders)
+        authGrp.POST("/api/v1/users/me/bookmarks/folders", handlers.Bookmark.CreateFolder)
+        authGrp.PATCH("/api/v1/users/me/bookmarks/folders/:id", handlers.Bookmark.RenameFolder)
+        authGrp.DELETE("/api/v1/users/me/bookmarks/folders/:id", handlers.Bookmark.DeleteFolder)
+        authGrp.GET("/api/v1/users/me/bookmarks", handlers.Bookmark.ListBookmarks)
+        authGrp.POST("/api/v1/books/:id/bookmark", handlers.Bookmark.Bookmark)
+        authGrp.DELETE("/api/v1/books/:id/bookmark", handlers.Bookmark.Unbookmark)
+        authGrp.GET("/api/v1/books/:id/bookmark", handlers.Bookmark.IsBookmarked)
 
         // Comments (mutations).
-        authGrp.POST("/books/:id/comments", handlers.BookComment.Create)
-        authGrp.DELETE("/books/:id/comments/:commentId", handlers.BookComment.Delete)
-        authGrp.POST("/chapters/:id/comments", handlers.ChapterComment.Create)
-        authGrp.DELETE("/chapters/:id/comments/:commentId", handlers.ChapterComment.Delete)
-        authGrp.POST("/paragraphs/:id/comments", handlers.ParagraphComment.Create)
-        authGrp.DELETE("/paragraphs/:id/comments/:commentId", handlers.ParagraphComment.Delete)
+        authGrp.POST("/api/v1/books/:id/comments", handlers.BookComment.Create)
+        authGrp.DELETE("/api/v1/books/:id/comments/:commentId", handlers.BookComment.Delete)
+        authGrp.POST("/api/v1/chapters/:id/comments", handlers.ChapterComment.Create)
+        authGrp.DELETE("/api/v1/chapters/:id/comments/:commentId", handlers.ChapterComment.Delete)
+        authGrp.POST("/api/v1/paragraphs/:id/comments", handlers.ParagraphComment.Create)
+        authGrp.DELETE("/api/v1/paragraphs/:id/comments/:commentId", handlers.ParagraphComment.Delete)
+
+        // Comment likes (auth — toggle + status check).
+        authGrp.POST("/api/v1/books/:id/comments/:commentId/like", handlers.BookCommentLike.Like)
+        authGrp.DELETE("/api/v1/books/:id/comments/:commentId/like", handlers.BookCommentLike.Unlike)
+        authGrp.GET("/api/v1/books/:id/comments/:commentId/like", handlers.BookCommentLike.HasLiked)
+        authGrp.POST("/api/v1/chapters/:id/comments/:commentId/like", handlers.ChapterCommentLike.Like)
+        authGrp.DELETE("/api/v1/chapters/:id/comments/:commentId/like", handlers.ChapterCommentLike.Unlike)
+        authGrp.GET("/api/v1/chapters/:id/comments/:commentId/like", handlers.ChapterCommentLike.HasLiked)
+        authGrp.POST("/api/v1/paragraphs/:id/comments/:commentId/like", handlers.ParagraphCommentLike.Like)
+        authGrp.DELETE("/api/v1/paragraphs/:id/comments/:commentId/like", handlers.ParagraphCommentLike.Unlike)
+        authGrp.GET("/api/v1/paragraphs/:id/comments/:commentId/like", handlers.ParagraphCommentLike.HasLiked)
 
         return nil
 }
@@ -263,6 +279,12 @@ func wrapDeleteAccount(h *Handlers) gin.HandlerFunc {
                 if h.chapterCommentSvc != nil {
                         if err := h.chapterCommentSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
                                 c.Header("X-Cleanup-Warning", "chapter comment cleanup failed")
+                        }
+                }
+                // Comment like cleanup (best-effort) — single call covers all types.
+                if h.commentLikeSvc != nil {
+                        if err := h.commentLikeSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
+                                c.Header("X-Cleanup-Warning", "comment like cleanup failed")
                         }
                 }
         }

@@ -22,6 +22,7 @@ import (
         "github.com/writwhit/backend/main/controller/paragraph"
         "github.com/writwhit/backend/main/controller/bookcomment"
         "github.com/writwhit/backend/main/controller/paragraphcomment"
+        "github.com/writwhit/backend/main/controller/commentlike"
         "github.com/writwhit/backend/main/controller/rating"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
@@ -47,6 +48,7 @@ type Repos struct {
         ParagraphComment  paragraphcomment.Repository
         ChapterComment    chaptercomment.Repository
         Character      bookcharacter.Repository
+        CommentLike       commentlike.Repository
         Checkpoint     checkpoint.Repository
 }
 
@@ -97,6 +99,10 @@ type Handlers struct {
         bookCommentSvc    *bookcomment.Service
         paragraphCommentSvc *paragraphcomment.Service
         chapterCommentSvc *chaptercomment.Service
+	BookCommentLike      *commentlike.Handler
+	ChapterCommentLike   *commentlike.Handler
+	ParagraphCommentLike *commentlike.Handler
+	commentLikeSvc *commentlike.Service
         characterSvc      *bookcharacter.Service
         Checkpoint     *checkpoint.Handler
         checkpointSvc    *checkpoint.Service
@@ -122,6 +128,7 @@ func BuildRepos(db *gorm.DB) *Repos {
                 BookComment:       bookcomment.NewRepository(db),
                 ParagraphComment:  paragraphcomment.NewRepository(db),
                 ChapterComment:    chaptercomment.NewRepository(db),
+                CommentLike:       commentlike.NewRepository(db),
                 Character:      bookcharacter.NewRepository(db),
                 Checkpoint:     checkpoint.NewRepository(db),
         }
@@ -202,6 +209,13 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 chapters: repos.Chapter,
         })
 
+        commentLikeSvc := commentlike.NewService(repos.CommentLike, nil, log).SetAdjuster(&commentLikeCountAdjusterAdapter{
+		bookComments:     repos.BookComment,
+		chapterComments:  repos.ChapterComment,
+		paragraphComments: repos.ParagraphComment,
+	})
+
+
         bookSvc := book.NewService(repos.Book, authorNameResolver, log).
                 SetStorage(deps.Storage).
                 SetCategoryResolver(categoryResolver).
@@ -249,6 +263,9 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         bookCommentH := bookcomment.NewHandler(bookCommentSvc, log)
         paragraphCommentH := paragraphcomment.NewHandler(paragraphCommentSvc, log)
         chapterCommentH := chaptercomment.NewHandler(chapterCommentSvc, log)
+        bookCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeBook, log)
+	chapterCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeChapter, log)
+	paragraphCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeParagraph, log)
         characterH := bookcharacter.NewHandler(characterSvc, log)
         checkpointH := checkpoint.NewHandler(checkpointSvc, log)
 
@@ -280,6 +297,10 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 BookComment:       bookCommentH,
                 ParagraphComment:  paragraphCommentH,
                 ChapterComment:    chapterCommentH,
+                BookCommentLike:      bookCommentLikeH,
+		ChapterCommentLike:   chapterCommentLikeH,
+		ParagraphCommentLike: paragraphCommentLikeH,
+		commentLikeSvc:       commentLikeSvc,
                 bookCommentSvc:    bookCommentSvc,
                 paragraphCommentSvc: paragraphCommentSvc,
                 chapterCommentSvc: chapterCommentSvc,
