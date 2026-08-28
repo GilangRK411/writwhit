@@ -14,7 +14,10 @@ export interface ListBooksParams {
   q?: string;
 }
 
-/** PATCH /books/:id body — all fields optional (partial update). */
+/** PATCH /books/:id body — all fields optional (partial update).
+ *
+ * NOTE: `is_completed` is NOT included here — use the separate
+ * PATCH /books/:id/complete endpoint to toggle book status. */
 export interface UpdateBookPayload {
   title?: string;
   description?: string;
@@ -62,6 +65,31 @@ export async function updateBook(
   payload: UpdateBookPayload
 ): Promise<BookResponse> {
   return apiPatch<BookResponse>(`/books/${id}`, payload);
+}
+
+/**
+ * PATCH /books/:id/complete → BookResponse.
+ * Toggles the book's completion status (is_completed).
+ * Auth-gated mutation (requires Authorization: Bearer + CSRF).
+ *
+ * NOTE: This is a SEPARATE endpoint from PATCH /books/:id — the regular
+ * update endpoint does NOT accept is_completed. Use this endpoint to
+ * change the book's status between ongoing and completed.
+ */
+export async function completeBook(id: string): Promise<BookResponse> {
+  return apiPatch<BookResponse>(`/books/${id}/complete`, {});
+}
+
+/**
+ * DELETE /books/:id/tags/:slug → BookResponse.
+ * Removes a single tag from a book by slug.
+ * Auth-gated mutation (requires Authorization: Bearer + CSRF).
+ */
+export async function removeBookTag(
+  id: string,
+  slug: string
+): Promise<BookResponse> {
+  return apiDelete<BookResponse>(`/books/${id}/tags/${encodeURIComponent(slug)}`);
 }
 
 /**

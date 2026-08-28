@@ -454,6 +454,37 @@ func (s *Service) ToggleCompleted(ctx context.Context, authorID, id string) (dto
         return s.toDTO(ctx, loaded), nil
 }
 
+// RemoveTag removes a single tag (identified by slug) from a book owned by
+// authorID. Decrements the tag's use_count. Returns the updated book.
+func (s *Service) RemoveTag(ctx context.Context, authorID, bookID, tagSlug string) (dto.BookResponse, error) {
+        b, err := s.repo.FindByID(ctx, bookID)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        if b.AuthorID != authorID {
+                return dto.BookResponse{}, utils.ErrNotFound
+        }
+        // Find the tag to get its ID for use_count decrement.
+        for _, t := range b.Tags {
+                if t.Slug == tagSlug {
+                        if err := s.repo.RemoveTag(ctx, bookID, tagSlug); err != nil {
+                                return dto.BookResponse{}, err
+                        }
+                        // Decrement use_count (best-effort).
+                        if s.tags != nil {
+                                _ = s.tags.IncrementUseCount(ctx, t.ID, -1)
+                        }
+                        break
+                }
+        }
+        // Reload to return updated associations.
+        loaded, err := s.repo.FindByID(ctx, bookID)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        return s.toDTO(ctx, loaded), nil
+}
+
 // ListByCategory returns public books linked to the given category slug.
 func (s *Service) ListByCategory(ctx context.Context, categorySlug string, page, pageSize int) ([]dto.BookResponse, int64, error) {
         books, total, err := s.repo.ListByCategory(ctx, categorySlug, page, pageSize)

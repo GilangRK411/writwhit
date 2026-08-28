@@ -116,6 +116,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.DELETE("/api/v1/books/:id", handlers.Book.Delete)
         authGrp.POST("/api/v1/books/:id/cover", handlers.Book.UploadCover)
         authGrp.DELETE("/api/v1/books/:id/cover", handlers.Book.DeleteCover)
+        authGrp.DELETE("/api/v1/books/:id/tags/:slug", handlers.Book.RemoveTag)
 
         // Chapters (mutations).
         authGrp.POST("/api/v1/books/:id/chapters", handlers.Chapter.Create)

@@ -241,6 +241,23 @@ func (h *Handler) Complete(c *gin.Context) {
         utils.OK(c, resp)
 }
 
+// RemoveTag handles DELETE /books/:id/tags/:slug. Requires auth. Removes a
+// single tag from the book. Only the author can remove tags.
+func (h *Handler) RemoveTag(c *gin.Context) {
+        bookID := c.Param("id")
+        tagSlug := c.Param("slug")
+        if bookID == "" || tagSlug == "" {
+                utils.Error(c, utils.ErrBadRequest)
+                return
+        }
+        resp, err := h.svc.RemoveTag(c.Request.Context(), middleware.UserID(c), bookID, tagSlug)
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, resp)
+}
+
 // Search handles GET /books/search?q=<query>. Returns public books whose
 // title or description matches the query.
 func (h *Handler) Search(c *gin.Context) {

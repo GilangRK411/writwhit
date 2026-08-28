@@ -65,6 +65,9 @@ type Repository interface {
         ExistsByTitle(ctx context.Context, authorID, title string, excludeID string) (bool, error)
         // SetCompleted atomically sets is_completed to the given value.
         SetCompleted(ctx context.Context, id string, completed bool) error
+        // RemoveTag deletes the junction table row linking bookID to the tag
+        // identified by tagSlug. Returns ErrNotFound if the link does not exist.
+        RemoveTag(ctx context.Context, bookID, tagSlug string) error
 }
 
 // gormRepository is the production Repository backed by gorm.
@@ -320,6 +323,22 @@ func (r *gormRepository) ExistsByTitle(ctx context.Context, authorID, title stri
 func (r *gormRepository) SetCompleted(ctx context.Context, id string, completed bool) error {
         result := r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
                 UpdateColumn("is_completed", completed)
+        if result.Error != nil {
+                return result.Error
+        }
+        if result.RowsAffected == 0 {
+                return utils.ErrNotFound
+        }
+        return nil
+}
+
+// RemoveTag deletes the junction table row linking bookID to the tag
+// identified by tagSlug. Returns ErrNotFound if the link does not exist.
+func (r *gormRepository) RemoveTag(ctx context.Context, bookID, tagSlug string) error {
+        result := r.db.WithContext(ctx).
+                Table("book_pivot_tags").
+                Where("book_id = ? AND tag_id = (SELECT id FROM book_tags WHERE slug = ? AND deleted_at IS NULL)", bookID, tagSlug).
+                Delete(nil)
         if result.Error != nil {
                 return result.Error
         }

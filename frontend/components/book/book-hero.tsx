@@ -27,8 +27,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { BookStats } from "@/components/book/book-stats";
 import { CharacterListDialog } from "@/components/book/character-list-dialog";
+import { TagEditor } from "@/components/book/tag-editor";
 import { useBookEdit } from "@/hooks/use-book-edit";
 import { useAuthStore } from "@/stores/auth-store";
 import type { BookResponse } from "@/types/api";
@@ -399,6 +410,37 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                   </span>
                 </div>
               </div>
+            )}
+
+            {/* Book status toggle (edit mode only) — ongoing → completed */}
+            {edit.isEditing && (
+              <div className="flex items-center gap-3 rounded-lg border border-zinc-200 dark:border-zinc-800 p-3">
+                <Switch
+                  id="book-completed"
+                  checked={edit.fields.is_completed}
+                  onCheckedChange={(checked) => edit.setField("is_completed", checked)}
+                  disabled={edit.submitting}
+                />
+                <div className="flex flex-col">
+                  <Label htmlFor="book-completed" className="text-sm font-medium cursor-pointer">
+                    {edit.fields.is_completed ? "Completed" : "Ongoing"}
+                  </Label>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {edit.fields.is_completed
+                      ? "This book is marked as finished"
+                      : "Mark as completed when the story is done"}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Tag editor (edit mode only) — search, select, create, delete tags */}
+            {edit.isEditing && (
+              <TagEditor
+                tags={edit.fields.tags}
+                onTagsChange={(tags) => edit.setField("tags", tags)}
+                disabled={edit.submitting}
+              />
             )}
 
             {/* Action buttons row */}
