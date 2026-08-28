@@ -42,6 +42,13 @@ import { CharacterListDialog } from "@/components/book/character-list-dialog";
 import { TagEditor } from "@/components/book/tag-editor";
 import { useBookEdit } from "@/hooks/use-book-edit";
 import { useAuthStore } from "@/stores/auth-store";
+import {
+  getBookLikes,
+  hasLikedBook,
+  likeBook,
+  unlikeBook,
+} from "@/lib/api/likes";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { BookResponse } from "@/types/api";
 
 function categoryList(book: BookResponse): string[] {
@@ -157,25 +164,105 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
     );
   };
 
+  // ── Like functionality ──
+  const queryClient = useQueryClient();
+  const QK_LIKES = ["book-likes", book.id] as const;
+  const QK_LIKED = ["book-liked", book.id] as const;
+
+  // Fetch total like count (public).
+  const { data: likesData } = useQuery({
+    queryKey: QK_LIKES,
+    queryFn: () => getBookLikes(book.id),
+    staleTime: 30 * 1000,
+    retry: 1,
+    throwOnError: false,
+  });
+
+  // Fetch whether current user has liked (auth-only).
+  const { data: likedData } = useQuery({
+    queryKey: QK_LIKED,
+    queryFn: () => hasLikedBook(book.id),
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+    retry: 1,
+    throwOnError: false,
+  });
+
+  const hasLiked = likedData?.liked ?? false;
+  const likeCount = likesData?.count ?? book.like_count ?? 0;
+
+  // Like mutation — optimistic update.
+  const likeMutation = useMutation({
+    mutationFn: () => likeBook(book.id),
+    onMutate: async () => {
+      // Optimistic: set liked=true, count+1 immediately.
+      await queryClient.cancelQueries({ queryKey: QK_LIKED });
+      await queryClient.cancelQueries({ queryKey: QK_LIKES });
+      queryClient.setQueryData(QK_LIKED, { liked: true });
+      queryClient.setQueryData(QK_LIKES, { count: likeCount + 1 });
+    },
+    onError: () => {
+      // Revert on error.
+      queryClient.setQueryData(QK_LIKED, { liked: false });
+      queryClient.setQueryData(QK_LIKES, { count: likeCount });
+      toast.error("Failed to like book.");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QK_LIKES });
+      queryClient.invalidateQueries({ queryKey: QK_LIKED });
+    },
+  });
+
+  // Unlike mutation — optimistic update.
+  const unlikeMutation = useMutation({
+    mutationFn: () => unlikeBook(book.id),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: QK_LIKED });
+      await queryClient.cancelQueries({ queryKey: QK_LIKES });
+      queryClient.setQueryData(QK_LIKED, { liked: false });
+      queryClient.setQueryData(QK_LIKES, { count: Math.max(0, likeCount - 1) });
+    },
+    onError: () => {
+      queryClient.setQueryData(QK_LIKED, { liked: true });
+      queryClient.setQueryData(QK_LIKES, { count: likeCount });
+      toast.error("Failed to unlike book.");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QK_LIKES });
+      queryClient.invalidateQueries({ queryKey: QK_LIKED });
+    },
+  });
+
+  function handleLikeToggle() {
+    if (!isAuthenticated) return; // reader will see Link to /login instead
+    if (hasLiked) {
+      unlikeMutation.mutate();
+    } else {
+      likeMutation.mutate();
+    }
+  }
+
+  const isLikePending = likeMutation.isPending || unlikeMutation.isPending;
+
   const likeButton = !isAuthenticated ? (
     <Button asChild variant="outline" className="hover:-translate-y-0.5 transition-all">
       <Link href="/login">
         <Heart className="h-4 w-4" />
-        Like
+        Like {likeCount > 0 && <span className="ml-1">{likeCount}</span>}
       </Link>
     </Button>
   ) : (
     <Button
-      variant="outline"
-      className="hover:-translate-y-0.5 transition-all"
-      onClick={() =>
-        toast.info("Like is coming soon", {
-          description: "We're still wiring up the engagement backend. Check back shortly.",
-        })
-      }
+      variant={hasLiked ? "default" : "outline"}
+      className={`hover:-translate-y-0.5 transition-all ${
+        hasLiked ? "bg-rose-500 hover:bg-rose-600 text-white border-rose-500" : ""
+      }`}
+      onClick={handleLikeToggle}
+      disabled={isLikePending}
     >
-      <Heart className="h-4 w-4" />
-      Like
+      <Heart className={`h-4 w-4 ${hasLiked ? "fill-current" : ""}`} />
+      {hasLiked ? "Liked" : "Like"}
+      {likeCount > 0 && <span className="ml-1">{likeCount}</span>}
     </Button>
   );
 
