@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, useEffect } from "react";
-import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   BookOpen,
@@ -48,6 +47,7 @@ import {
   likeBook,
   unlikeBook,
 } from "@/lib/api/likes";
+import { ANCHORS, ROUTES, buildUserPath } from "@/lib/router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { BookResponse } from "@/types/api";
 
@@ -61,15 +61,6 @@ function tagList(book: BookResponse): string[] {
   return book.tags.map((t) => (typeof t === "string" ? t : t.name));
 }
 
-/**
- * Resolve the cover styling for the book.
- *
- * - If `book.cover_gradient` is set → use it as Tailwind gradient classes
- * - Else if `book.cover_url` starts with "linear-gradient" → use as CSS
- *   background-image.
- * - Else if `book.cover_url` looks like a URL → use as background-image
- * - Otherwise → default `from-orange-400 to-rose-500` gradient.
- */
 function resolveCover(book: BookResponse): {
   className: string;
   style: React.CSSProperties;
@@ -98,9 +89,7 @@ function resolveCover(book: BookResponse): {
 
 interface BookHeroProps {
   book: BookResponse;
-  /** When true (current user is the book's author), show Edit + Like instead of the reader action row. */
   isAuthor?: boolean;
-  /** Called when edit mode is entered/exited — parent uses this to apply "liquid glass" overlay to other sections. */
   onEditingChange?: (isEditing: boolean) => void;
 }
 
@@ -130,9 +119,6 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
       ? { className: "bg-gradient-to-br from-orange-400 to-rose-500", style: {} }
       : cover;
 
-  // Reader-facing auth-gated actions render as a Link to /login when the
-  // user is logged out. When authenticated, show a Button that surfaces a
-  // "coming soon" toast since the like/bookmark backend endpoints land in Phase 2.
   const renderActionButton = (
     label: string,
     icon: React.ReactNode,
@@ -141,10 +127,10 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
     if (!isAuthenticated) {
       return (
         <Button asChild variant={variant} className="hover:-translate-y-0.5 transition-all">
-          <Link href="/login">
+          <a href={ROUTES.LOGIN}>
             {icon}
             {label}
-          </Link>
+          </a>
         </Button>
       );
     }
@@ -234,7 +220,7 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   });
 
   function handleLikeToggle() {
-    if (!isAuthenticated) return; // reader will see Link to /login instead
+    if (!isAuthenticated) return; 
     if (hasLiked) {
       unlikeMutation.mutate();
     } else {
@@ -246,10 +232,10 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
 
   const likeButton = !isAuthenticated ? (
     <Button asChild variant="outline" className="hover:-translate-y-0.5 transition-all">
-      <Link href="/login">
+      <a href={ROUTES.LOGIN}>
         <Heart className="h-4 w-4" />
         Like {likeCount > 0 && <span className="ml-1">{likeCount}</span>}
-      </Link>
+      </a>
     </Button>
   ) : (
     <Button
@@ -266,10 +252,6 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
     </Button>
   );
 
-  // "Liquid glass" CSS — applied to non-editable areas during edit mode so
-  // they appear frozen/blurred and are non-interactive. Only the editable
-  // fields (cover upload overlay, title input, description textarea,
-  // visibility switch, Cancel/Confirm buttons) remain interactive.
   const glassClass = edit.isEditing
     ? "pointer-events-none select-none blur-[1.5px] opacity-50 grayscale transition-all duration-300"
     : "transition-all duration-300";
@@ -430,15 +412,15 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                 <div className="flex flex-col">
                   <span className="text-xs text-zinc-500 dark:text-zinc-400">by</span>
                   {book.author_username ? (
-                    <Link
-                      href={`/users/${book.author_username}`}
+                    <a
+                      href={buildUserPath(book.author_username)}
                       className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-orange-600 dark:hover:text-orange-500 transition-colors"
                     >
                       {authorDisplayName}
                       <span className="ml-1 font-normal text-zinc-500 dark:text-zinc-400">
                         @{book.author_username}
                       </span>
-                    </Link>
+                    </a>
                   ) : (
                     <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                       {authorDisplayName}
@@ -549,7 +531,7 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                   <>
                     {/* Reader view: Read Now + Bookmark + Like (+ Write Your Own if authed) */}
                     <Button asChild className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all">
-                      <a href="#chapters">
+                      <a href={ANCHORS.BOOK_CHAPTERS}>
                         <BookOpen className="h-4 w-4" />
                         Read Now
                       </a>
@@ -558,10 +540,10 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                     {likeButton}
                     {isAuthenticated && (
                       <Button asChild variant="ghost" className="hover:-translate-y-0.5 transition-all">
-                        <Link href="/">
+                        <a href={ROUTES.HOME}>
                           <PenSquare className="h-4 w-4" />
                           Write Your Own
-                        </Link>
+                        </a>
                       </Button>
                     )}
                   </>
@@ -631,10 +613,6 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   );
 }
 
-/**
- * Tiny helper hook to manage the CharacterListDialog open state — extracted
- * so the main component body stays readable.
- */
 function useCharacterDialogState() {
   const [open, setOpen] = useState(false);
   return { open, setOpen };

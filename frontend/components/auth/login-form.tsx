@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,6 +19,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { login } from "@/lib/api/auth";
+import { ROUTES, navigateToHome } from "@/lib/router";
 import { ApiError } from "@/types/api";
 
 const loginSchema = z.object({
@@ -34,7 +33,6 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginForm() {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -53,7 +51,7 @@ export function LoginForm() {
         password: values.password,
       });
       toast.success("Welcome back to WritWhit!");
-      router.push("/");
+      navigateToHome();
     } catch (err) {
       const message =
         err instanceof ApiError
@@ -172,12 +170,12 @@ export function LoginForm() {
 
         <p className="text-center text-sm text-zinc-500 dark:text-zinc-400 mt-2">
           Don&apos;t have an account?{" "}
-          <Link
-            href="/register"
+          <a
+            href={ROUTES.REGISTER}
             className="font-medium text-orange-600 hover:text-orange-700 dark:text-orange-500 dark:hover:text-orange-400"
           >
             Sign up
-          </Link>
+          </a>
         </p>
       </form>
     </Form>

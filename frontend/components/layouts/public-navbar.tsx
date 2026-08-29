@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription, SheetClose } from "@/components/ui/sheet";
 import { Logo } from "@/components/landing/logo";
 import { ThemeToggle } from "@/components/layouts/theme-toggle";
+import { ROUTES } from "@/lib/router";
 
 export function PublicNavbar() {
   const [open, setOpen] = useState(false);
@@ -32,22 +32,22 @@ export function PublicNavbar() {
 
         {/* Desktop nav */}
         <nav className="hidden md:flex items-center gap-3">
-          <Link
-            href="/"
+          <a
+            href={ROUTES.HOME}
             className="relative px-3 py-2 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-50 transition-colors
             after:absolute after:bottom-1 after:left-3 after:right-3 after:h-0.5 after:w-0 after:bg-orange-500 after:transition-all hover:after:w-[calc(100%-1.5rem)]"
           >
             About Us
-          </Link>
+          </a>
           <Button asChild variant="outline" size="sm" className="border-zinc-300 dark:border-zinc-700">
-            <Link href="/login">Sign In</Link>
+            <a href={ROUTES.LOGIN}>Sign In</a>
           </Button>
           <Button
             asChild
             size="sm"
             className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
           >
-            <Link href="/register">Get Started</Link>
+            <a href={ROUTES.REGISTER}>Get Started</a>
           </Button>
           <ThemeToggle />
         </nav>
@@ -69,16 +69,16 @@ export function PublicNavbar() {
                   <Logo size="md" />
                 </SheetClose>
                 <SheetClose asChild>
-                  <Link
-                    href="/"
+                  <a
+                    href={ROUTES.HOME}
                     className="text-base font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-50 transition-colors py-2"
                   >
                     About Us
-                  </Link>
+                  </a>
                 </SheetClose>
                 <SheetClose asChild>
                   <Button asChild variant="outline" className="w-full border-zinc-300 dark:border-zinc-700">
-                    <Link href="/login">Sign In</Link>
+                    <a href={ROUTES.LOGIN}>Sign In</a>
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>
@@ -86,7 +86,7 @@ export function PublicNavbar() {
                     asChild
                     className="w-full bg-orange-500 hover:bg-orange-600 text-white"
                   >
-                    <Link href="/register">Get Started</Link>
+                    <a href={ROUTES.REGISTER}>Get Started</a>
                   </Button>
                 </SheetClose>
               </div>

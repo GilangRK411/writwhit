@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,6 +19,7 @@ import {
   FormDescription,
 } from "@/components/ui/form";
 import { register as registerApi } from "@/lib/api/auth";
+import { ROUTES, navigateToHome } from "@/lib/router";
 import { ApiError } from "@/types/api";
 
 const USERNAME_RE = /^[a-zA-Z0-9_]+$/;
@@ -82,7 +81,6 @@ function passwordStrength(pwd: string): {
 }
 
 export function RegisterForm() {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -116,7 +114,7 @@ export function RegisterForm() {
         birth_date: values.birth_date,
       });
       toast.success("Welcome to WritWhit! Your account is ready.");
-      router.push("/");
+      navigateToHome();
     } catch (err) {
       const message =
         err instanceof ApiError
@@ -281,12 +279,12 @@ export function RegisterForm() {
 
         <p className="text-center text-sm text-zinc-500 dark:text-zinc-400 mt-2">
           Already have an account?{" "}
-          <Link
-            href="/login"
+          <a
+            href={ROUTES.LOGIN}
             className="font-medium text-orange-600 hover:text-orange-700 dark:text-orange-500 dark:hover:text-orange-400"
           >
             Sign in
-          </Link>
+          </a>
         </p>
       </form>
     </Form>

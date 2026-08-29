@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -22,6 +21,7 @@ import { ChapterCreateDialog } from "@/components/book/chapter-create-dialog";
 import { getBook } from "@/lib/api/books";
 import { listArcsByBook } from "@/lib/api/arcs";
 import { useAuthStore } from "@/stores/auth-store";
+import { ROUTES } from "@/lib/router";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -138,10 +138,10 @@ function BookDetailError({
             variant="ghost"
             className="hover:-translate-y-0.5 transition-all"
           >
-            <Link href="/">
+            <a href={ROUTES.HOME}>
               <ArrowLeft className="h-4 w-4" />
               Back to home
-            </Link>
+            </a>
           </Button>
         </div>
       </div>
@@ -149,18 +149,6 @@ function BookDetailError({
   );
 }
 
-/**
- * Book detail page — single client component (no separate client wrapper).
- *
- * CRITICAL — Next.js 16 case-sensitivity bug:
- * In Next.js 16, the params key for a dynamic route segment like [bookId]
- * may be normalized to LOWERCASE. So `useParams()` returns `{ bookid: "..." }`
- * (lowercase) even though the folder is `[bookId]` (camelCase). We check
- * BOTH casings to handle this — do NOT revert to a single-casing lookup.
- *
- * Debug logging is included — check the browser console (F12 → Console) for
- * [DEBUG] messages to trace where bookId comes from.
- */
 export default function BookDetailPage() {
   // Both casings — Next.js 16 normalizes param keys to lowercase in some setups.
   const params = useParams<{ bookId?: string; bookid?: string }>();
@@ -221,10 +209,6 @@ export default function BookDetailPage() {
   });
 
   // Fetch arcs only when we have a book + the current user is the author.
-  // Arcs are an authoring tool — readers never see them. The fetched list
-  // is passed to ChapterCreateDialog so authors can pick an arc when adding
-  // a chapter. The ArcList component re-fetches the same query internally
-  // via TanStack Query (cached, so no double network call).
   const isAuthor =
     isAuthenticated && !!currentUser && !!book?.user_id && currentUser.id === book.user_id;
 
@@ -236,12 +220,9 @@ export default function BookDetailPage() {
     throwOnError: false,
   });
 
-  // Dialog open states — managed here so the page owns the section headers
-  // and the buttons that open them.
+  // Dialog open states — managed here so the page owns the section headers and the buttons that open them.
   const [arcDialogOpen, setArcDialogOpen] = useState(false);
   const [chapterDialogOpen, setChapterDialogOpen] = useState(false);
-  // Track whether BookHero is in edit mode — when true, the rest of the page
-  // (Table of Contents) gets a "liquid glass" overlay + all actions disabled.
   const [isBookEditing, setIsBookEditing] = useState(false);
 
   if (!isValidBookId || isLoading) {
@@ -275,12 +256,6 @@ export default function BookDetailPage() {
               isAuthor={isAuthor}
               onEditingChange={setIsBookEditing}
             />
-
-            {/* Table of Contents + Comments & Rating — tabbed navigation.
-                Tab 1: Content (chapters + arcs)
-                Tab 2: Comments and Rating (comments list + rating picker)
-                When BookHero is in edit mode, this entire section gets a
-                "liquid glass" overlay + all interactive elements disabled. */}
             <motion.section
               id="chapters"
               initial={{ opacity: 0, y: 12 }}

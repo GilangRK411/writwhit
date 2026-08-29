@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { BookCard } from "@/components/book/book-card";
 import { listBooks } from "@/lib/api/books";
+import { reloadPage } from "@/lib/router";
 import type { BookResponse } from "@/types/api";
 import { ApiError } from "@/types/api";
 
@@ -66,7 +67,7 @@ function ErrorState({ message }: { message: string }) {
         variant="outline"
         size="sm"
         className="mt-2 border-zinc-300 dark:border-zinc-700"
-        onClick={() => window.location.reload()}
+        onClick={() => reloadPage()}
       >
         Retry
       </Button>

@@ -1,16 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { motion } from "framer-motion";
 import { BookOpen, Sparkles, Feather } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ROUTES } from "@/lib/router";
 
 export function CTA() {
   return (
     <section className="relative bg-zinc-50 dark:bg-zinc-900/40 border-t border-zinc-200 dark:border-zinc-800">
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-orange-500 via-orange-600 to-rose-600 px-6 py-16 sm:px-16 sm:py-20 text-center shadow-lg">
-          {/* decorative gradient blobs */}
           <div
             aria-hidden
             className="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-white/10 blur-3xl"
@@ -19,8 +18,6 @@ export function CTA() {
             aria-hidden
             className="absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-rose-300/20 blur-3xl"
           />
-
-          {/* floating decorative icons inside the panel */}
           <motion.div
             aria-hidden
             className="absolute top-10 left-[12%] text-white/10"
@@ -59,11 +56,9 @@ export function CTA() {
               size="lg"
               className="bg-white text-orange-600 hover:bg-orange-50 shadow-sm hover:shadow-lg hover:scale-105 transition-all"
             >
-              <Link href="/register">Get Started for Free</Link>
+              <a href={ROUTES.REGISTER}>Get Started for Free</a>
             </Button>
           </div>
-
-          {/* Decorative wave at bottom of panel */}
           <svg
             aria-hidden="true"
             className="absolute bottom-0 left-0 w-full text-white/10"

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Heart, Star, BookOpen, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { buildBookPath, buildUserPath } from "@/lib/router";
 import type { BookResponse } from "@/types/api";
 
 function formatNumber(n?: number) {
@@ -22,11 +22,7 @@ function tagList(book: BookResponse): string[] {
 }
 
 export function BookCard({ book }: { book: BookResponse }) {
-  // Resolve cover styling — same logic as book-hero.tsx resolveCover().
-  // 1. cover_gradient set → use as Tailwind gradient classes
-  // 2. cover_url starts with "linear-gradient" → use as CSS background-image
-  // 3. cover_url looks like a URL → use as url(...) background-image
-  // 4. neither → default orange gradient fallback
+  
   let coverClassName = "bg-gradient-to-br from-orange-400 to-rose-500";
   let coverStyle: React.CSSProperties = {};
 
@@ -49,10 +45,7 @@ export function BookCard({ book }: { book: BookResponse }) {
 
   const categories = categoryList(book);
   const tags = tagList(book).slice(0, 3);
-
-  // Defensive: if book.id is missing (e.g. backend returned a book without an
-  // id field), don't link to /books/undefined — link to # (no-op) + log warning.
-  const bookHref = book.id ? `/books/${book.id}` : "#";
+  const bookHref = book.id ? buildBookPath(book.id) : "#";
   if (!book.id) {
     console.warn("[BookCard] Book missing id field:", JSON.stringify(book.title || book));
   }
@@ -60,7 +53,7 @@ export function BookCard({ book }: { book: BookResponse }) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:shadow-xl hover:shadow-zinc-900/10 dark:hover:shadow-black/30 hover:border-orange-200 dark:hover:border-orange-900/50 hover:-translate-y-1 transition-all duration-300">
       {/* Cover — clicking anywhere on the cover or the title navigates to the book detail page */}
-      <Link href={bookHref} className="block" aria-label={`Open ${book.title}`}>
+      <a href={bookHref} className="block" aria-label={`Open ${book.title}`}>
         <div className="relative aspect-[3/4] w-full overflow-hidden">
           {/* Cover background — gradient or image URL */}
           <div
@@ -91,18 +84,18 @@ export function BookCard({ book }: { book: BookResponse }) {
             </h3>
           </div>
         </div>
-      </Link>
+      </a>
 
       {/* Body */}
       <div className="flex flex-col gap-2 p-4 flex-1">
         <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
           <span>by</span>
-          <Link
-            href={book.author_username ? `/users/${book.author_username}` : bookHref}
+          <a
+            href={book.author_username ? buildUserPath(book.author_username) : bookHref}
             className="font-medium text-zinc-700 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-500 transition-colors"
           >
             {book.author_name || book.author_username || "Unknown"}
-          </Link>
+          </a>
         </div>
 
         {book.description && (

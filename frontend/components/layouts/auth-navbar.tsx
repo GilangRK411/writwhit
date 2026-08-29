@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Menu,
   Search,
@@ -30,9 +28,9 @@ import { Logo } from "@/components/landing/logo";
 import { ThemeToggle } from "@/components/layouts/theme-toggle";
 import { useAuthStore } from "@/stores/auth-store";
 import { logout } from "@/lib/api/auth";
+import { ROUTES, navigateToHome } from "@/lib/router";
 
 export function AuthNavbar() {
-  const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -47,10 +45,9 @@ export function AuthNavbar() {
   const displayName = user?.display_name || user?.username || "User";
   const initials = displayName.slice(0, 2).toUpperCase();
 
-  function handleLogout() {
-    logout();
-    router.push("/");
-    router.refresh();
+  async function handleLogout() {
+    await logout();
+    navigateToHome();
   }
 
   return (
@@ -82,10 +79,10 @@ export function AuthNavbar() {
             size="sm"
             className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
           >
-            <Link href="/">
+            <a href={ROUTES.HOME}>
               <PenSquare className="h-4 w-4" />
               Create Book
-            </Link>
+            </a>
           </Button>
 
           <Button
@@ -196,10 +193,10 @@ export function AuthNavbar() {
                     asChild
                     className="w-full bg-orange-500 hover:bg-orange-600 text-white"
                   >
-                    <Link href="/">
+                    <a href={ROUTES.HOME}>
                       <PenSquare className="h-4 w-4" />
                       Create Book
-                    </Link>
+                    </a>
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>

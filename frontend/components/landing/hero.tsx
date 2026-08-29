@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
 import { BookOpen, Sparkles, Feather, PenLine, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/landing/logo";
 import { DotGridPattern } from "@/components/landing/patterns";
+import { ROUTES } from "@/lib/router";
 
 // MARKETING_STATS: illustrative figures — replace with real counts when backend is wired.
 const STATS = [
@@ -110,7 +110,7 @@ export function Hero() {
               size="lg"
               className="bg-orange-500 hover:bg-orange-600 text-white shadow-sm hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/20 active:translate-y-0 transition-all"
             >
-              <Link href="/register">Get Started</Link>
+              <a href={ROUTES.REGISTER}>Get Started</a>
             </Button>
             <Button
               asChild
@@ -118,7 +118,7 @@ export function Hero() {
               variant="outline"
               className="border-zinc-300 dark:border-zinc-700 hover:border-orange-300 hover:text-orange-600 dark:hover:text-orange-400 transition-all"
             >
-              <Link href="/">Browse Books</Link>
+              <a href={ROUTES.HOME}>Browse Books</a>
             </Button>
           </motion.div>
 

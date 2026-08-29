@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
+import { buildChapterPath } from "@/lib/router";
 import {
   AlertCircle,
   ChevronUp,
@@ -92,12 +92,6 @@ function formatDate(iso?: string | null) {
   }
 }
 
-/**
- * Status badge for a chapter row.
- * - Published → emerald
- * - Draft → zinc
- * - Archived → rose
- */
 function StatusBadge({ status }: { status?: ChapterStatus | string }) {
   if (!status) return null;
   const s = String(status).toLowerCase();
@@ -170,17 +164,17 @@ function ChapterRow({
     >
       <div className="group flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors">
         {/* Order number — clickable, navigates to chapter */}
-        <Link
-          href={`/chapters/${chapter.id}`}
+        <a
+          href={buildChapterPath(chapter.id)}
           className="shrink-0 flex flex-col items-center justify-center w-10 sm:w-12 h-10 sm:h-12 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 group-hover:bg-orange-100 dark:group-hover:bg-orange-500/15 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors font-semibold text-xs sm:text-sm no-underline"
           aria-label={`Open ${chapter.title}`}
         >
           {String(chapter.order ?? index + 1).padStart(2, "0")}
-        </Link>
+        </a>
 
         {/* Title + meta — clickable, navigates to chapter */}
-        <Link
-          href={`/chapters/${chapter.id}`}
+        <a
+          href={buildChapterPath(chapter.id)}
           className="flex-1 min-w-0 flex flex-col gap-0.5 no-underline"
           aria-label={`Open ${chapter.title}`}
         >
@@ -207,7 +201,7 @@ function ChapterRow({
               </span>
             )}
           </div>
-        </Link>
+        </a>
 
         {/* Upvotes — NOT clickable (display only) */}
         <div className="shrink-0 flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors min-w-[3rem] pointer-events-none">
@@ -370,11 +364,6 @@ function EmptyState() {
   );
 }
 
-/**
- * A collapsible arc group. Shows the arc header (colored dot + title +
- * description + chapter count badge + chevron + author-only edit/delete
- * buttons). When expanded, shows the chapters belonging to this arc.
- */
 function ArcGroup({
   arc,
   chapters,
@@ -503,10 +492,6 @@ function ArcGroup({
   );
 }
 
-/**
- * Standalone chapters section — chapters without an arc_id. Rendered as a
- * flat list (no collapsible wrapper, since there's no arc to group by).
- */
 function StandaloneChapters({
   chapters,
   isAuthor = false,
@@ -627,8 +612,6 @@ export function ChapterList({
   const sortedArcs = (arcs ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
   // Group chapters by arc_id.
-  // - arcChapters: Map<arc_id, ChapterResponse[]>
-  // - standalone: chapters with arc_id === null/undefined/"" (no arc)
   const arcChapters = new Map<string, ChapterResponse[]>();
   const standalone: ChapterResponse[] = [];
 
@@ -707,10 +690,7 @@ export function ChapterList({
     }
   };
 
-  // Set chapter status handler (author only) — calls PATCH /chapters/:id
-  // with body { status: "draft" | "published" | "archived" }.
   const handleSetChapterStatus = async (chapter: ChapterResponse, status: string) => {
-    // Skip if the status is already the same — no-op.
     if (String(chapter.status ?? "draft") === status) return;
     setUpdatingStatus(true);
     try {

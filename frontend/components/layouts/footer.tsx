@@ -1,59 +1,56 @@
 "use client";
 
-import Link from "next/link";
 import { Twitter, Github, Instagram } from "lucide-react";
 import { Logo } from "@/components/landing/logo";
 import { DotGridPattern } from "@/components/landing/patterns";
+import { ROUTES } from "@/lib/router";
 
 const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Product",
     links: [
-      { label: "Browse", href: "/" },
-      { label: "Categories", href: "/" },
-      { label: "Tags", href: "/" },
-      { label: "Create", href: "/register" },
+      { label: "Browse", href: ROUTES.HOME },
+      { label: "Categories", href: ROUTES.HOME },
+      { label: "Tags", href: ROUTES.HOME },
+      { label: "Create", href: ROUTES.REGISTER },
     ],
   },
   {
     title: "Company",
     links: [
-      { label: "About", href: "/" },
-      { label: "Contact", href: "/" },
-      { label: "Careers", href: "/" },
-      { label: "Blog", href: "/" },
+      { label: "About", href: ROUTES.HOME },
+      { label: "Contact", href: ROUTES.HOME },
+      { label: "Careers", href: ROUTES.HOME },
+      { label: "Blog", href: ROUTES.HOME },
     ],
   },
   {
     title: "Resources",
     links: [
-      { label: "Help Center", href: "/" },
-      { label: "Privacy", href: "/" },
-      { label: "Terms", href: "/" },
-      { label: "API", href: "/" },
+      { label: "Help Center", href: ROUTES.HOME },
+      { label: "Privacy", href: ROUTES.HOME },
+      { label: "Terms", href: ROUTES.HOME },
+      { label: "API", href: ROUTES.HOME },
     ],
   },
 ];
 
 const SOCIALS = [
-  { icon: Twitter, label: "Twitter", href: "/" },
-  { icon: Github, label: "GitHub", href: "/" },
-  { icon: Instagram, label: "Instagram", href: "/" },
+  { icon: Twitter, label: "Twitter", href: ROUTES.HOME },
+  { icon: Github, label: "GitHub", href: ROUTES.HOME },
+  { icon: Instagram, label: "Instagram", href: ROUTES.HOME },
 ];
 
 export function Footer() {
   return (
     <footer className="mt-auto relative bg-zinc-950 text-zinc-400">
-      {/* Top gradient border */}
       <div
         aria-hidden
         className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-orange-500 via-orange-400 to-orange-600"
       />
-      {/* Dot grid pattern at low opacity over the dark footer */}
       <DotGridPattern className="text-zinc-800/60" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 pt-14">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 lg:gap-12">
-          {/* Brand column */}
           <div className="col-span-2 md:col-span-1">
             <Logo size="sm" onDark />
             <p className="mt-4 text-sm text-zinc-500 leading-relaxed max-w-xs">
@@ -69,12 +66,12 @@ export function Footer() {
               <ul className="mt-4 space-y-2">
                 {col.links.map((link) => (
                   <li key={link.label}>
-                    <Link
+                    <a
                       href={link.href}
                       className="text-sm text-zinc-400 hover:text-orange-500 transition-colors"
                     >
                       {link.label}
-                    </Link>
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -88,14 +85,14 @@ export function Footer() {
           </p>
           <div className="flex items-center gap-1">
             {SOCIALS.map((social) => (
-              <Link
+              <a
                 key={social.label}
                 href={social.href}
                 aria-label={social.label}
                 className="text-zinc-500 hover:text-orange-400 hover:bg-zinc-800 rounded-full p-2 transition-colors"
               >
                 <social.icon className="h-5 w-5" />
-              </Link>
+              </a>
             ))}
           </div>
         </div>

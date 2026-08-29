@@ -1,22 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
+import { ROUTES } from "@/lib/router";
 
 interface LogoProps {
   variant?: "full" | "icon";
   size?: "sm" | "md" | "lg";
   className?: string;
-  /** Force light text color (for dark backgrounds like the footer). */
   onDark?: boolean;
 }
 
-/**
- * Size map for the logo. `px` is the rendered icon dimensions (square).
- * The image is displayed with object-contain so non-square source PNGs keep
- * their aspect ratio without distortion.
- */
 const SIZE_MAP: Record<
   NonNullable<LogoProps["size"]>,
   { px: number; text: string; gap: string }
@@ -26,13 +20,6 @@ const SIZE_MAP: Record<
   lg: { px: 56, text: "text-3xl", gap: "gap-3" },
 };
 
-/**
- * Logo image source — root-relative URL that resolves to a file in the
- * `/public` directory. Place your logo file at:
- *   public/icon/whirwhit.png
- * and it will be picked up automatically. Recommended: square PNG with
- * transparent background, 128×128 or larger (the component scales it down).
- */
 const LOGO_SRC = "/icon/whirwhit.png";
 
 export function Logo({
@@ -59,8 +46,8 @@ export function Logo({
   }
 
   return (
-    <Link
-      href="/"
+    <a
+      href={ROUTES.HOME}
       className={cn(
         "inline-flex items-center font-bold tracking-tight",
         s.gap,
@@ -72,6 +59,6 @@ export function Logo({
     >
       {icon}
       <span>WritWhit</span>
-    </Link>
+    </a>
   );
 }

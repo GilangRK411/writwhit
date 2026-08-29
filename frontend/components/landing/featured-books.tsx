@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, BookOpen } from "lucide-react";
 import { BookCard } from "@/components/book/book-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listBooks } from "@/lib/api/books";
+import { ROUTES } from "@/lib/router";
 import type { BookResponse } from "@/types/api";
 import { ApiError } from "@/types/api";
 
@@ -98,12 +98,12 @@ export function FeaturedBooks() {
               A taste of what readers are loving on WritWhit right now.
             </p>
           </div>
-          <Link
-            href="/"
+          <a
+            href={ROUTES.HOME}
             className="text-orange-600 hover:text-orange-700 dark:text-orange-500 dark:hover:text-orange-400 font-medium text-sm"
           >
             Browse all books →
-          </Link>
+          </a>
         </div>
 
         {isLoading ? (
