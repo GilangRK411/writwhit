@@ -3,8 +3,6 @@
 // to talk to the API without having to hand-roll JSON encoding, CSRF token
 // management, auth-header injection and error-envelope unwrapping.
 //
-// Filename note: the file is named cilent.go (typo preserved from the
-// original rar archive); the package name is `api` (correct).
 //
 // Usage:
 //

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, useCallback } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { MessageSquare, Loader2, Send, Inbox, AlertCircle } from "lucide-react";
+import { MessageSquare, Loader2, Send, Inbox, AlertCircle, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { listCommentsByBook, createComment } from "@/lib/api/comments";
 import { useAuthStore } from "@/stores/auth-store";
 import { CommentItem } from "@/components/book/comment-item";
-import { ApiError, type BookCommentResponse } from "@/types/api";
+import { ApiError } from "@/types/api";
 
 interface CommentListProps {
   bookId: string;
@@ -19,15 +19,15 @@ interface CommentListProps {
 
 const QK_COMMENTS = (bookId: string) => ["book-comments", bookId] as const;
 const COMMENTS_STALE_TIME = 2 * 60 * 1000;
-const COMMENTS_PAGE_SIZE = 20;
+const TOP_LEVEL_PAGE_SIZE = 15;
 
 function CommentListSkeleton() {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <Skeleton className="h-8 w-8 rounded-full shrink-0" />
-          <div className="flex-1 flex flex-col gap-2">
+        <div key={i} className="flex items-start gap-3">
+          <Skeleton className="h-9 w-9 rounded-full shrink-0" />
+          <div className="flex-1 flex flex-col gap-2 py-1">
             <Skeleton className="h-3 w-24" />
             <Skeleton className="h-3 w-full" />
             <Skeleton className="h-3 w-3/4" />
@@ -42,29 +42,47 @@ export function CommentList({ bookId }: CommentListProps) {
   const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [content, setContent] = useState("");
+  const [replyTotals, setReplyTotals] = useState<Record<string, number>>({});
   const queryClient = useQueryClient();
 
-  // ── Query: fetch top-level comments (parent_id IS NULL) ──
-  // Backend returns ONLY top-level comments. Replies are fetched lazily
-  // per top-level comment via /replies endpoint (handled in CommentItem).
+  const handleRepliesCountChange = useCallback(
+    (commentId: string, count: number) => {
+      setReplyTotals((prev) =>
+        prev[commentId] === count ? prev : { ...prev, [commentId]: count }
+      );
+    },
+    []
+  );
+
   const {
     data,
     isLoading,
     isError,
     error,
     refetch,
-  } = useQuery({
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
     queryKey: QK_COMMENTS(bookId),
-    queryFn: () => listCommentsByBook(bookId, 1, COMMENTS_PAGE_SIZE),
+    queryFn: ({ pageParam }) =>
+      listCommentsByBook(bookId, pageParam, TOP_LEVEL_PAGE_SIZE),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.page < lastPage.total_pages ? lastPage.page + 1 : undefined,
     staleTime: COMMENTS_STALE_TIME,
     retry: 1,
     throwOnError: false,
   });
 
-  // Top-level comments = all items (backend filters parent_id IS NULL).
-  const topLevelComments = data?.items ?? [];
+  const topLevelComments = data?.pages.flatMap((p) => p.items) ?? [];
+  const totalLoadedReplies = Object.values(replyTotals).reduce(
+    (sum, n) => sum + n,
+    0
+  );
+  const totalCommentCount = topLevelComments.length + totalLoadedReplies;
 
-  // ── Mutation: create comment ──
+  // ── Mutation: create top-level comment ──
   const createMutation = useMutation({
     mutationFn: (text: string) => createComment(bookId, { content: text }),
     onSuccess: () => {
@@ -91,22 +109,22 @@ export function CommentList({ bookId }: CommentListProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Section header */}
+      {/* Section header — count includes top-level + ALL loaded replies */}
       <div className="flex items-center gap-2">
         <MessageSquare className="h-4 w-4 text-orange-500" />
         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
           Comments
         </h3>
-        {topLevelComments.length > 0 && (
+        {totalCommentCount > 0 && (
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            ({topLevelComments.length})
+            ({totalCommentCount})
           </span>
         )}
       </div>
 
       {/* Write comment form (auth-only) */}
       {isAuthenticated ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
+        <div className="flex flex-col gap-2">
           <Textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -178,7 +196,7 @@ export function CommentList({ bookId }: CommentListProps) {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-4">
           {topLevelComments.map((comment) => (
             <motion.div
               key={comment.id}
@@ -192,10 +210,30 @@ export function CommentList({ bookId }: CommentListProps) {
                 currentUserId={user?.id}
                 isAuthenticated={isAuthenticated}
                 depth={0}
-                maxDepth={50}
+                onRepliesCountChange={handleRepliesCountChange}
               />
             </motion.div>
           ))}
+
+          {/* Load more top-level comments (infinite pagination) */}
+          {hasNextPage && (
+            <div className="flex justify-center pt-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400"
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
+              >
+                {isFetchingNextPage ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+                Load more comments
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

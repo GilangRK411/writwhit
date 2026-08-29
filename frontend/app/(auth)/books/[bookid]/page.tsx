@@ -158,28 +158,12 @@ export default function BookDetailPage() {
   const currentUser = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
-  // Debug logging — helps identify the source of undefined bookId.
-  console.log("[DEBUG] BookDetailPage:", {
-    paramsBookId: params?.bookId,
-    paramsbookid: params?.bookid,
-    finalBookId: bookId,
-    isAuthenticated,
-    currentUserId: currentUser?.id,
-  });
-
   // Defensive guard — don't fire the query if bookId is missing or invalid.
   const isValidBookId =
     Boolean(bookId) &&
     bookId !== "undefined" &&
     bookId !== "null" &&
     bookId !== "";
-
-  console.log(
-    "[DEBUG] isValidBookId:",
-    isValidBookId,
-    "— will query fire?",
-    isValidBookId
-  );
 
   const {
     data: book,
@@ -190,22 +174,11 @@ export default function BookDetailPage() {
   } = useQuery({
     queryKey: ["book", bookId],
     queryFn: () => {
-      console.log(
-        "[DEBUG] queryFn EXECUTED — calling getBook with bookId:",
-        bookId
-      );
       return getBook(bookId);
     },
     enabled: isValidBookId,
     retry: 1,
     throwOnError: false,
-  });
-
-  console.log("[DEBUG] Query state:", {
-    isLoading,
-    isError,
-    hasData: !!book,
-    bookId,
   });
 
   // Fetch arcs only when we have a book + the current user is the author.

@@ -1,8 +1,7 @@
 "use client";
 
-import { memo, useState, useMemo } from "react";
+import { memo, useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
 import { Reply, Trash2, Loader2, ChevronDown, ChevronUp, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -12,16 +11,26 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { listReplies, createComment, deleteComment } from "@/lib/api/comments";
 import { ApiError, type BookCommentResponse } from "@/types/api";
 
-// Query keys — centralised for targeted invalidation.
 const QK_COMMENTS = (bookId: string) => ["book-comments", bookId] as const;
 const QK_REPLIES = (bookId: string, commentId: string) =>
   ["comment-replies", bookId, commentId] as const;
 
-// Cache time — 5 minutes. Once replies are fetched for a comment, they stay
-// cached. Re-expanding the same comment doesn't re-fetch. Only mutations
-// (new reply, delete) invalidate + refetch.
 const REPLIES_STALE_TIME = 5 * 60 * 1000;
-const REPLIES_PAGE_SIZE = 20;
+const REPLIES_PAGE_SIZE = 500;
+
+// Per-depth display limit for the DIRECT children of a comment whose own
+// depth is `d`. Index = the comment's own depth; value = how many of its
+// direct children are shown before a "Load more" button appears.
+//   depth 0 (top-level) → children are depth-1 replies → show 10
+//   depth 1             → children are depth-2 replies → show 5
+//   depth 2             → children are depth-3 replies → show 5
+//   depth 3 (max depth) → no children possible (backend caps depth at 3)
+//                          → value unused
+const REPLY_DISPLAY_LIMITS = [10, 5, 5, 5];
+
+function getReplyDisplayLimit(depth: number): number {
+  return REPLY_DISPLAY_LIMITS[depth] ?? 5;
+}
 
 function formatRelativeTime(iso?: string) {
   if (!iso) return "";
@@ -54,13 +63,6 @@ function userInitials(userId: string) {
  * Build a reply tree from a flat list of ALL descendant replies (returned
  * by the backend's recursive CTE in ListReplies).
  *
- * The backend returns ALL descendants (direct children + nested replies
- * of replies) as a flat array. We group them by `parent_id` into a Map
- * so each CommentItem can look up its direct children in O(1).
- *
- * The root comment's ID is NOT in the flat list — it's the parent whose
- * replies we fetched. So the first level of children have `parent_id`
- * equal to the root comment's ID.
  */
 function buildReplyTree(
   replies: BookCommentResponse[]
@@ -84,11 +86,8 @@ interface CommentItemProps {
   currentUserId?: string;
   isAuthenticated: boolean;
   depth?: number;
-  maxDepth?: number;
-  /** Pre-built reply tree from parent's /replies fetch.
-   *  Only passed to NESTED replies (depth > 0) — top-level comments build
-   *  their own tree from their own /replies fetch. */
   replyTree?: Map<string, BookCommentResponse[]>;
+  onRepliesCountChange?: (commentId: string, count: number) => void;
 }
 
 function CommentItemInner({
@@ -97,30 +96,23 @@ function CommentItemInner({
   currentUserId,
   isAuthenticated,
   depth = 0,
-  maxDepth = 50,
   replyTree: parentReplyTree,
+  onRepliesCountChange,
 }: CommentItemProps) {
   const isOwner = Boolean(currentUserId && comment.user_id === currentUserId);
   const [showReplyForm, setShowReplyForm] = useState(false);
   const [replyContent, setReplyContent] = useState("");
-  // Auto-expand nested replies if they have children in the parent's tree.
-  // For depth 0 (top-level), start expanded. For depth > 0 (nested), check
-  // if the parent's replyTree has children for this comment — if yes, expand.
-  // This avoids setState-in-effect by computing the initial state directly.
   const hasNestedChildren =
     depth > 0 && (parentReplyTree?.get(comment.id)?.length ?? 0) > 0;
-  const [showReplies, setShowReplies] = useState(depth === 0 || hasNestedChildren);
-  const queryClient = useQueryClient();
+  const [showReplies, setShowReplies] = useState(
+    depth === 0 || hasNestedChildren
+  );
 
-  // ── Lazy Query: fetch replies ONLY when user expands ──
-  // `enabled: showReplies` gates the fetch — if showReplies is false, NO
-  // network call is made. Once expanded, the result is cached for
-  // REPLIES_STALE_TIME (5 min) — re-expanding doesn't re-fetch.
-  //
-  // Only TOP-LEVEL comments (depth === 0) fetch replies. Nested replies
-  // (depth > 0) use the tree built by their parent's reply fetch — the
-  // backend's recursive CTE returns ALL descendants in ONE call per
-  // top-level comment.
+  const [visibleReplies, setVisibleReplies] = useState(() =>
+    getReplyDisplayLimit(depth)
+  );
+
+  const queryClient = useQueryClient();
   const shouldFetchReplies = depth === 0 && showReplies;
 
   const {
@@ -136,42 +128,41 @@ function CommentItemInner({
     throwOnError: false,
   });
 
-  // Build the reply tree from the flat list of ALL descendants.
-  // For top-level comments: built from the /replies API response.
-  // For nested replies: NOT used (they get children from parent's tree).
+  // Report loaded descendant count up to the list (depth-0 only) so the section header can show top-level + replies total.
+  useEffect(() => {
+    if (depth === 0 && onRepliesCountChange) {
+      onRepliesCountChange(comment.id, repliesData?.items.length ?? 0);
+    }
+  }, [depth, comment.id, repliesData, onRepliesCountChange]);
+
   const replyTree = useMemo(
     () => buildReplyTree(repliesData?.items ?? []),
     [repliesData]
   );
 
   // Direct children of THIS comment.
-  // Top-level (depth=0): from this comment's /replies fetch (local tree).
-  // Nested (depth>0): from the parent's replyTree prop (shared, no fetch).
   const directReplies =
     depth === 0
       ? replyTree.get(comment.id) ?? []
       : parentReplyTree?.get(comment.id) ?? [];
+
+  // The slice currently visible (display pagination).
+  const visibleDirectReplies = directReplies.slice(0, visibleReplies);
+  const hiddenCount = Math.max(0, directReplies.length - visibleReplies);
+  const nextBatch = Math.min(getReplyDisplayLimit(depth), hiddenCount);
 
   // ── Mutation: post reply ──
   const replyMutation = useMutation({
     mutationFn: (text: string) =>
       createComment(bookId, { content: text, parent_id: comment.id }),
     onSuccess: () => {
-      // Invalidate the top-level comments query (for new top-level comments)
-      // AND this comment's replies query (for new replies).
-      if (depth === 0) {
-        queryClient.invalidateQueries({ queryKey: QK_REPLIES(bookId, comment.id) });
-      } else {
-        // For nested replies, invalidate the ROOT comment's replies query.
-        // The root is the top-level comment (depth=0) whose /replies fetch
-        // contains all descendants. We need to find the root — but we don't
-        // have it here. Instead, invalidate the top-level comments query
-        // which will cause a refetch of the entire tree.
-        queryClient.invalidateQueries({ queryKey: QK_COMMENTS(bookId) });
-      }
+      queryClient.invalidateQueries({
+        queryKey: ["comment-replies", bookId],
+      });
       setReplyContent("");
       setShowReplyForm(false);
       setShowReplies(true);
+      setVisibleReplies((c) => c + 1);
       toast.success("Reply posted");
     },
     onError: (err) => {
@@ -195,9 +186,10 @@ function CommentItemInner({
   const deleteMutation = useMutation({
     mutationFn: () => deleteComment(bookId, comment.id),
     onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["comment-replies", bookId],
+      });
       if (depth === 0) {
-        queryClient.invalidateQueries({ queryKey: QK_COMMENTS(bookId) });
-      } else {
         queryClient.invalidateQueries({ queryKey: QK_COMMENTS(bookId) });
       }
       toast.success("Comment deleted");
@@ -214,22 +206,18 @@ function CommentItemInner({
   });
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-      className={`flex flex-col gap-2 ${depth > 0 ? "ml-6 sm:ml-10" : ""}`}
-    >
-      <div className="flex items-start gap-3 p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+    <div className="flex flex-col gap-2">
+      {/* Comment row */}
+      <div className="flex items-start gap-3 rounded-md -mx-1.5 px-1.5 py-1.5 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
         {/* Avatar */}
-        <Avatar className="h-8 w-8 shrink-0">
-          <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[10px] font-semibold">
+        <Avatar className="h-9 w-9 shrink-0">
+          <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[11px] font-semibold">
             {userInitials(comment.user_id)}
           </AvatarFallback>
         </Avatar>
 
         {/* Comment body */}
-        <div className="flex-1 min-w-0 flex flex-col gap-1">
+        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
           <div className="flex items-center gap-2 flex-wrap text-xs">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">
               {isOwner ? "You" : "User"}
@@ -242,8 +230,7 @@ function CommentItemInner({
             {comment.content}
           </p>
 
-          {/* Actions */}
-          <div className="flex items-center gap-2 mt-1">
+          <div className="flex items-center gap-1 mt-0.5">
             {isAuthenticated && (
               <Button
                 size="sm"
@@ -272,12 +259,7 @@ function CommentItemInner({
                 Delete
               </Button>
             )}
-            {/* Show replies toggle — only for top-level comments that
-                have replies (or might have — we show the toggle, fetch
-                happens on expand). For nested replies, the toggle only
-                shows if they have children in the tree from the parent's
-                fetch. */}
-            {depth === 0 && (
+            {directReplies.length > 0 && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -290,7 +272,8 @@ function CommentItemInner({
                 ) : (
                   <ChevronDown className="h-3 w-3" />
                 )}
-                {showReplies ? "Hide replies" : "Show replies"}
+                {showReplies ? "Hide" : "Show"} {directReplies.length}{" "}
+                {directReplies.length === 1 ? "reply" : "replies"}
               </Button>
             )}
           </div>
@@ -338,19 +321,14 @@ function CommentItemInner({
         </div>
       </div>
 
-      {/* Replies — rendered from the appropriate tree source:
-          - Top-level (depth=0): from this comment's /replies fetch (local).
-          - Nested (depth>0): from the parent's replyTree prop (shared).
-          Only top-level fetches; nested items read from the shared tree.
-          The toggle button is only shown for top-level comments. */}
-      {showReplies && depth < maxDepth && directReplies.length > 0 && (
-        <div className="flex flex-col gap-2 mt-1">
+      {showReplies && directReplies.length > 0 && (
+        <div className="relative ml-4 sm:ml-5 pl-4 sm:pl-5 border-l border-zinc-200 dark:border-zinc-800 flex flex-col gap-2">
           {repliesLoading && depth === 0 && (
             <>
               {Array.from({ length: 2 }).map((_, i) => (
-                <div key={i} className="flex items-start gap-3 p-3 ml-6 sm:ml-10">
+                <div key={i} className="flex items-start gap-3">
                   <Skeleton className="h-8 w-8 rounded-full shrink-0" />
-                  <div className="flex-1 flex flex-col gap-2">
+                  <div className="flex-1 flex flex-col gap-2 py-1">
                     <Skeleton className="h-3 w-24" />
                     <Skeleton className="h-3 w-full" />
                   </div>
@@ -359,11 +337,11 @@ function CommentItemInner({
             </>
           )}
           {repliesError && depth === 0 && (
-            <p className="text-xs text-zinc-400 dark:text-zinc-500 ml-6 sm:ml-10">
+            <p className="text-xs text-zinc-400 dark:text-zinc-500">
               Couldn&apos;t load replies.
             </p>
           )}
-          {directReplies.map((reply) => (
+          {visibleDirectReplies.map((reply) => (
             <CommentItem
               key={reply.id}
               bookId={bookId}
@@ -371,17 +349,26 @@ function CommentItemInner({
               currentUserId={currentUserId}
               isAuthenticated={isAuthenticated}
               depth={depth + 1}
-              maxDepth={maxDepth}
               replyTree={depth === 0 ? replyTree : parentReplyTree}
             />
           ))}
+
+          {hiddenCount > 0 && (
+            <Button
+              variant="link"
+              size="sm"
+              className="self-start h-7 px-2 text-xs font-medium text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400"
+              onClick={() =>
+                setVisibleReplies((c) => c + nextBatch)
+              }
+            >
+              Load {nextBatch} more {nextBatch === 1 ? "reply" : "replies"}
+            </Button>
+          )}
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }
 
-/**
- * Memoized CommentItem — prevents unnecessary re-renders.
- */
 export const CommentItem = memo(CommentItemInner);

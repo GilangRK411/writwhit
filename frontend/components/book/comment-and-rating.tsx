@@ -11,10 +11,6 @@ interface CommentsAndRatingProps {
 /**
  * Combined Comments + Rating section — rendered inside the "Comments & Rating"
  * tab on the book detail page.
- *
- * Layout (top to bottom):
- *   1. Comments list (with inline write-comment form for authed users)
- *   2. Rating section (interactive star picker for authed users + average display)
  */
 export function CommentsAndRating({ bookId }: CommentsAndRatingProps) {
   return (

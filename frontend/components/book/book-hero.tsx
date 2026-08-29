@@ -17,6 +17,7 @@ import {
   Upload,
   Trash2,
   ImageIcon,
+  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,6 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const cover = resolveCover(book);
   const characterDialogOpen = useCharacterDialogState();
 
-  // Notify parent when edit mode changes (for liquid glass overlay on other sections).
   useEffect(() => {
     onEditingChange?.(edit.isEditing);
   }, [edit.isEditing, onEditingChange]);
@@ -111,7 +111,6 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const authorDisplayName = book.author_name || book.author_username || "Unknown";
   const authorInitials = authorDisplayName.slice(0, 2).toUpperCase();
 
-  // Cover preview during edit mode — use the pending upload preview if set.
   const displayCover =
     edit.isEditing && edit.coverPreview
       ? { className: "", style: { backgroundImage: `url(${edit.coverPreview})`, backgroundSize: "cover", backgroundPosition: "center" } }
@@ -457,6 +456,39 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                   {book.description}
                 </p>
               )
+            )}
+            
+            {/* Adult mode toggle (edit mode only) */}
+            {edit.isEditing && (
+              <div className="flex flex-col gap-2 rounded-lg border border-red-200 dark:border-red-900/50 p-3 bg-red-50/50 dark:bg-red-950/20">
+                <div className="flex items-center gap-3">
+                  <Switch
+                    id="book-adult-mode"
+                    checked={edit.fields.adult_mode}
+                    onCheckedChange={(checked) => edit.setField("adult_mode", checked)}
+                    disabled={edit.submitting}
+                    className="data-[state=checked]:bg-red-500"
+                  />
+                  <div className="flex flex-col">
+                    <Label htmlFor="book-adult-mode" className="text-sm font-medium cursor-pointer text-red-700 dark:text-red-400">
+                      Adult Mode (18+)
+                    </Label>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {edit.fields.adult_mode
+                        ? "Restricted to readers aged 18 and above"
+                        : "Visible to all readers"}
+                    </span>
+                  </div>
+                </div>
+                {edit.fields.adult_mode && (
+                  <div className="flex items-start gap-2 rounded-md bg-red-100 dark:bg-red-950/60 border border-red-300 dark:border-red-900/60 px-3 py-2 mt-1">
+                    <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                    <p className="text-xs text-red-700 dark:text-red-400 leading-relaxed">
+                      This book can only be viewed by users aged 18 years and above. Readers under 18 will not be able to access it.
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Visibility toggle (edit mode only) */}

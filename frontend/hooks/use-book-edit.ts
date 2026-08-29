@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { updateBook, uploadBookCover, deleteBookCover, completeBook, removeBookTag, type UpdateBookPayload } from "@/lib/api/books";
+import { updateBook, uploadBookCover, deleteBookCover, completeBook, setAdultMode, removeBookTag, type UpdateBookPayload } from "@/lib/api/books";
 import { ensureCsrfToken } from "@/lib/api/csrf";
 import { ApiError, type BookResponse } from "@/types/api";
 
@@ -12,7 +12,7 @@ interface EditableBookFields {
   description: string;
   is_public: boolean;
   is_completed: boolean;
-  // categories + tags are stored as raw string arrays for editing
+  adult_mode: boolean;
   category_slugs: string[];
   tags: string[];
 }
@@ -28,6 +28,7 @@ function bookToFields(book: BookResponse): EditableBookFields {
     description: book.description ?? "",
     is_public: book.is_public ?? false,
     is_completed: book.is_completed ?? false,
+    adult_mode: book.adult_mode ?? false,
     category_slugs: Array.isArray(book.categories)
       ? book.categories
           .map((c) => (typeof c === "string" ? c : c.slug || c.name))
@@ -45,6 +46,7 @@ function fieldsEqual(a: EditableBookFields, b: EditableBookFields): boolean {
     a.description === b.description &&
     a.is_public === b.is_public &&
     a.is_completed === b.is_completed &&
+    a.adult_mode === b.adult_mode &&
     JSON.stringify(a.category_slugs.slice().sort()) ===
       JSON.stringify(b.category_slugs.slice().sort()) &&
     JSON.stringify(a.tags.slice().sort()) === JSON.stringify(b.tags.slice().sort())
@@ -86,8 +88,6 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
   const [coverAction, setCoverAction] = useState<"none" | "replace" | "remove">("none");
   const queryClient = useQueryClient();
 
-  // Reset form fields when the book prop changes (e.g. after refetch) and
-  // we're NOT in edit mode (don't clobber user input mid-edit).
   useEffect(() => {
     if (!isEditing) {
       setFields(bookToFields(book));
@@ -97,7 +97,6 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
     }
   }, [book, isEditing]);
 
-  // Compute dirty state — compare current fields against the book's fields.
   const isDirty = !fieldsEqual(fields, bookToFields(book)) || coverAction !== "none";
 
   const startEditing = useCallback(() => {
@@ -123,17 +122,14 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
   const handleCoverSelect = useCallback((file: File) => {
     setCoverFile(file);
     setCoverAction("replace");
-    // Create object URL for preview.
     const preview = URL.createObjectURL(file);
     setCoverPreview(preview);
   }, []);
 
   const handleCoverClear = useCallback(() => {
-    // Clear any pending file.
     if (coverPreview) URL.revokeObjectURL(coverPreview);
     setCoverFile(null);
     setCoverPreview(null);
-    // If book HAS a cover, mark for removal on save.
     if (book.cover_url || book.cover_gradient) {
       setCoverAction("remove");
     } else {
@@ -145,16 +141,9 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
     if (!enabled || !book.id) return;
     setSubmitting(true);
     try {
-      // Ensure CSRF token before any unsafe request.
       await ensureCsrfToken();
 
       // Build payload — only fields that changed.
-      // NOTE: is_completed is NOT sent via PATCH /books/:id — it uses a
-      // separate PATCH /books/:id/complete endpoint. We handle it separately
-      // below.
-      // NOTE: tags are NOT sent via PATCH /books/:id either — removing a tag
-      // uses DELETE /books/:id/tags/:slug (per-tag). Adding tags uses the
-      // PATCH endpoint with the tags array (only the new ones to add).
       const original = bookToFields(book);
       const payload: UpdateBookPayload = {};
       if (fields.title !== original.title) payload.title = fields.title;
@@ -167,7 +156,6 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
         payload.category_slugs = fields.category_slugs;
       }
 
-      // Compute tag diffs: which tags were removed, which were added.
       const removedTags = original.tags.filter(
         (t) => !fields.tags.some((ft) => ft.toLowerCase() === t.toLowerCase())
       );
@@ -175,8 +163,6 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
         (t) => !original.tags.some((ot) => ot.toLowerCase() === t.toLowerCase())
       );
 
-      // Only include tags in PATCH if there are NEW tags to add.
-      // (PATCH sends the full tags array — backend will add any new ones.)
       if (addedTags.length > 0) {
         payload.tags = fields.tags;
       }
@@ -199,21 +185,22 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
         updatedBook = await completeBook(book.id);
       }
 
+      // 3b. Handle adult mode change via SEPARATE endpoint.
+      if (fields.adult_mode !== original.adult_mode) {
+        updatedBook = await setAdultMode(book.id, fields.adult_mode);
+      }
+
       // 4. Handle tag removals via DELETE /books/:id/tags/:slug (per tag).
-      //    The backend expects the tag slug, not the name. We use the name
-      //    as-is since the backend normalizes slug = lower(name).
       for (const tag of removedTags) {
         const slug = tag.toLowerCase().replace(/\s+/g, "-");
         console.log("[use-book-edit] removing tag:", tag, "→ slug:", slug);
         await removeBookTag(book.id, slug);
       }
 
-      // Invalidate the book query so the page refetches fresh data.
       await queryClient.invalidateQueries({ queryKey: ["book", book.id] });
       await queryClient.invalidateQueries({ queryKey: ["books"] });
 
       toast.success("Book updated");
-      // Exit edit mode (effect will sync fields from the new book prop).
       setIsEditing(false);
       setCoverFile(null);
       if (coverPreview) URL.revokeObjectURL(coverPreview);
@@ -235,14 +222,12 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
   }, [enabled, book, fields, coverAction, coverFile, coverPreview, queryClient]);
 
   // Toggle book completion status (ongoing → completed).
-  // Uses PATCH /books/:id/complete endpoint.
   const toggleComplete = useCallback(async () => {
     if (!enabled || !book.id) return;
     setSubmitting(true);
     try {
       await ensureCsrfToken();
       const updatedBook = await completeBook(book.id);
-      // Update local state + invalidate queries.
       setFields((prev) => ({ ...prev, is_completed: !prev.is_completed }));
       await queryClient.invalidateQueries({ queryKey: ["book", book.id] });
       await queryClient.invalidateQueries({ queryKey: ["books"] });

@@ -1,9 +1,3 @@
-/**
- * Mirror of the Go backend DTOs.
- * These shapes match the JSON returned by the WritWhit backend
- * (after the response envelope `data` field is unwrapped).
- */
-
 export interface UserResponse {
   id: string;
   username: string;
@@ -52,6 +46,7 @@ export interface BookResponse {
   is_public?: boolean;
   is_completed?: boolean;
   is_featured?: boolean;
+  adult_mode?: boolean;
   chapter_count?: number;
   word_count?: number;
   follower_count?: number;
@@ -96,11 +91,8 @@ export interface BookCharacterResponse {
 }
 
 export interface CreateBookCharacterRequest {
-  /** Required, 1-200 chars. Book ID is taken from the URL path param. */
   name: string;
-  /** Optional, max 2000 chars. */
   description?: string;
-  /** Optional, max 64 chars (e.g. "Protagonist", "Antagonist", "Supporting"). */
   role?: string;
 }
 
@@ -114,13 +106,9 @@ export interface UpdateBookCharacterRequest {
 export interface BookCommentResponse {
   id: string;
   book_id: string;
-  /** Parent comment ID for replies (null for top-level comments). */
   parent_id?: string | null;
-  /** 0 for top-level, 1 for direct replies, etc. */
   depth?: number;
-  /** Author's user ID — used to compare with current user for delete permission. */
   user_id: string;
-  /** Comment text (1-2000 chars). */
   content: string;
   created_at?: string;
   updated_at?: string;
@@ -128,22 +116,18 @@ export interface BookCommentResponse {
 
 /** Body of POST /books/:id/comments. */
 export interface CreateBookCommentRequest {
-  /** Required, 1-2000 chars. */
   content: string;
-  /** Optional — set when replying to another comment. */
   parent_id?: string | null;
 }
 
 /** Response shape of GET /books/:id/ratings (public). */
 export interface BookRatingStats {
   rating_count: number;
-  /** Average score (0-5), rounded to 2 decimals by backend. */
   rating_avg: number;
 }
 
 /** Response shape of GET /books/:id/rating (my rating). */
 export interface BookMyRating {
-  /** The authenticated user's rating score (1-5), or 0 if no rating. */
   score: number;
 }
 
@@ -156,7 +140,7 @@ export interface ArcResponse {
   book_id: string;
   title: string;
   description?: string | null;
-  color?: string | null; // hex like "#ea580c"
+  color?: string | null; 
   order: number;
   chapter_count?: number;
   created_at?: string;
@@ -166,21 +150,19 @@ export interface ArcResponse {
 /** POST /books/:id/arcs — body shape (book_id is overridden by URL path param). */
 export interface CreateArcRequest {
   book_id?: string;
-  title: string; // 1-200 chars
-  description?: string; // max 2000 chars
-  color?: string; // hex like "#1f77b4"
+  title: string; 
+  description?: string; 
+  color?: string; 
   order?: number;
 }
 
 /** POST /books/:id/chapters — body shape (book_id is overridden by URL path param). */
 export interface CreateChapterRequest {
   book_id?: string;
-  title: string; // 1-200 chars
-  summary?: string; // max 1000 chars
+  title: string; 
+  summary?: string; 
   order?: number;
-  /** OPTIONAL — chapter can exist outside any arc. null = standalone. */
   arc_id?: string | null;
-  /** Status is settable on PATCH but typically not on create (defaults to draft). */
   status?: ChapterStatus | string;
 }
 
