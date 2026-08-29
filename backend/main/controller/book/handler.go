@@ -11,6 +11,8 @@
 //      GET    /users/:username/books       book.Handler.ListByAuthor      (optional auth)
 //      PATCH  /books/:id                   book.Handler.Update            (auth)
 //      DELETE /books/:id                   book.Handler.Delete            (auth)
+//      PATCH  /books/:id/complete          book.Handler.Complete          (auth)
+//      PATCH  /books/:id/adult-mode        book.Handler.AdultMode         (auth)
 //
 // Note: gin's radix tree requires the same path-param name at a given
 // position. Since /users/:username is already used by user.GetPublicProfile,
@@ -101,14 +103,13 @@ func (h *Handler) GetByID(c *gin.Context) {
 //      page, page_size — pagination
 //      user_id — restrict to a single author
 //
-// Returns only IsPublic=true books.
 func (h *Handler) ListPublic(c *gin.Context) {
         page, pageSize := parsePaging(c)
         var opts []ListOption
         if authorID := c.Query("user_id"); authorID != "" {
                 opts = append(opts, WithAuthorID(authorID))
         }
-        books, total, err := h.svc.ListPublic(c.Request.Context(), page, pageSize, opts...)
+        books, total, err := h.svc.ListPublic(c.Request.Context(), middleware.UserID(c), page, pageSize, opts...)
         if err != nil {
                 utils.Error(c, err)
                 return
@@ -117,8 +118,6 @@ func (h *Handler) ListPublic(c *gin.Context) {
 }
 
 // ListByAuthor handles GET /users/:username/books (or /users/:id/books).
-// When the authenticated user is the author, private books are included;
-// otherwise only public books are returned. Optional auth.
 func (h *Handler) ListByAuthor(c *gin.Context) {
         identifier := c.Param("id")
         if identifier == "" {
@@ -241,6 +240,37 @@ func (h *Handler) Complete(c *gin.Context) {
         utils.OK(c, resp)
 }
 
+// AdultMode handles PATCH /books/:id/adult-mode. Requires auth. The 18+
+// On/Off trigger mirroring Complete: with an empty body it toggles
+// adult_mode (false↔true); with {"adult_mode": true|false} it sets the
+// explicit value. Only the author can change it. Returns the updated book
+// so the frontend can reflect the new state without a refetch.
+func (h *Handler) AdultMode(c *gin.Context) {
+        id := c.Param("id")
+        if id == "" {
+                utils.Error(c, utils.ErrBadRequest)
+                return
+        }
+        var req dto.SetAdultModeRequest
+        if err := c.ShouldBindJSON(&req); err == nil && req.AdultMode != nil {
+                // Explicit On/Off set.
+                resp, err := h.svc.SetAdultMode(c.Request.Context(), middleware.UserID(c), id, *req.AdultMode)
+                if err != nil {
+                        utils.Error(c, err)
+                        return
+                }
+                utils.OK(c, resp)
+                return
+        }
+        // Empty body (or body without adult_mode) → toggle, like Complete.
+        resp, err := h.svc.ToggleAdultMode(c.Request.Context(), middleware.UserID(c), id)
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, resp)
+}
+
 // RemoveTag handles DELETE /books/:id/tags/:slug. Requires auth. Removes a
 // single tag from the book. Only the author can remove tags.
 func (h *Handler) RemoveTag(c *gin.Context) {
@@ -259,11 +289,10 @@ func (h *Handler) RemoveTag(c *gin.Context) {
 }
 
 // Search handles GET /books/search?q=<query>. Returns public books whose
-// title or description matches the query.
 func (h *Handler) Search(c *gin.Context) {
         q := c.Query("q")
         page, pageSize := parsePaging(c)
-        books, total, err := h.svc.Search(c.Request.Context(), q, page, pageSize)
+        books, total, err := h.svc.Search(c.Request.Context(), middleware.UserID(c), q, page, pageSize)
         if err != nil {
                 utils.Error(c, err)
                 return
@@ -272,7 +301,6 @@ func (h *Handler) Search(c *gin.Context) {
 }
 
 // ListByCategory handles GET /categories/:slug/books. Returns public books
-// linked to the given category slug.
 func (h *Handler) ListByCategory(c *gin.Context) {
         slug := c.Param("slug")
         if slug == "" {
@@ -280,7 +308,7 @@ func (h *Handler) ListByCategory(c *gin.Context) {
                 return
         }
         page, pageSize := parsePaging(c)
-        books, total, err := h.svc.ListByCategory(c.Request.Context(), slug, page, pageSize)
+        books, total, err := h.svc.ListByCategory(c.Request.Context(), middleware.UserID(c), slug, page, pageSize)
         if err != nil {
                 utils.Error(c, err)
                 return
@@ -289,7 +317,6 @@ func (h *Handler) ListByCategory(c *gin.Context) {
 }
 
 // ListByTag handles GET /tags/:slug/books. Returns public books linked to
-// the given tag slug.
 func (h *Handler) ListByTag(c *gin.Context) {
         slug := c.Param("slug")
         if slug == "" {
@@ -297,7 +324,7 @@ func (h *Handler) ListByTag(c *gin.Context) {
                 return
         }
         page, pageSize := parsePaging(c)
-        books, total, err := h.svc.ListByTag(c.Request.Context(), slug, page, pageSize)
+        books, total, err := h.svc.ListByTag(c.Request.Context(), middleware.UserID(c), slug, page, pageSize)
         if err != nil {
                 utils.Error(c, err)
                 return

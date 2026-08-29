@@ -6,15 +6,12 @@
 // model definitions. The controller's model packages register themselves
 // with database via RegisterModels from their init() — app.go blank-imports
 // each controller package so the init() calls run before Connect.
-//
-// Note: SQLite support was removed because gorm.io/driver/sqlite requires
-// CGO (the mattn/go-sqlite3 binding), which complicates Windows builds
-// with 32-bit MinGW. Use PostgreSQL via DB_CONNECTION=pgsql in .env.
 package database
 
 import (
         "context"
         "fmt"
+        "sort"
         "sync"
 
         "github.com/writwhit/backend/main/config"
@@ -47,13 +44,33 @@ func RegisterModels(models ...interface{}) {
         modelRegistry = append(modelRegistry, models...)
 }
 
+// migrationFirstTables lists tables that must be migrated before every
+// other registered model. GORM's AutoMigrate reorders models by the
+// constraint dependencies it can infer from belongs-to declarations — but
+// a has-many declared only on the parent side (Book.BookCharacters →
+// book_characters.book_id) records no dependency, and Go's init order may
+// register the child model before the parent (controller/book imports
+// controller/bookcharacter). Without this priority the child table's
+// inline FOREIGN KEY fails on a fresh database ("relation books does not
+// exist"). Many2many join tables are NOT affected — GORM parses their
+// dependencies itself.
+var migrationFirstTables = map[string]bool{
+        "books": true,
+}
+
+// isMigrationFirst reports whether the model's table is listed in
+// migrationFirstTables. Models without a TableName() method are never
+// prioritised.
+func isMigrationFirst(v interface{}) bool {
+        if t, ok := v.(interface{ TableName() string }); ok {
+                return migrationFirstTables[t.TableName()]
+        }
+        return false
+}
+
 // Connect opens the configured PostgreSQL database, tunes the connection
 // pool and runs AutoMigrate over all registered models. Returns an error if
 // the driver is unsupported or the gorm Open call fails.
-//
-// Only PostgreSQL is supported. The DSN is built from the DB_* env vars
-// (DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_SSLMODE,
-// DB_TIMEZONE) via DatabaseConfig.BuildDSN(), or overridden by DATABASE_URL.
 func Connect(cfg *config.Config) error {
         var dialector gorm.Dialector
         var dsnForLog string
@@ -87,10 +104,13 @@ func Connect(cfg *config.Config) error {
         sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
         sqlDB.SetConnMaxLifetime(cfg.Database.MaxLifetime)
 
-        // Run migrations for every registered model.
+        // Run migrations for every registered model. Priority tables first.
         registryMu.RLock()
         models := append([]interface{}{}, modelRegistry...)
         registryMu.RUnlock()
+        sort.SliceStable(models, func(i, j int) bool {
+                return isMigrationFirst(models[i]) && !isMigrationFirst(models[j])
+        })
 
         if len(models) > 0 {
                 if err := db.AutoMigrate(models...); err != nil {

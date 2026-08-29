@@ -47,6 +47,14 @@ type TagResolver interface {
         IncrementUseCount(ctx context.Context, id string, delta int) error
 }
 
+// ViewerPolicy reports whether a viewer may be shown adult-mode books. The
+// wiring layer supplies a concrete implementation (wrapping user.Repository
+// + user.IsAdult); when nil, adult books are hidden from every listing.
+// The author always sees their own books regardless.
+type ViewerPolicy interface {
+        CanViewAdult(ctx context.Context, userID string) (bool, error)
+}
+
 // Service is the book-domain business-logic layer.
 type Service struct {
         repo    Repository
@@ -55,6 +63,10 @@ type Service struct {
         tags    TagResolver      // optional (nil = tags ignored)
         storage *storage.Client  // optional (nil = uploads return 503)
         logger  *zap.Logger
+
+        // viewers resolves the 18+ eligibility of a listing viewer. Injected
+        // by the wiring layer via SetViewerPolicy.
+        viewers ViewerPolicy
 
         // likeSvc is held so Delete can cascade-cleanup likes on the deleted
         // book. Injected by the wiring layer via SetLikeService.
@@ -115,6 +127,29 @@ func (s *Service) SetCategoryResolver(c CategoryResolver) *Service {
 func (s *Service) SetTagResolver(t TagResolver) *Service {
         s.tags = t
         return s
+}
+
+// SetViewerPolicy wires the 18+ eligibility resolver used by the adult_mode
+// listing gate. When nil, adult books are hidden from every listing.
+func (s *Service) SetViewerPolicy(v ViewerPolicy) *Service {
+        s.viewers = v
+        return s
+}
+
+// viewerMaySeeAdult reports whether the viewer may be shown adult-mode
+// books in listings. Anonymous viewers, missing policy, policy errors and
+// under-age viewers all resolve to false, so the frontend never has to filter manually.
+func (s *Service) viewerMaySeeAdult(ctx context.Context, viewerID string) bool {
+        if viewerID == "" || s.viewers == nil {
+                return false
+        }
+        ok, err := s.viewers.CanViewAdult(ctx, viewerID)
+        if err != nil {
+                s.logger.Warn("book.list: adult eligibility check failed; hiding adult books",
+                        zap.String("viewer_id", viewerID), zap.Error(err))
+                return false
+        }
+        return ok
 }
 
 // UploadCover uploads a cover image for the given book to Cloudinary and
@@ -193,6 +228,7 @@ func (s *Service) Create(ctx context.Context, authorID string, req dto.CreateBoo
                 Language:    req.Language,
                 AuthorID:    authorID,
                 IsPublic:    req.IsPublic,
+                AdultMode:   req.AdultMode,
                 Status:      "draft",
         }
         if err := s.repo.Create(ctx, b); err != nil {
@@ -247,12 +283,12 @@ func (s *Service) GetByID(ctx context.Context, requesterID, id string) (dto.Book
         return s.toDTO(ctx, b), nil
 }
 
-// ListPublic returns a page of public books. Filters can be supplied via
-// the variadic opts (currently only the "user_id" filter is honoured,
-// matching the spec).
-func (s *Service) ListPublic(ctx context.Context, page, pageSize int, opts ...ListOption) ([]dto.BookResponse, int64, error) {
+// ListPublic returns a page of public books visible to viewerID ("" =
+// anonymous). Adult-mode books are only included when the viewer is a verified adult (18+)
+func (s *Service) ListPublic(ctx context.Context, viewerID string, page, pageSize int, opts ...ListOption) ([]dto.BookResponse, int64, error) {
         filter := applyListOptions(opts)
-        books, total, err := s.repo.List(ctx, true, filter.authorID, page, pageSize)
+        includeAdult := s.viewerMaySeeAdult(ctx, viewerID)
+        books, total, err := s.repo.List(ctx, true, filter.authorID, includeAdult, page, pageSize)
         if err != nil {
                 return nil, 0, err
         }
@@ -263,14 +299,18 @@ func (s *Service) ListPublic(ctx context.Context, page, pageSize int, opts ...Li
         return out, total, nil
 }
 
-// ListByAuthor returns books authored by authorID. When requesterID ==
-// authorID, private books are included; otherwise only public books are.
+// ListByAuthor returns books authored by authorID, as visible to
+// requesterID ("" = anonymous). When requesterID == authorID, private and
+// adult-mode books are included (the author always sees their own books);
+// otherwise only public books are returned and adult-mode books are hidden
+// unless the requester is a verified adult (18+).
 func (s *Service) ListByAuthor(ctx context.Context, authorID, requesterID string, page, pageSize int) ([]dto.BookResponse, int64, error) {
         if authorID == "" {
                 return nil, 0, utils.ErrBadRequest
         }
         includePrivate := authorID == requesterID
-        books, total, err := s.repo.List(ctx, !includePrivate, authorID, page, pageSize)
+        includeAdult := includePrivate || s.viewerMaySeeAdult(ctx, requesterID)
+        books, total, err := s.repo.List(ctx, !includePrivate, authorID, includeAdult, page, pageSize)
         if err != nil {
                 return nil, 0, err
         }
@@ -343,6 +383,9 @@ func (s *Service) Update(ctx context.Context, authorID, id string, req dto.Updat
         }
         if req.IsPublic != nil {
                 b.IsPublic = *req.IsPublic
+        }
+        if req.AdultMode != nil {
+                b.AdultMode = *req.AdultMode
         }
         if err := s.repo.Update(ctx, b); err != nil {
                 return dto.BookResponse{}, err
@@ -454,6 +497,42 @@ func (s *Service) ToggleCompleted(ctx context.Context, authorID, id string) (dto
         return s.toDTO(ctx, loaded), nil
 }
 
+// SetAdultMode sets the adult_mode flag on a book owned by authorID to an
+// explicit On/Off value. Only the author may change it; non-owners receive
+// ErrNotFound (existence is not leaked). Returns the updated book.
+func (s *Service) SetAdultMode(ctx context.Context, authorID, id string, enabled bool) (dto.BookResponse, error) {
+        b, err := s.repo.FindByID(ctx, id)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        if b.AuthorID != authorID {
+                return dto.BookResponse{}, utils.ErrNotFound
+        }
+        if err := s.repo.SetAdultMode(ctx, id, enabled); err != nil {
+                return dto.BookResponse{}, err
+        }
+        // Reload to return a full response with preloaded associations.
+        loaded, err := s.repo.FindByID(ctx, id)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        return s.toDTO(ctx, loaded), nil
+}
+
+// ToggleAdultMode flips the adult_mode flag (false↔true) on a book owned
+// by authorID — the On/Off trigger mirroring ToggleCompleted. Returns the
+// updated book.
+func (s *Service) ToggleAdultMode(ctx context.Context, authorID, id string) (dto.BookResponse, error) {
+        b, err := s.repo.FindByID(ctx, id)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        if b.AuthorID != authorID {
+                return dto.BookResponse{}, utils.ErrNotFound
+        }
+        return s.SetAdultMode(ctx, authorID, id, !b.AdultMode)
+}
+
 // RemoveTag removes a single tag (identified by slug) from a book owned by
 // authorID. Decrements the tag's use_count. Returns the updated book.
 func (s *Service) RemoveTag(ctx context.Context, authorID, bookID, tagSlug string) (dto.BookResponse, error) {
@@ -485,9 +564,9 @@ func (s *Service) RemoveTag(ctx context.Context, authorID, bookID, tagSlug strin
         return s.toDTO(ctx, loaded), nil
 }
 
-// ListByCategory returns public books linked to the given category slug.
-func (s *Service) ListByCategory(ctx context.Context, categorySlug string, page, pageSize int) ([]dto.BookResponse, int64, error) {
-        books, total, err := s.repo.ListByCategory(ctx, categorySlug, page, pageSize)
+// ListByCategory returns public books linked to the given category slug, as visible to viewerID. 
+func (s *Service) ListByCategory(ctx context.Context, viewerID, categorySlug string, page, pageSize int) ([]dto.BookResponse, int64, error) {
+        books, total, err := s.repo.ListByCategory(ctx, categorySlug, s.viewerMaySeeAdult(ctx, viewerID), page, pageSize)
         if err != nil {
                 return nil, 0, err
         }
@@ -498,9 +577,9 @@ func (s *Service) ListByCategory(ctx context.Context, categorySlug string, page,
         return out, total, nil
 }
 
-// ListByTag returns public books linked to the given tag slug.
-func (s *Service) ListByTag(ctx context.Context, tagSlug string, page, pageSize int) ([]dto.BookResponse, int64, error) {
-        books, total, err := s.repo.ListByTag(ctx, tagSlug, page, pageSize)
+// ListByTag returns public books linked to the given tag slug, as visible to viewerID. 
+func (s *Service) ListByTag(ctx context.Context, viewerID, tagSlug string, page, pageSize int) ([]dto.BookResponse, int64, error) {
+        books, total, err := s.repo.ListByTag(ctx, tagSlug, s.viewerMaySeeAdult(ctx, viewerID), page, pageSize)
         if err != nil {
                 return nil, 0, err
         }
@@ -511,13 +590,13 @@ func (s *Service) ListByTag(ctx context.Context, tagSlug string, page, pageSize 
         return out, total, nil
 }
 
-// Search returns public books whose title or description matches query.
-func (s *Service) Search(ctx context.Context, query string, page, pageSize int) ([]dto.BookResponse, int64, error) {
+// Search returns public books whose title or description matches query, as visible to viewerID.
+func (s *Service) Search(ctx context.Context, viewerID, query string, page, pageSize int) ([]dto.BookResponse, int64, error) {
         query = strings.TrimSpace(query)
         if query == "" {
-                return s.ListPublic(ctx, page, pageSize)
+                return s.ListPublic(ctx, viewerID, page, pageSize)
         }
-        books, total, err := s.repo.Search(ctx, query, true, page, pageSize)
+        books, total, err := s.repo.Search(ctx, query, true, s.viewerMaySeeAdult(ctx, viewerID), page, pageSize)
         if err != nil {
                 return nil, 0, err
         }

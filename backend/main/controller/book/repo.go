@@ -25,9 +25,11 @@ type Repository interface {
         FindByAuthorID(ctx context.Context, authorID string, page, pageSize int) ([]Book, int64, error)
         // List returns a page of books, optionally filtered by IsPublic and / or
         // AuthorID. When onlyPublic is true, IsPublic=false books are excluded.
-        List(ctx context.Context, onlyPublic bool, authorID string, page, pageSize int) ([]Book, int64, error)
+        // When includeAdult is false, adult_mode books are excluded (18+ gate
+        // for viewers who are not verified adults).
+        List(ctx context.Context, onlyPublic bool, authorID string, includeAdult bool, page, pageSize int) ([]Book, int64, error)
         // Search returns books whose title or description matches query.
-        Search(ctx context.Context, query string, onlyPublic bool, page, pageSize int) ([]Book, int64, error)
+        Search(ctx context.Context, query string, onlyPublic bool, includeAdult bool, page, pageSize int) ([]Book, int64, error)
         // Update persists changes to an already-loaded book.
         Update(ctx context.Context, book *Book) error
         // Delete soft-deletes the book by id.
@@ -54,10 +56,10 @@ type Repository interface {
         ReplaceCategories(ctx context.Context, bookID string, categoryIDs []string) error
         // ReplaceTags sets the book's tags to exactly the given set.
         ReplaceTags(ctx context.Context, bookID string, tagIDs []string) error
-        // ListByCategory returns public books tagged with the given category slug.
-        ListByCategory(ctx context.Context, categorySlug string, page, pageSize int) ([]Book, int64, error)
+        // ListByCategory returns public books tagged with the given category
+        ListByCategory(ctx context.Context, categorySlug string, includeAdult bool, page, pageSize int) ([]Book, int64, error)
         // ListByTag returns public books tagged with the given tag slug.
-        ListByTag(ctx context.Context, tagSlug string, page, pageSize int) ([]Book, int64, error)
+        ListByTag(ctx context.Context, tagSlug string, includeAdult bool, page, pageSize int) ([]Book, int64, error)
         // ExistsByTitle reports whether a book with the given title already exists
         // for the given author (case-insensitive). excludeID is the book ID to
         // exclude from the check (used during Update so the book's own title
@@ -65,6 +67,9 @@ type Repository interface {
         ExistsByTitle(ctx context.Context, authorID, title string, excludeID string) (bool, error)
         // SetCompleted atomically sets is_completed to the given value.
         SetCompleted(ctx context.Context, id string, completed bool) error
+        // SetAdultMode atomically sets adult_mode to the given value
+        // (On/Off trigger for the 18+ gate, mirroring SetCompleted).
+        SetAdultMode(ctx context.Context, id string, enabled bool) error
         // RemoveTag deletes the junction table row linking bookID to the tag
         // identified by tagSlug. Returns ErrNotFound if the link does not exist.
         RemoveTag(ctx context.Context, bookID, tagSlug string) error
@@ -123,9 +128,7 @@ func (r *gormRepository) FindByAuthorID(ctx context.Context, authorID string, pa
 }
 
 // List returns a page of books. onlyPublic filters IsPublic=false out.
-// authorID (when non-empty) further restricts to that author. Categories,
-// Tags, and BookCharacters are preloaded.
-func (r *gormRepository) List(ctx context.Context, onlyPublic bool, authorID string, page, pageSize int) ([]Book, int64, error) {
+func (r *gormRepository) List(ctx context.Context, onlyPublic bool, authorID string, includeAdult bool, page, pageSize int) ([]Book, int64, error) {
         page, pageSize = clampPaging(page, pageSize)
         var books []Book
         var total int64
@@ -136,6 +139,7 @@ func (r *gormRepository) List(ctx context.Context, onlyPublic bool, authorID str
         if authorID != "" {
                 db = db.Where("user_id = ?", authorID)
         }
+        db = filterAdult(db, includeAdult)
         if err := db.Count(&total).Error; err != nil {
                 return nil, 0, err
         }
@@ -148,7 +152,7 @@ func (r *gormRepository) List(ctx context.Context, onlyPublic bool, authorID str
 
 // Search returns books whose title or description matches query (LIKE).
 // Categories + Tags + BookCharacters are preloaded.
-func (r *gormRepository) Search(ctx context.Context, query string, onlyPublic bool, page, pageSize int) ([]Book, int64, error) {
+func (r *gormRepository) Search(ctx context.Context, query string, onlyPublic bool, includeAdult bool, page, pageSize int) ([]Book, int64, error) {
         page, pageSize = clampPaging(page, pageSize)
         pattern := "%" + query + "%"
         var books []Book
@@ -157,6 +161,7 @@ func (r *gormRepository) Search(ctx context.Context, query string, onlyPublic bo
         if onlyPublic {
                 db = db.Where("is_public = ?", true)
         }
+        db = filterAdult(db, includeAdult)
         if err := db.Count(&total).Error; err != nil {
                 return nil, 0, err
         }
@@ -261,8 +266,7 @@ func (r *gormRepository) ReplaceTags(ctx context.Context, bookID string, tagIDs 
 }
 
 // ListByCategory returns public books linked to the given category slug,
-// paginated. Uses a JOIN on the book_pivot_categories junction table.
-func (r *gormRepository) ListByCategory(ctx context.Context, categorySlug string, page, pageSize int) ([]Book, int64, error) {
+func (r *gormRepository) ListByCategory(ctx context.Context, categorySlug string, includeAdult bool, page, pageSize int) ([]Book, int64, error) {
         page, pageSize = clampPaging(page, pageSize)
         var books []Book
         var total int64
@@ -270,6 +274,7 @@ func (r *gormRepository) ListByCategory(ctx context.Context, categorySlug string
                 Joins("JOIN book_pivot_categories ON book_pivot_categories.book_id = books.id").
                 Joins("JOIN book_categories ON book_categories.id = book_pivot_categories.category_id").
                 Where("book_categories.slug = ? AND books.is_public = ? AND book_categories.deleted_at IS NULL", categorySlug, true)
+        db = filterAdult(db, includeAdult)
         if err := db.Count(&total).Error; err != nil {
                 return nil, 0, err
         }
@@ -281,7 +286,7 @@ func (r *gormRepository) ListByCategory(ctx context.Context, categorySlug string
 }
 
 // ListByTag returns public books linked to the given tag slug, paginated.
-func (r *gormRepository) ListByTag(ctx context.Context, tagSlug string, page, pageSize int) ([]Book, int64, error) {
+func (r *gormRepository) ListByTag(ctx context.Context, tagSlug string, includeAdult bool, page, pageSize int) ([]Book, int64, error) {
         page, pageSize = clampPaging(page, pageSize)
         var books []Book
         var total int64
@@ -289,6 +294,7 @@ func (r *gormRepository) ListByTag(ctx context.Context, tagSlug string, page, pa
                 Joins("JOIN book_pivot_tags ON book_pivot_tags.book_id = books.id").
                 Joins("JOIN book_tags ON book_tags.id = book_pivot_tags.tag_id").
                 Where("book_tags.slug = ? AND books.is_public = ? AND book_tags.deleted_at IS NULL", tagSlug, true)
+        db = filterAdult(db, includeAdult)
         if err := db.Count(&total).Error; err != nil {
                 return nil, 0, err
         }
@@ -330,6 +336,29 @@ func (r *gormRepository) SetCompleted(ctx context.Context, id string, completed 
                 return utils.ErrNotFound
         }
         return nil
+}
+
+// SetAdultMode atomically sets adult_mode to the given value (On/Off
+// trigger for the 18+ gate, mirroring SetCompleted).
+func (r *gormRepository) SetAdultMode(ctx context.Context, id string, enabled bool) error {
+        result := r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
+                UpdateColumn("adult_mode", enabled)
+        if result.Error != nil {
+                return result.Error
+        }
+        if result.RowsAffected == 0 {
+                return utils.ErrNotFound
+        }
+        return nil
+}
+
+// filterAdult appends the 18+ visibility clause to a book query. When
+// includeAdult is false, only non-adult books remain visible.
+func filterAdult(db *gorm.DB, includeAdult bool) *gorm.DB {
+        if includeAdult {
+                return db
+        }
+        return db.Where("adult_mode = ?", false)
 }
 
 // RemoveTag deletes the junction table row linking bookID to the tag

@@ -41,6 +41,7 @@ type Book struct {
         BookCharacters []bookcharacter.BookCharacter     `gorm:"foreignKey:BookID" json:"characters"`
         IsPublic      bool               `gorm:"default:false;index" json:"is_public"`
         IsCompleted   bool               `gorm:"default:false" json:"is_completed"`
+        AdultMode     bool               `gorm:"default:false;index" json:"adult_mode"`
         ChapterCount  int                `gorm:"default:0" json:"chapter_count"`
         WordCount     int                `gorm:"default:0" json:"word_count"`
         FollowerCount int                `gorm:"default:0" json:"follower_count"`
@@ -88,6 +89,7 @@ func (b *Book) ToDTO() dto.BookResponse {
                 BookCharacters: chars,
                 IsPublic:       b.IsPublic,
                 IsCompleted:    b.IsCompleted,
+                AdultMode:      b.AdultMode,
                 ChapterCount:   b.ChapterCount,
                 WordCount:      b.WordCount,
                 FollowerCount:  b.FollowerCount,

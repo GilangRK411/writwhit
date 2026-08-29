@@ -26,6 +26,7 @@ import (
         "github.com/writwhit/backend/main/controller/rating"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
+        "github.com/writwhit/backend/main/middleware"
         "github.com/writwhit/backend/main/security/session"
         "gorm.io/gorm"
 )
@@ -77,6 +78,11 @@ type Handlers struct {
         // categorySvc is held so app.New can call Seed() on startup.
         categorySvc *category.Service
 
+        // adultGuard gates public entity read routes (book/chapter/arc/
+        // paragraph + their comments/counts) on the parent book's adult_mode
+        // flag and the viewer's verified age (18+).
+        adultGuard *middleware.AdultContentGuard
+
         // likeSvc is held so the wiring layer can orchestrate like cleanup on
         // account / book deletion.
         bookLikeSvc *booklike.Service
@@ -99,10 +105,10 @@ type Handlers struct {
         bookCommentSvc    *bookcomment.Service
         paragraphCommentSvc *paragraphcomment.Service
         chapterCommentSvc *chaptercomment.Service
-	BookCommentLike      *commentlike.Handler
-	ChapterCommentLike   *commentlike.Handler
-	ParagraphCommentLike *commentlike.Handler
-	commentLikeSvc *commentlike.Service
+        BookCommentLike      *commentlike.Handler
+        ChapterCommentLike   *commentlike.Handler
+        ParagraphCommentLike *commentlike.Handler
+        commentLikeSvc *commentlike.Service
         characterSvc      *bookcharacter.Service
         Checkpoint     *checkpoint.Handler
         checkpointSvc    *checkpoint.Service
@@ -155,6 +161,18 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         userIDResolver := &userIDResolverAdapter{users: repos.User}
         bookChapterCount := &bookChapterCountAdapter{books: repos.Book}
         chapterWordCount := &chapterWordCountAdapter{chapters: repos.Chapter}
+
+        // viewerAdult resolves 18+ eligibility from the user's birth date.
+        viewerAdult := &viewerAdultPolicyAdapter{users: repos.User}
+
+        // adultEntities maps route entities (book/chapter/arc/paragraph) to
+        // their parent book's adult_mode + authorID for the route guard.
+        adultEntities := &adultEntityResolverAdapter{
+                books:      repos.Book,
+                chapters:   repos.Chapter,
+                arcs:       repos.Arc,
+                paragraphs: repos.Paragraph,
+        }
 
         // --- Services ---
         userSvc := user.NewService(
@@ -210,16 +228,17 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         })
 
         commentLikeSvc := commentlike.NewService(repos.CommentLike, nil, log).SetAdjuster(&commentLikeCountAdjusterAdapter{
-		bookComments:     repos.BookComment,
-		chapterComments:  repos.ChapterComment,
-		paragraphComments: repos.ParagraphComment,
-	})
+                bookComments:     repos.BookComment,
+                chapterComments:  repos.ChapterComment,
+                paragraphComments: repos.ParagraphComment,
+        })
 
 
         bookSvc := book.NewService(repos.Book, authorNameResolver, log).
                 SetStorage(deps.Storage).
                 SetCategoryResolver(categoryResolver).
                 SetTagResolver(tagResolver).
+                SetViewerPolicy(viewerAdult).
                 SetLikeService(bookLikeSvc).
                 SetRatingService(ratingSvc)
 
@@ -264,8 +283,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         paragraphCommentH := paragraphcomment.NewHandler(paragraphCommentSvc, log)
         chapterCommentH := chaptercomment.NewHandler(chapterCommentSvc, log)
         bookCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeBook, log)
-	chapterCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeChapter, log)
-	paragraphCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeParagraph, log)
+        chapterCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeChapter, log)
+        paragraphCommentLikeH := commentlike.NewHandler(commentLikeSvc, commentlike.CommentTypeParagraph, log)
         characterH := bookcharacter.NewHandler(characterSvc, log)
         checkpointH := checkpoint.NewHandler(checkpointSvc, log)
 
@@ -290,6 +309,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 Bookmark:       bookmarkH,
                 followerSvc:    followerSvc,
                 categorySvc:    categorySvc,
+                adultGuard:     middleware.NewAdultContentGuard(adultEntities, viewerAdult),
                 bookLikeSvc:    bookLikeSvc,
                 chapterUpvoteSvc: chapterUpvoteSvc,
                 ratingSvc:      ratingSvc,
@@ -298,9 +318,9 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 ParagraphComment:  paragraphCommentH,
                 ChapterComment:    chapterCommentH,
                 BookCommentLike:      bookCommentLikeH,
-		ChapterCommentLike:   chapterCommentLikeH,
-		ParagraphCommentLike: paragraphCommentLikeH,
-		commentLikeSvc:       commentLikeSvc,
+                ChapterCommentLike:   chapterCommentLikeH,
+                ParagraphCommentLike: paragraphCommentLikeH,
+                commentLikeSvc:       commentLikeSvc,
                 bookCommentSvc:    bookCommentSvc,
                 paragraphCommentSvc: paragraphCommentSvc,
                 chapterCommentSvc: chapterCommentSvc,

@@ -7,7 +7,9 @@ package router
 
 import (
         "context"
+        "errors"
 
+        "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
         "github.com/writwhit/backend/main/controller/category"
         "github.com/writwhit/backend/main/controller/chapter"
@@ -22,6 +24,7 @@ import (
         "github.com/writwhit/backend/main/controller/paragraphcomment"
         "github.com/writwhit/backend/main/controller/commentlike"
         "github.com/writwhit/backend/main/database"
+        "github.com/writwhit/backend/main/middleware"
         "github.com/writwhit/backend/main/utils"
         "gorm.io/gorm"
 )
@@ -92,6 +95,84 @@ func (a *userIDResolverAdapter) ResolveUserID(ctx context.Context, identifier st
                 return "", err
         }
         return u.ID, nil
+}
+
+// viewerAdultPolicyAdapter resolves userID → may-view-adult (18+)
+// eligibility via the user's birth date (user.IsAdult).
+type viewerAdultPolicyAdapter struct {
+        users user.Repository
+}
+
+func (a *viewerAdultPolicyAdapter) CanViewAdult(ctx context.Context, userID string) (bool, error) {
+        if userID == "" {
+                return false, nil
+        }
+        u, err := a.users.FindByID(ctx, userID)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        // Unknown viewer → not an adult (fail-closed).
+                        return false, nil
+                }
+                return false, err
+        }
+        return user.IsAdult(u.BirthDate), nil
+}
+
+// adultEntityResolverAdapter maps route entities (book / chapter / arc /
+// paragraph) to their parent book's adult_mode + authorID. Satisfies
+// middleware.AdultEntityResolver.
+type adultEntityResolverAdapter struct {
+        books      book.Repository
+        chapters   chapter.Repository
+        arcs       arc.Repository
+        paragraphs paragraph.Repository
+}
+
+func (a *adultEntityResolverAdapter) AdultBook(ctx context.Context, kind, id string) (bool, string, error) {
+        switch kind {
+        case middleware.AdultEntityBook:
+                b, err := a.books.FindByID(ctx, id)
+                if err != nil {
+                        return false, "", err
+                }
+                return b.AdultMode, b.AuthorID, nil
+        case middleware.AdultEntityChapter:
+                ch, err := a.chapters.FindByID(ctx, id)
+                if err != nil {
+                        return false, "", err
+                }
+                b, err := a.books.FindByID(ctx, ch.BookID)
+                if err != nil {
+                        return false, "", err
+                }
+                return b.AdultMode, b.AuthorID, nil
+        case middleware.AdultEntityArc:
+                ar, err := a.arcs.FindByID(ctx, id)
+                if err != nil {
+                        return false, "", err
+                }
+                b, err := a.books.FindByID(ctx, ar.BookID)
+                if err != nil {
+                        return false, "", err
+                }
+                return b.AdultMode, b.AuthorID, nil
+        case middleware.AdultEntityParagraph:
+                p, err := a.paragraphs.FindByID(ctx, id)
+                if err != nil {
+                        return false, "", err
+                }
+                ch, err := a.chapters.FindByID(ctx, p.ChapterID)
+                if err != nil {
+                        return false, "", err
+                }
+                b, err := a.books.FindByID(ctx, ch.BookID)
+                if err != nil {
+                        return false, "", err
+                }
+                return b.AdultMode, b.AuthorID, nil
+        default:
+                return false, "", utils.ErrBadRequest
+        }
 }
 
 // bookChapterCountAdapter wraps book.Repository.IncrementChapterCount.

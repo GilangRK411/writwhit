@@ -34,61 +34,61 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.POST("/api/v1/auth/refresh", handlers.User.Refresh)
 
         // Books (public reads).
-        r.GET("/api/v1/books", handlers.Book.ListPublic)
-        r.GET("/api/v1/books/search", handlers.Book.Search)
-        r.GET("/api/v1/books/:id", handlers.Book.GetByID)
+        r.GET("/api/v1/books", deps.AuthMiddleware.OptionalAuth(), handlers.Book.ListPublic)
+        r.GET("/api/v1/books/search", deps.AuthMiddleware.OptionalAuth(), handlers.Book.Search)
+        r.GET("/api/v1/books/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Book.GetByID)
 
         // Users (public profile + listings).
         r.GET("/api/v1/users/:username", handlers.User.GetPublicProfile)
-        r.GET("/api/v1/users/:username/books", handlers.Book.ListByAuthor)
+        r.GET("/api/v1/users/:username/books", deps.AuthMiddleware.OptionalAuth(), handlers.Book.ListByAuthor)
         r.GET("/api/v1/users/:username/followers", handlers.Follower.ListFollowers)
         r.GET("/api/v1/users/:username/following", handlers.Follower.ListFollowing)
 
-        // Chapters (public reads — OptionalAuth lets authors see their own drafts).
-        r.GET("/api/v1/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.GetByID)
-        r.GET("/api/v1/books/:id/chapters", deps.AuthMiddleware.OptionalAuth(), handlers.Chapter.ListByBook)
+        // Chapters (public reads).
+        r.GET("/api/v1/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityChapter, "id"), handlers.Chapter.GetByID)
+        r.GET("/api/v1/books/:id/chapters", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Chapter.ListByBook)
 
         // Arcs (public reads).
-        r.GET("/api/v1/arcs/:id", handlers.Arc.GetByID)
-        r.GET("/api/v1/books/:id/arcs", handlers.Arc.ListByBook)
+        r.GET("/api/v1/arcs/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityArc, "id"), handlers.Arc.GetByID)
+        r.GET("/api/v1/books/:id/arcs", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Arc.ListByBook)
 
         // Characters (public reads).
-        r.GET("/api/v1/books/:id/characters", handlers.Character.ListByBook)
+        r.GET("/api/v1/books/:id/characters", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Character.ListByBook)
 
         // Paragraphs (public reads).
-        r.GET("/api/v1/chapters/:id/paragraphs", handlers.Paragraph.ListByChapter)
-        r.GET("/api/v1/paragraphs/:id", handlers.Paragraph.GetByID)
+        r.GET("/api/v1/chapters/:id/paragraphs", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityChapter, "id"), handlers.Paragraph.ListByChapter)
+        r.GET("/api/v1/paragraphs/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityParagraph, "id"), handlers.Paragraph.GetByID)
 
         // Comments (public reads).
-        r.GET("/api/v1/books/:id/comments", handlers.BookComment.ListByBook)
-        r.GET("/api/v1/books/:id/comments/:commentId/replies", handlers.BookComment.ListReplies)
-        r.GET("/api/v1/chapters/:id/comments", handlers.ChapterComment.ListByChapter)
-        r.GET("/api/v1/chapters/:id/comments/:commentId/replies", handlers.ChapterComment.ListReplies)
-        r.GET("/api/v1/paragraphs/:id/comments", handlers.ParagraphComment.ListByParagraph)
-        r.GET("/api/v1/paragraphs/:id/comments/:commentId/replies", handlers.ParagraphComment.ListReplies)
+        r.GET("/api/v1/books/:id/comments", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.BookComment.ListByBook)
+        r.GET("/api/v1/books/:id/comments/:commentId/replies", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.BookComment.ListReplies)
+        r.GET("/api/v1/chapters/:id/comments", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityChapter, "id"), handlers.ChapterComment.ListByChapter)
+        r.GET("/api/v1/chapters/:id/comments/:commentId/replies", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityChapter, "id"), handlers.ChapterComment.ListReplies)
+        r.GET("/api/v1/paragraphs/:id/comments", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityParagraph, "id"), handlers.ParagraphComment.ListByParagraph)
+        r.GET("/api/v1/paragraphs/:id/comments/:commentId/replies", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityParagraph, "id"), handlers.ParagraphComment.ListReplies)
 
-        // Like (For Books) and Upvote (For Chapters) (public count reads).
-        r.GET("/api/v1/books/:id/likes", handlers.BookLike.Count)
-        r.GET("/api/v1/chapters/:id/upvotes", handlers.ChapterUpvote.CountUpvotes)
+        // Like (For Books) and Upvote (For Chapters).
+        r.GET("/api/v1/books/:id/likes", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.BookLike.Count)
+        r.GET("/api/v1/chapters/:id/upvotes", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityChapter, "id"), handlers.ChapterUpvote.CountUpvotes)
 
         // Comment likes (public count reads).
-        r.GET("/api/v1/books/:id/comments/:commentId/likes", handlers.BookCommentLike.Count)
-        r.GET("/api/v1/chapters/:id/comments/:commentId/likes", handlers.ChapterCommentLike.Count)
-        r.GET("/api/v1/paragraphs/:id/comments/:commentId/likes", handlers.ParagraphCommentLike.Count)
+        r.GET("/api/v1/books/:id/comments/:commentId/likes", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.BookCommentLike.Count)
+        r.GET("/api/v1/chapters/:id/comments/:commentId/likes", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityChapter, "id"), handlers.ChapterCommentLike.Count)
+        r.GET("/api/v1/paragraphs/:id/comments/:commentId/likes", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityParagraph, "id"), handlers.ParagraphCommentLike.Count)
 
-        // Ratings (public stats reads — frontend shows rating_avg without auth).
-        r.GET("/api/v1/books/:id/ratings", handlers.Rating.GetBookStats)
+        // Ratings (public stats reads).
+        r.GET("/api/v1/books/:id/ratings", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Rating.GetBookStats)
 
-        // Categories (public reads).
+        // Categories (public reads; the books listing is viewer-aware).
         r.GET("/api/v1/categories", handlers.Category.List)
         r.GET("/api/v1/categories/:slug", handlers.Category.GetBySlug)
-        r.GET("/api/v1/categories/:slug/books", handlers.Book.ListByCategory)
+        r.GET("/api/v1/categories/:slug/books", deps.AuthMiddleware.OptionalAuth(), handlers.Book.ListByCategory)
 
         // Tags (public reads).
         r.GET("/api/v1/tags", handlers.Tag.List)
         r.GET("/api/v1/tags/search", handlers.Tag.Search)
         r.GET("/api/v1/tags/:slug", handlers.Tag.GetBySlug)
-        r.GET("/api/v1/tags/:slug/books", handlers.Book.ListByTag)
+        r.GET("/api/v1/tags/:slug/books", deps.AuthMiddleware.OptionalAuth(), handlers.Book.ListByTag)
 
         // --- Authenticated routes (RequireAuth → SessionGuard → handler) ---
         authGrp := r.Group("/")
@@ -109,6 +109,9 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 
         // Book (Sets Complete / Incomplete) (auth — toggle + status check).
         authGrp.PATCH("/api/v1/books/:id/complete", handlers.Book.Complete)
+
+        // Adult Mode (18+) On/Off (auth — owner-only; empty body toggles,
+        authGrp.PATCH("/api/v1/books/:id/adult-mode", handlers.Book.AdultMode)
 
         // Books (mutations).
         authGrp.POST("/api/v1/books", handlers.Book.Create)
@@ -271,10 +274,7 @@ func wrapDeleteAccount(h *Handlers) gin.HandlerFunc {
                                 c.Header("X-Cleanup-Warning", "bookmark cleanup failed")
                         }
                 }
-                // Rating cleanup (best-effort). The denormalized rating_count +
-                // rating_sum on affected books are NOT adjusted here (the affected
-                // targets span many rows; reconciliation via COUNT(*) + SUM(*)
-                // remains authoritative).
+                // Rating cleanup (best-effort).
                 if h.ratingSvc != nil {
                         if _, err := h.ratingSvc.DeleteAllForUser(c.Request.Context(), userID); err != nil {
                                 c.Header("X-Cleanup-Warning", "rating cleanup failed")

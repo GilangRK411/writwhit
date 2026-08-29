@@ -16,6 +16,7 @@ type CreateBookRequest struct {
         CategorySlugs []string `json:"category_slugs" binding:"omitempty,dive,max=64"`
         Tags        []string `json:"tags"         binding:"omitempty,dive,max=32"`
         IsPublic    bool     `json:"is_public"`
+        AdultMode   bool     `json:"adult_mode"`
 }
 
 // UpdateBookRequest is the body of PATCH /books/:id. Pointer fields so
@@ -27,6 +28,13 @@ type UpdateBookRequest struct {
         CategorySlugs []string `json:"category_slugs,omitempty"`
         Tags        []string `json:"tags,omitempty"`
         IsPublic    *bool    `json:"is_public,omitempty"`
+        AdultMode   *bool    `json:"adult_mode,omitempty"`
+}
+
+// SetAdultModeRequest is the optional body of PATCH /books/:id/adult-mode.
+// When the body is empty (or adult_mode is omitted) the flag toggles.
+type SetAdultModeRequest struct {
+        AdultMode *bool `json:"adult_mode"`
 }
 
 // BookResponse is the canonical book representation. AuthorID + AuthorName
@@ -44,6 +52,7 @@ type BookResponse struct {
         BookCharacters []BookCharacterResponse `json:"characters"`
         IsPublic      bool      `json:"is_public"`
         IsCompleted   bool      `json:"is_completed"`
+        AdultMode     bool      `json:"adult_mode"`
         ChapterCount  int       `json:"chapter_count"`
         WordCount     int       `json:"word_count"`
         FollowerCount int       `json:"follower_count"`
