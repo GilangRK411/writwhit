@@ -151,6 +151,14 @@ function ChapterRow({
   disabled?: boolean;
 }) {
   const published = formatDate(chapter.published_at ?? chapter.created_at);
+  const chapterHref = chapter.id ? buildChapterPath(chapter.id) : "#";
+  if (!chapter.id) {
+    console.warn(
+      "[ChapterRow] Chapter missing id field:",
+      JSON.stringify(chapter.title || chapter)
+    );
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -165,7 +173,7 @@ function ChapterRow({
       <div className="group flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors">
         {/* Order number — clickable, navigates to chapter */}
         <a
-          href={buildChapterPath(chapter.id)}
+          href={chapterHref}
           className="shrink-0 flex flex-col items-center justify-center w-10 sm:w-12 h-10 sm:h-12 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 group-hover:bg-orange-100 dark:group-hover:bg-orange-500/15 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors font-semibold text-xs sm:text-sm no-underline"
           aria-label={`Open ${chapter.title}`}
         >
@@ -174,7 +182,7 @@ function ChapterRow({
 
         {/* Title + meta — clickable, navigates to chapter */}
         <a
-          href={buildChapterPath(chapter.id)}
+          href={chapterHref}
           className="flex-1 min-w-0 flex flex-col gap-0.5 no-underline"
           aria-label={`Open ${chapter.title}`}
         >

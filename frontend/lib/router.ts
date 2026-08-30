@@ -56,8 +56,7 @@ export const ROUTES = {
 
 // These are NOT route changes — clicking them only updates the URL hash and
 // scrolls to the target element on the SAME page. They deliberately do NOT
-// trigger a full reload. Centralized here so all URL-shaped strings live in
-// one place.
+// trigger a full reload. Centralized here so all URL-shaped strings live in one place.
 
 export const ANCHORS = {
   BOOK_CHAPTERS: "#chapters",
@@ -68,7 +67,6 @@ export function buildBookPath(bookId: string | number): string {
   return `/books/${bookId}`;
 }
 
-/** Frontend chapter detail page — `/chapters/:chapterId`. */
 export function buildChapterPath(chapterId: string | number): string {
   return `/chapters/${chapterId}`;
 }
@@ -81,8 +79,8 @@ export function buildUserPath(username: string): string {
 // These deliberately use window.location.href / window.location.replace
 // (NOT Next.js router.push) so the browser performs a FULL reload. The whole
 // app remounts, TanStack Query cache is re-seeded, and Zustand persist
-// re-hydrates cleanly — this is the intended behavior for EVERY cross-page
-// transition.
+// re-hydrates cleanly — this is the intended behavior for EVERY cross-page transition.
+
 function isBrowser(): boolean {
   return typeof window !== "undefined";
 }
@@ -104,7 +102,10 @@ export function reloadPage(): void {
   if (!isBrowser()) return;
   window.location.reload();
 }
-// Each wraps navigate() with the right path + `replace` semantics for the common destinations.
+
+// Each wraps navigate() with the right path + `replace` semantics for the
+// common destinations. Call these instead of navigate() directly when
+// possible — they encode the "should Back be skipped?" decision in one place.
 export function navigateToHome(): void {
   navigate(ROUTES.HOME, { replace: true });
 }

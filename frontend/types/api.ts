@@ -78,6 +78,24 @@ export interface ChapterResponse {
   updated_at?: string;
 }
 
+export type ParagraphType =
+  | "narration"
+  | "dialogue"
+  | "action"
+  | "scene_break"
+  | "note"
+  | "image";
+
+export interface ParagraphResponse {
+  id: string;
+  chapter_id: string;
+  order: number;
+  type: ParagraphType | string;
+  content: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 /** A book's main character (e.g. "Aria Stark — Protagonist"). */
 export interface BookCharacterResponse {
   id: string;
