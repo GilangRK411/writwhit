@@ -13,6 +13,7 @@ import (
         "errors"
         "io"
         "net/http"
+        "strconv"
         "strings"
         "time"
 
@@ -63,6 +64,8 @@ type Service struct {
 type FailedLoginTracker interface {
         RecordFailure(ip, username string)
         RecordSuccess(ip, username string)
+        IsLocked(ip, username string) bool
+        RetryAfter(ip, username string) int
 }
 
 // NewService wires the service with its collaborators. log may be nil, in
@@ -245,10 +248,10 @@ func (s *Service) Register(
                 return dto.AuthResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup username")
         }
         if existing, err := s.repo.FindByDisplayName(ctx, displayName); err == nil && existing != nil {
-		return dto.AuthResponse{}, utils.New(http.StatusConflict, "display name already taken")
-	} else if err != nil && !errors.Is(err, utils.ErrNotFound) {
-		return dto.AuthResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup display name")
-	}
+                return dto.AuthResponse{}, utils.New(http.StatusConflict, "display name already taken")
+        } else if err != nil && !errors.Is(err, utils.ErrNotFound) {
+                return dto.AuthResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup display name")
+        }
 
         hash, err := utils.HashPassword(req.Password)
         if err != nil {
@@ -275,9 +278,16 @@ func (s *Service) Register(
 // token triple, starts a session, and updates LastLoginAt. The
 // EmailOrUsername field is matched against both columns.
 //
+// Brute-force lockout: BEFORE validating credentials, the (ip|identifier)
+// key is checked against the failed-login tracker. If the key is currently
+// locked (5 failures within the configured window), the request is rejected
+// with 429 + Retry-After and credentials are NOT even examined — so an
+// attacker who keeps guessing past the limit makes no progress.
+//
 // Failed attempts (wrong password, unknown user, inactive account) are
 // recorded in the failed-login tracker so the risk scorer can detect
-// brute-force patterns. A successful login resets the counter.
+// brute-force patterns AND so the lockout threshold can fire. A successful
+// login resets the counter.
 func (s *Service) Login(
         ctx context.Context,
         req dto.LoginRequest,
@@ -286,6 +296,18 @@ func (s *Service) Login(
         ip, ua, fp string,
 ) (dto.AuthResponse, error) {
         identifier := strings.TrimSpace(req.EmailOrUsername)
+
+        if s.failedLoginTracker != nil && s.failedLoginTracker.IsLocked(ip, identifier) {
+                retry := s.failedLoginTracker.RetryAfter(ip, identifier)
+                if retry < 1 {
+                        retry = 1
+                }
+                if w != nil {
+                        w.Header().Set("Retry-After", strconv.Itoa(retry))
+                }
+                return dto.AuthResponse{}, utils.New(http.StatusTooManyRequests,
+                        "too many failed login attempts, try again in "+strconv.Itoa(retry)+" seconds")
+        }
 
         var (
                 user *User
@@ -447,40 +469,40 @@ func (s *Service) GetPublicProfile(ctx context.Context, username string) (dto.Us
 // UpdateProfile applies a partial update to the requesting user. Only the
 // fields present in the request are touched. Returns the updated user.
 func (s *Service) UpdateProfile(ctx context.Context, userID string, req dto.UpdateProfileRequest) (dto.UserResponse, error) {
-	user, err := s.repo.FindByID(ctx, userID)
-	if err != nil {
-		return dto.UserResponse{}, err
-	}
-	
-	if req.DisplayName != nil {
-		newDisplayName := strings.TrimSpace(*req.DisplayName)
-		if newDisplayName != user.DisplayName {
-			existing, err := s.repo.FindByDisplayName(ctx, newDisplayName)
-			if err == nil && existing != nil {
-				return dto.UserResponse{}, utils.New(http.StatusConflict, "display name already taken")
-			} else if err != nil && !errors.Is(err, utils.ErrNotFound) {
-				return dto.UserResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup display name")
-			}
-		}
-		user.DisplayName = newDisplayName
-	}
-	
-	if req.Bio != nil {
-		user.Bio = *req.Bio
-	}
-	if req.AvatarURL != nil {
-		user.AvatarURL = *req.AvatarURL
-	}
-	if req.CoverProfileURL != nil {
-		user.CoverProfileURL = *req.CoverProfileURL
-	}
-	if req.BirthDate != nil {
-		user.BirthDate = *req.BirthDate
-	}
-	if err := s.repo.Update(ctx, user); err != nil {
-		return dto.UserResponse{}, err
-	}
-	return user.ToDTO(), nil
+        user, err := s.repo.FindByID(ctx, userID)
+        if err != nil {
+                return dto.UserResponse{}, err
+        }
+        
+        if req.DisplayName != nil {
+                newDisplayName := strings.TrimSpace(*req.DisplayName)
+                if newDisplayName != user.DisplayName {
+                        existing, err := s.repo.FindByDisplayName(ctx, newDisplayName)
+                        if err == nil && existing != nil {
+                                return dto.UserResponse{}, utils.New(http.StatusConflict, "display name already taken")
+                        } else if err != nil && !errors.Is(err, utils.ErrNotFound) {
+                                return dto.UserResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup display name")
+                        }
+                }
+                user.DisplayName = newDisplayName
+        }
+        
+        if req.Bio != nil {
+                user.Bio = *req.Bio
+        }
+        if req.AvatarURL != nil {
+                user.AvatarURL = *req.AvatarURL
+        }
+        if req.CoverProfileURL != nil {
+                user.CoverProfileURL = *req.CoverProfileURL
+        }
+        if req.BirthDate != nil {
+                user.BirthDate = *req.BirthDate
+        }
+        if err := s.repo.Update(ctx, user); err != nil {
+                return dto.UserResponse{}, err
+        }
+        return user.ToDTO(), nil
 }
 
 // VerifyEmail marks the user's email as verified. This is intended to be
@@ -561,39 +583,39 @@ func (s *Service) DeleteAccount(ctx context.Context, userID, password string) er
 // (uniqueness + confirmation match), updates the email, and marks it as
 // unverified. Returns the updated user DTO.
 func (s *Service) ChangeEmail(ctx context.Context, userID, currentPassword, newEmail, confirmEmail string) (dto.UserResponse, error) {
-	// Verify current password.
-	user, err := s.repo.FindByID(ctx, userID)
-	if err != nil {
-		return dto.UserResponse{}, err
-	}
-	if err := utils.CheckPassword(user.PasswordHash, currentPassword); err != nil {
-		return dto.UserResponse{}, utils.ErrUnauthorized
-	}
+        // Verify current password.
+        user, err := s.repo.FindByID(ctx, userID)
+        if err != nil {
+                return dto.UserResponse{}, err
+        }
+        if err := utils.CheckPassword(user.PasswordHash, currentPassword); err != nil {
+                return dto.UserResponse{}, utils.ErrUnauthorized
+        }
 
-	// Validate confirmation.
+        // Validate confirmation.
         if !strings.EqualFold(newEmail, confirmEmail) {
                 return dto.UserResponse{}, utils.New(http.StatusBadRequest, "new email and confirmation do not match")
         }
 
-	// Cannot set the same email.
+        // Cannot set the same email.
         if strings.EqualFold(user.Email, newEmail) {
                 return dto.UserResponse{}, utils.New(http.StatusBadRequest, "new email must be different from current email")
         }
 
-	// Check uniqueness of the new email.
-	normalised := strings.ToLower(strings.TrimSpace(newEmail))
-	if existing, err := s.repo.FindByEmail(ctx, normalised); err == nil && existing != nil {
-		return dto.UserResponse{}, utils.New(http.StatusConflict, "email already registered")
-	} else if err != nil && !errors.Is(err, utils.ErrNotFound) {
-		return dto.UserResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup email")
-	}
+        // Check uniqueness of the new email.
+        normalised := strings.ToLower(strings.TrimSpace(newEmail))
+        if existing, err := s.repo.FindByEmail(ctx, normalised); err == nil && existing != nil {
+                return dto.UserResponse{}, utils.New(http.StatusConflict, "email already registered")
+        } else if err != nil && !errors.Is(err, utils.ErrNotFound) {
+                return dto.UserResponse{}, utils.Wrap(err, http.StatusInternalServerError, "lookup email")
+        }
 
-	user.Email = normalised
-	user.EmailVerified = false // re-verify after email change
-	if err := s.repo.Update(ctx, user); err != nil {
-		return dto.UserResponse{}, err
-	}
-	return user.ToDTO(), nil
+        user.Email = normalised
+        user.EmailVerified = false // re-verify after email change
+        if err := s.repo.Update(ctx, user); err != nil {
+                return dto.UserResponse{}, err
+        }
+        return user.ToDTO(), nil
 }
 
 // issueAuth is the shared helper for Register and Login: it issues the

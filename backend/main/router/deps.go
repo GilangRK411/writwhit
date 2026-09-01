@@ -70,8 +70,7 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
                 return nil, fmt.Errorf("router: nil config")
         }
 
-        // 1. Token managers — JWT is the shared HS256 signer; access / refresh /
-        //    id are typed wrappers around it. Validator dispatches by TokenType.
+        // 1. Token managers — JWT is the shared HS256 signer; access / refresh /  id.
         jwtMgr := token.NewJWTManager(
                 cfg.JWT.Secret,
                 cfg.JWT.Issuer,
@@ -87,8 +86,7 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
         idMgr := token.NewIDTokenManager(jwtMgr)
         validator := token.NewValidator(accessMgr, refreshMgr, idMgr)
 
-        // 3. Session manager — shares store so Logout/DeleteAccount rotate the
-        //    refresh-token allowlist too.
+        // 3. Session manager — shares store so Logout/DeleteAccount rotate the refresh-token allowlist too.
         sessionPolicy := session.DefaultPolicy()
         sessionMgr := session.NewManager(cfg, store).WithPolicy(sessionPolicy)
 
@@ -110,8 +108,7 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
         // 6. Risk checker over the default scorer + policy.
         riskChecker := risk.NewChecker(risk.NewScorer(), risk.DefaultPolicy())
 
-        // 7. Two-tier rate limiters.
-        // AnonRateLimiter: per-IP bucket for anonymous requests.
+        // 7. Two-tier rate limiters. AnonRateLimiter: per-IP bucket for anonymous requests. 
         anonRPS := float64(cfg.Security.RateLimit.PerIPAnon) / 60.0
         anonBurst := cfg.Security.RateLimit.PerIPAnon * 2
         if anonBurst < 1 {
@@ -119,7 +116,7 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
         }
         anonRateLimiter := middleware.NewRateLimiter(anonRPS, anonBurst)
 
-        // UserRateLimiter: per-user-id bucket for authenticated requests.
+        // UserRateLimiter: per-user-id.
         userRPS := float64(cfg.Security.RateLimit.PerUser) / 60.0
         userBurst := cfg.Security.RateLimit.PerUser * 2
         if userBurst < 1 {
@@ -134,8 +131,12 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
         authMW := middleware.NewAuthMiddleware(validator, sessionMgr)
         sessionGuard := middleware.NewSessionGuard(sessionMgr, sessionPolicy, fpExtractor, fpValidator)
 
-        // 10. Failed-login tracker (15-min sliding window).
-        failedLoginTracker := middleware.NewFailedLoginTracker(15 * time.Minute)
+        // 10. Failed-login tracker (per-IP risk signal + per-(ip|username) lockout).
+        failedLoginTracker := middleware.NewFailedLoginTracker(
+                cfg.Security.LoginLimit.Window,
+                cfg.Security.LoginLimit.MaxAttempts,
+                cfg.Security.LoginLimit.LockDuration,
+        )
 
         // 11. Velocity tracker (1-min sliding window).
         velocityTracker := risk.NewVelocityTracker(1 * time.Minute)

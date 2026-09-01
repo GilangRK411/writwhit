@@ -44,8 +44,14 @@ type Config struct {
         Cloudinary CloudinaryConfig
 }
 
-// CSRFConfig governs the CSRF double-submit token cookie lifetime.
+// CSRFConfig governs the CSRF double-submit token cookie lifetime. The cookie
+// MaxAge mirrors Age so clients see the token expire uniformly. Override via
+// the CSRF_AGE env var (Go time.ParseDuration syntax, e.g. "168h" = 7 days).
+// When unset, Default() falls back to 168h.
 type CSRFConfig struct {
+        // Age bounds how long an issued CSRF token remains valid. Must be > 0;
+        // a non-positive value is rejected by the middleware and falls back to
+        // the compile-time default (168h).
         Age time.Duration
 }
 
@@ -166,14 +172,14 @@ type SecurityConfig struct {
         EnableAntiBot      bool
         EnableFingerprint  bool
         RateLimit RateLimitConfig
+        LoginLimit LoginLimitConfig
         TrustedProxies []string
         BlockedIPs []string
         SessionSnapshotPath string
 }
 
 // RateLimitConfig governs the two-tier request rate limit. Both values are
-// expressed in requests per minute and are converted to per-second token-bucket
-// rates internally.
+// expressed in requests per minute and are converted to per-second token-bucket.
 //
 //   - PerUser   applies to authenticated requests (keyed by user_id, env:
 //     RATE_LIMIT_PER_USER). Logged-in users share ONE bucket across every
@@ -189,12 +195,29 @@ type RateLimitConfig struct {
         PerIPAnon int
 }
 
-// Default returns a sane configuration used by tests and tooling. It does
-// not read environment variables; callers wanting environment overrides
-// must use Load().
+// LoginLimitConfig governs the failed-login brute-force lockout. The key is
+// the COMPOSITE "ip|username" (or "ip|email") so an attacker cannot bypass
+// the lock by switching IPs to hammer the same account, nor by switching
+// accounts to hammer from the same IP — both axes are bounded.
 //
-// Defaults to PostgreSQL pointing at a local dev instance — override via
-// .env or environment variables.
+// Workflow:
+//  1. Each failed login (wrong password, unknown user, inactive account)
+//     appends a timestamp to the (ip|username) bucket.
+//  2. Entries older than Window are pruned (sliding window).
+//  3. When the bucket reaches MaxAttempts entries within Window, the key is
+//     locked for LockDuration. The attempts bucket is reset at lock time so
+//     the user gets a fresh start after the lock expires.
+//  4. While locked, ALL login attempts for that (ip|username) — even with
+//     the correct password — are rejected with 429 + Retry-After.
+//  5. A successful login before the lock clears the bucket.
+type LoginLimitConfig struct {
+        MaxAttempts int
+        LockDuration time.Duration
+        Window time.Duration
+}
+
+// Default returns a sane configuration used by tests and tooling. It does
+// not read environment variables; callers wanting environment overrides must use Load().
 func Default() *Config {
         return &Config{
                 Server: ServerConfig{
@@ -212,7 +235,7 @@ func Default() *Config {
                         Password:     "postgres",
                         SSLMode:      "disable",
                         TimeZone:     "UTC",
-                        DSN:          "", // assembled via BuildDSN() for pgsql
+                        DSN:          "", 
                         MaxOpenConns: 25,
                         MaxIdleConns: 10,
                         MaxLifetime:  5 * time.Minute,
@@ -243,8 +266,13 @@ func Default() *Config {
                         EnableAntiBot:      true,
                         EnableFingerprint:  true,
                         RateLimit: RateLimitConfig{
-                                PerUser:   120, // env: RATE_LIMIT_PER_USER
-                                PerIPAnon: 120, // env: RATE_LIMIT_PER_IP_ANON
+                                PerUser:   120,
+                                PerIPAnon: 60,
+                        },
+                        LoginLimit: LoginLimitConfig{
+                                MaxAttempts:   5,          
+                                LockDuration:  30 * time.Second, 
+                                Window:        time.Minute,
                         },
                 },
                 Cloudinary: CloudinaryConfig{
@@ -467,12 +495,17 @@ func loadFrom(envPath string) (*Config, error) {
                 cfg.Session.SameSite = v
         }
 
-        // --- CSRF ---
         // CSRF_AGE controls how long an issued CSRF token (and its cookie) remain valid. 
         if d, err := time.ParseDuration(os.Getenv("CSRF_AGE")); err == nil {
                 cfg.CSRF.Age = d
         } else if v := os.Getenv("CSRF_AGE"); v != "" {
                 return nil, fmt.Errorf("invalid CSRF_AGE %q: %w", v, err)
+        }
+        // WRITWHIT_CSRF_AGE is a backwards-compatible alias.
+        if d, err := time.ParseDuration(os.Getenv("WRITWHIT_CSRF_AGE")); err == nil {
+                cfg.CSRF.Age = d
+        } else if v := os.Getenv("WRITWHIT_CSRF_AGE"); v != "" {
+                return nil, fmt.Errorf("invalid WRITWHIT_CSRF_AGE %q: %w", v, err)
         }
 
         // --- CORS ---
@@ -511,7 +544,7 @@ func loadFrom(envPath string) (*Config, error) {
                         cfg.Security.EnableFingerprint = b
                 }
         }
-        // RATE_LIMIT_PER_USER: per-user-id request limit per minute (authenticated requests).
+        // RATE_LIMIT_PER_USER: per-user-id request limit per minute (authenticated requests). 
         if v := os.Getenv("SECURITY_RATE_LIMIT_PER_USER"); v != "" {
                 if n, err := strconv.Atoi(v); err == nil {
                         if n <= 0 {
@@ -531,7 +564,7 @@ func loadFrom(envPath string) (*Config, error) {
                         return nil, fmt.Errorf("invalid WRITWHIT_SECURITY_RATE_LIMIT_PER_USER %q: %w", v, err)
                 }
         }
-        // RATE_LIMIT_PER_IP_ANON: per-IP request limit per minute (anonymous requests).
+        // RATE_LIMIT_PER_IP_ANON: per-IP request limit per minute (anonymous requests). 
         if v := os.Getenv("SECURITY_RATE_LIMIT_PER_IP_ANON"); v != "" {
                 if n, err := strconv.Atoi(v); err == nil {
                         if n <= 0 {
@@ -549,6 +582,66 @@ func loadFrom(envPath string) (*Config, error) {
                         cfg.Security.RateLimit.PerIPAnon = n
                 } else {
                         return nil, fmt.Errorf("invalid WRITWHIT_SECURITY_RATE_LIMIT_PER_IP_ANON %q: %w", v, err)
+                }
+        }
+        // Login brute-force lockout (failed-login rate limit).
+        if v := os.Getenv("LOGIN_MAX_ATTEMPTS"); v != "" {
+                if n, err := strconv.Atoi(v); err == nil {
+                        if n <= 0 {
+                                return nil, fmt.Errorf("LOGIN_MAX_ATTEMPTS must be > 0, got %d", n)
+                        }
+                        cfg.Security.LoginLimit.MaxAttempts = n
+                } else {
+                        return nil, fmt.Errorf("invalid LOGIN_MAX_ATTEMPTS %q: %w", v, err)
+                }
+        } else if v := os.Getenv("WRITWHIT_LOGIN_MAX_ATTEMPTS"); v != "" {
+                if n, err := strconv.Atoi(v); err == nil {
+                        if n <= 0 {
+                                return nil, fmt.Errorf("WRITWHIT_LOGIN_MAX_ATTEMPTS must be > 0, got %d", n)
+                        }
+                        cfg.Security.LoginLimit.MaxAttempts = n
+                } else {
+                        return nil, fmt.Errorf("invalid WRITWHIT_LOGIN_MAX_ATTEMPTS %q: %w", v, err)
+                }
+        }
+        // LOGIN_LOCK_DURATION: how long the (ip|username) key stays locked after MaxAttempts is reached.
+        if v := os.Getenv("LOGIN_LOCK_DURATION"); v != "" {
+                if d, err := time.ParseDuration(v); err == nil {
+                        if d <= 0 {
+                                return nil, fmt.Errorf("LOGIN_LOCK_DURATION must be > 0, got %v", d)
+                        }
+                        cfg.Security.LoginLimit.LockDuration = d
+                } else {
+                        return nil, fmt.Errorf("invalid LOGIN_LOCK_DURATION %q: %w", v, err)
+                }
+        } else if v := os.Getenv("WRITWHIT_LOGIN_LOCK_DURATION"); v != "" {
+                if d, err := time.ParseDuration(v); err == nil {
+                        if d <= 0 {
+                                return nil, fmt.Errorf("WRITWHIT_LOGIN_LOCK_DURATION must be > 0, got %v", d)
+                        }
+                        cfg.Security.LoginLimit.LockDuration = d
+                } else {
+                        return nil, fmt.Errorf("invalid WRITWHIT_LOGIN_LOCK_DURATION %q: %w", v, err)
+                }
+        }
+        // LOGIN_WINDOW: sliding window over which failed attempts are counted.
+        if v := os.Getenv("LOGIN_WINDOW"); v != "" {
+                if d, err := time.ParseDuration(v); err == nil {
+                        if d <= 0 {
+                                return nil, fmt.Errorf("LOGIN_WINDOW must be > 0, got %v", d)
+                        }
+                        cfg.Security.LoginLimit.Window = d
+                } else {
+                        return nil, fmt.Errorf("invalid LOGIN_WINDOW %q: %w", v, err)
+                }
+        } else if v := os.Getenv("WRITWHIT_LOGIN_WINDOW"); v != "" {
+                if d, err := time.ParseDuration(v); err == nil {
+                        if d <= 0 {
+                                return nil, fmt.Errorf("WRITWHIT_LOGIN_WINDOW must be > 0, got %v", d)
+                        }
+                        cfg.Security.LoginLimit.Window = d
+                } else {
+                        return nil, fmt.Errorf("invalid WRITWHIT_LOGIN_WINDOW %q: %w", v, err)
                 }
         }
         // Trusted proxy list — controls whether X-Forwarded-For / X-Real-IP are
