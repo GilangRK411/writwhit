@@ -1,9 +1,3 @@
-// Package main is the root module definition for the writwhit backend.
-//
-// Module github.com/writwhit/backend hosts the Go backend for the writwhit
-// writing platform (users → books → chapters → paragraphs → arcs → followers).
-// This file pins the dependency set used across the codebase. Run `go mod tidy`
-// in an environment with network access to populate go.sum.
 module github.com/writwhit/backend
 
 go 1.25.0

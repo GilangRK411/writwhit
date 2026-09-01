@@ -108,6 +108,9 @@ func (c *Client) fullPublicID(publicID string) string {
 // AvatarPublicID returns the Cloudinary public ID for a user's avatar.
 func AvatarPublicID(userID string) string { return "avatars/" + userID }
 
+// CoverProfilePublicID returns the Cloudinary public ID for a user's profile cover / banner image.
+func CoverProfilePublicID(userID string) string { return "cover_profiles/" + userID }
+
 // CoverPublicID returns the Cloudinary public ID for a book's cover.
 func CoverPublicID(bookID string) string { return "covers/" + bookID }
 

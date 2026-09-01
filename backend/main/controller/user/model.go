@@ -25,21 +25,22 @@ import (
 // account deletion is reversible from the data layer (the API exposes it as
 // a hard delete).
 type User struct {
-	ID            string         `gorm:"primaryKey;type:text" json:"id"`
-	Username      string         `gorm:"uniqueIndex;size:50;not null" json:"username"`
-	Email         string         `gorm:"uniqueIndex;size:255;not null" json:"email"`
-	PasswordHash  string         `gorm:"size:255;not null" json:"-"`
-	DisplayName   string         `gorm:"uniqueIndex;size:100;not null" json:"display_name"`
-	Bio           string         `gorm:"type:text" json:"bio"`
-	AvatarURL     string         `gorm:"size:500" json:"avatar_url"`
-	Role          string         `gorm:"size:20;default:'user';index" json:"role"`
-	Status        string         `gorm:"size:20;default:'active';index" json:"status"`
-	EmailVerified bool           `gorm:"default:false" json:"email_verified"`
-	BirthDate     *time.Time     `gorm:"index" json:"birth_date,omitempty"`
-	LastLoginAt   *time.Time     `json:"last_login_at,omitempty"`
-	CreatedAt     time.Time      `json:"created_at"`
-	UpdatedAt     time.Time      `json:"updated_at"`
-	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+	ID              string         `gorm:"primaryKey;type:text" json:"id"`
+	Username        string         `gorm:"uniqueIndex;size:50;not null" json:"username"`
+	Email           string         `gorm:"uniqueIndex;size:255;not null" json:"email"`
+	PasswordHash    string         `gorm:"size:255;not null" json:"-"`
+	DisplayName     string         `gorm:"uniqueIndex;size:100;not null" json:"display_name"`
+	Bio             string         `gorm:"type:text" json:"bio"`
+	AvatarURL       string         `gorm:"size:500" json:"avatar_url"`
+	CoverProfileURL string         `gorm:"size:500" json:"cover_profile_url"`
+	Role            string         `gorm:"size:20;default:'user';index" json:"role"`
+	Status          string         `gorm:"size:20;default:'active';index" json:"status"`
+	EmailVerified   bool           `gorm:"default:false" json:"email_verified"`
+	BirthDate       *time.Time     `gorm:"index" json:"birth_date,omitempty"`
+	LastLoginAt     *time.Time     `json:"last_login_at,omitempty"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+	DeletedAt       gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 // TableName overrides gorm's default pluralised name ("users" is already what
@@ -52,15 +53,16 @@ func (User) TableName() string { return "users" }
 // tagged `json:"-"` on the model and omitted from dto.UserResponse.
 func (u *User) ToDTO() dto.UserResponse {
 	return dto.UserResponse{
-		ID:          u.ID,
-		Username:    u.Username,
-		Email:       u.Email,
-		DisplayName: u.DisplayName,
-		Bio:         u.Bio,
-		AvatarURL:   u.AvatarURL,
-		BirthDate:   u.BirthDate,
-		CreatedAt:   u.CreatedAt,
-		UpdatedAt:   u.UpdatedAt,
+		ID:              u.ID,
+		Username:        u.Username,
+		Email:           u.Email,
+		DisplayName:     u.DisplayName,
+		Bio:             u.Bio,
+		AvatarURL:       u.AvatarURL,
+		CoverProfileURL:  u.CoverProfileURL,
+		BirthDate:       u.BirthDate,
+		CreatedAt:       u.CreatedAt,
+		UpdatedAt:       u.UpdatedAt,
 	}
 }
 

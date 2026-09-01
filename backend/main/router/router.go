@@ -103,6 +103,8 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.PATCH("/api/v1/users/me", handlers.User.UpdateProfile)
         authGrp.POST("/api/v1/users/me/avatar", handlers.User.UploadAvatar)
         authGrp.DELETE("/api/v1/users/me/avatar", handlers.User.DeleteAvatar)
+        authGrp.POST("/api/v1/users/me/cover", handlers.User.UploadCoverProfile)
+        authGrp.DELETE("/api/v1/users/me/cover", handlers.User.DeleteCoverProfile)
         authGrp.POST("/api/v1/users/me/password", handlers.User.ChangePassword)
         authGrp.POST("/api/v1/users/me/email", handlers.User.ChangeEmail)
         authGrp.DELETE("/api/v1/users/me", wrapDeleteAccount(handlers))
@@ -164,8 +166,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.DELETE("/api/v1/chapters/:id/upvote", handlers.ChapterUpvote.RemoveUpvote)
         authGrp.GET("/api/v1/chapters/:id/upvote", handlers.ChapterUpvote.HasUpvoted)
 
-        // Ratings (auth — set / get-my / delete). Stats read is public
-        // (registered above) so anonymous users can see rating_avg.
+        // Ratings (auth — set / get-my / delete).
         authGrp.POST("/api/v1/books/:id/rating", handlers.Rating.Rate)
         authGrp.GET("/api/v1/books/:id/rating", handlers.Rating.GetMyRating)
         authGrp.DELETE("/api/v1/books/:id/rating", handlers.Rating.DeleteRating)

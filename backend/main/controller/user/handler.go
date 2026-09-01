@@ -50,7 +50,6 @@ func NewHandler(svc *Service, log *zap.Logger) *Handler {
         return &Handler{svc: svc, logger: log, fpExtractor: fingerprint.NewExtractor()}
 }
 
-
 // resolveFingerprint returns the fingerprint string to use for the current request. It first checks for an X-Fingerprint header, then falls back to
 // computing a fingerprint from the request headers via the configured
 // Extractor. Returns "" if neither source yields a fingerprint.        
@@ -298,6 +297,44 @@ func (h *Handler) UploadAvatar(c *gin.Context) {
 // user's avatar from Cloudinary and clears the AvatarURL field.
 func (h *Handler) DeleteAvatar(c *gin.Context) {
         if err := h.svc.DeleteAvatar(c.Request.Context(), middleware.UserID(c)); err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, map[string]bool{"deleted": true})
+}
+
+// UploadCoverProfile handles POST /users/me/cover. Requires auth. Accepts a
+// multipart/form-data upload with a "file" field. Uploads the image to Cloudinary
+// and returns the resulting URL.
+func (h *Handler) UploadCoverProfile(c *gin.Context) {
+        fh, err := c.FormFile("file")
+        if err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "missing 'file' field"))
+                return
+        }
+        if _, err := storage.ValidateImage(fh); err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid image"))
+                return
+        }
+        f, err := fh.Open()
+        if err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "open uploaded file"))
+                return
+        }
+        defer f.Close()
+        url, err := h.svc.UploadCoverProfile(c.Request.Context(), middleware.UserID(c), f)
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, gin.H{"cover_profile_url": url})
+}
+
+// DeleteCoverProfile handles DELETE /users/me/cover. Requires auth. Removes
+// the user's profile cover image from Cloudinary and clears the
+// CoverProfileURL field.
+func (h *Handler) DeleteCoverProfile(c *gin.Context) {
+        if err := h.svc.DeleteCoverProfile(c.Request.Context(), middleware.UserID(c)); err != nil {
                 utils.Error(c, err)
                 return
         }

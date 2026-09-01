@@ -170,6 +170,50 @@ func (s *Service) DeleteAvatar(ctx context.Context, userID string) error {
         return s.repo.Update(ctx, u)
 }
 
+// UploadCoverProfile uploads a profile cover / banner image for the requesting
+// user to Cloudinary and updates the user's CoverProfileURL field. The old
+// cover (if any) is overwritten in Cloudinary because the public ID is
+// deterministic per user. Returns the new CoverProfileURL.
+func (s *Service) UploadCoverProfile(ctx context.Context, userID string, reader io.Reader) (string, error) {
+        if s.storage == nil || !s.storage.Enabled() {
+                return "", utils.New(http.StatusServiceUnavailable, "media storage not configured")
+        }
+        u, err := s.repo.FindByID(ctx, userID)
+        if err != nil {
+                return "", err
+        }
+        url, err := s.storage.Upload(ctx, reader, storage.CoverProfilePublicID(userID))
+        if err != nil {
+                return "", utils.Wrap(err, http.StatusInternalServerError, "cover profile upload failed")
+        }
+        u.CoverProfileURL = url
+        if err := s.repo.Update(ctx, u); err != nil {
+                return "", err
+        }
+        return url, nil
+}
+
+// DeleteCoverProfile removes the user's profile cover image from Cloudinary
+// and clears the CoverProfileURL field. Idempotent — calling when no cover
+// is set is a no-op.
+func (s *Service) DeleteCoverProfile(ctx context.Context, userID string) error {
+        if s.storage == nil || !s.storage.Enabled() {
+                return utils.New(http.StatusServiceUnavailable, "media storage not configured")
+        }
+        u, err := s.repo.FindByID(ctx, userID)
+        if err != nil {
+                return err
+        }
+        if u.CoverProfileURL == "" {
+                return nil // nothing to delete
+        }
+        if err := s.storage.Delete(ctx, storage.CoverProfilePublicID(userID)); err != nil {
+                s.logger.Warn("delete cover profile from cloudinary failed", zap.Error(err))
+        }
+        u.CoverProfileURL = ""
+        return s.repo.Update(ctx, u)
+}
+
 // Register creates a new user account, issues an access+refresh+id token
 // triple, starts a session, and returns the full auth response. The HTTP
 // response writer + request are required so sessionMgr.Start can set the
@@ -427,6 +471,9 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req dto.Upda
 	if req.AvatarURL != nil {
 		user.AvatarURL = *req.AvatarURL
 	}
+	if req.CoverProfileURL != nil {
+		user.CoverProfileURL = *req.CoverProfileURL
+	}
 	if req.BirthDate != nil {
 		user.BirthDate = *req.BirthDate
 	}
@@ -548,7 +595,6 @@ func (s *Service) ChangeEmail(ctx context.Context, userID, currentPassword, newE
 	}
 	return user.ToDTO(), nil
 }
-
 
 // issueAuth is the shared helper for Register and Login: it issues the
 // access / refresh / id token triple, starts a session (setting the session
