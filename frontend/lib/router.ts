@@ -1,3 +1,4 @@
+// Centralized frontend routes and full-reload navigation.
 /**
  * Centralized frontend routing — single source of truth for every page path
  * and every navigation in the WritWhit frontend.
@@ -45,24 +46,18 @@
  *   navigateToHome();   // full reload to "/"
  */
 
-// Every static frontend page path lives here. Components must NEVER hard-code
-// a path string — import from ROUTES or use a build*Path() helper instead.
-
 export const ROUTES = {
   HOME: "/",
   LOGIN: "/login",
   REGISTER: "/register",
 } as const;
 
-// These are NOT route changes — clicking them only updates the URL hash and
-// scrolls to the target element on the SAME page. They deliberately do NOT
-// trigger a full reload. Centralized here so all URL-shaped strings live in one place.
-
+// In-page anchors; these do not trigger a full reload.
 export const ANCHORS = {
   BOOK_CHAPTERS: "#chapters",
 } as const;
 
-/** Frontend book detail page — `/books/:bookId`. */
+// Dynamic frontend paths.
 export function buildBookPath(bookId: string | number): string {
   return `/books/${bookId}`;
 }
@@ -71,25 +66,21 @@ export function buildChapterPath(chapterId: string | number): string {
   return `/chapters/${chapterId}`;
 }
 
-/** Frontend public profile page — `/users/:username`. */
 export function buildUserPath(username: string): string {
   return `/users/${encodeURIComponent(username)}`;
 }
-
-// These deliberately use window.location.href / window.location.replace
-// (NOT Next.js router.push) so the browser performs a FULL reload. The whole
-// app remounts, TanStack Query cache is re-seeded, and Zustand persist
-// re-hydrates cleanly — this is the intended behavior for EVERY cross-page transition.
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
 }
 
+// Full browser reload navigation.
 export function navigate(
   path: string,
   options: { replace?: boolean } = {}
 ): void {
   if (!isBrowser()) return;
+
   if (options.replace) {
     window.location.replace(path);
   } else {
@@ -97,40 +88,31 @@ export function navigate(
   }
 }
 
-/** Reload the current URL (full reload) — used by "Retry" buttons. */
+// Reload the current page.
 export function reloadPage(): void {
   if (!isBrowser()) return;
-  window.location.reload();
 }
 
-// Each wraps navigate() with the right path + `replace` semantics for the
-// common destinations. Call these instead of navigate() directly when
-// possible — they encode the "should Back be skipped?" decision in one place.
 export function navigateToHome(): void {
   navigate(ROUTES.HOME, { replace: true });
 }
 
-/** Full reload to the login page. */
 export function navigateToLogin(): void {
   navigate(ROUTES.LOGIN);
 }
 
-/** Full reload to the register page. */
 export function navigateToRegister(): void {
   navigate(ROUTES.REGISTER);
 }
 
-/** Full reload to a book detail page. */
 export function navigateToBook(bookId: string | number): void {
   navigate(buildBookPath(bookId));
 }
 
-/** Full reload to a chapter detail page. */
 export function navigateToChapter(chapterId: string | number): void {
   navigate(buildChapterPath(chapterId));
 }
 
-/** Full reload to a user's public profile page. */
 export function navigateToUser(username: string): void {
   navigate(buildUserPath(username));
 }

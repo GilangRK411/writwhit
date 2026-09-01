@@ -96,7 +96,6 @@ export interface ParagraphResponse {
   updated_at?: string;
 }
 
-/** A book's main character (e.g. "Aria Stark — Protagonist"). */
 export interface BookCharacterResponse {
   id: string;
   book_id: string;
@@ -120,7 +119,6 @@ export interface UpdateBookCharacterRequest {
   role?: string;
 }
 
-/** A top-level or reply comment on a book. */
 export interface BookCommentResponse {
   id: string;
   book_id: string;
@@ -132,59 +130,49 @@ export interface BookCommentResponse {
   updated_at?: string;
 }
 
-/** Body of POST /books/:id/comments. */
 export interface CreateBookCommentRequest {
   content: string;
   parent_id?: string | null;
 }
 
-/** Response shape of GET /books/:id/ratings (public). */
 export interface BookRatingStats {
   rating_count: number;
   rating_avg: number;
 }
 
-/** Response shape of GET /books/:id/rating (my rating). */
 export interface BookMyRating {
   score: number;
 }
 
-/**
- * Story Arc (a grouping layer over chapters — an authoring tool, not a reader
- * concept). Mirrors Go dto.book.go ArcResponse.
- */
 export interface ArcResponse {
   id: string;
   book_id: string;
   title: string;
   description?: string | null;
-  color?: string | null; 
+  color?: string | null;
   order: number;
   chapter_count?: number;
   created_at?: string;
   updated_at?: string;
 }
 
-/** POST /books/:id/arcs — body shape (book_id is overridden by URL path param). */
 export interface CreateArcRequest {
   book_id?: string;
-  title: string; 
-  description?: string; 
-  color?: string; 
+  title: string;
+  description?: string;
+  color?: string;
   order?: number;
 }
 
-/** POST /books/:id/chapters — body shape (book_id is overridden by URL path param). */
 export interface CreateChapterRequest {
   book_id?: string;
-  title: string; 
-  summary?: string; 
+  title: string;
+  summary?: string;
   order?: number;
   arc_id?: string | null;
   status?: ChapterStatus | string;
 }
 
-/** PATCH /arcs/:id — all fields optional (partial update). */
 export interface UpdateArcRequest {
   title?: string;
   description?: string | null;
@@ -192,10 +180,10 @@ export interface UpdateArcRequest {
   order?: number;
 }
 
-/** PATCH /chapters/:id — all fields optional (partial update). */
 export interface UpdateChapterRequest {
   title?: string;
   summary?: string | null;
+  cover_url?: string | null;
   order?: number;
   arc_id?: string | null;
   status?: ChapterStatus | string;
@@ -223,16 +211,20 @@ export interface ErrorResponse {
   timestamp?: string;
 }
 
-/** Normalized API error thrown by the client wrapper. */
 export class ApiError extends Error {
   code: number;
   status?: number;
   details?: unknown;
 
-  constructor(message: string, code: number, opts?: { status?: number; details?: unknown }) {
+  constructor(
+    message: string,
+    code: number,
+    opts?: { status?: number; details?: unknown }
+  ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
+
     if (opts?.status !== undefined) this.status = opts.status;
     if (opts?.details !== undefined) this.details = opts.details;
   }

@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "WritWhit" }],
   icons: {
-    icon: "@/public/icon/whirwhit.svg",
+    icon: "/logo.svg",
   },
   openGraph: {
     title: "WritWhit — Read & Write Stories That Matter",
