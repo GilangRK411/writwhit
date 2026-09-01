@@ -38,9 +38,15 @@ type Config struct {
         Database  DatabaseConfig
         JWT       JWTConfig
         Session   SessionConfig
+        CSRF      CSRFConfig
         CORS      CORSConfig
         Security  SecurityConfig
         Cloudinary CloudinaryConfig
+}
+
+// CSRFConfig governs the CSRF double-submit token cookie lifetime.
+type CSRFConfig struct {
+        Age time.Duration
 }
 
 // ServerConfig governs the HTTP server.
@@ -159,19 +165,28 @@ type CloudinaryConfig struct {
 type SecurityConfig struct {
         EnableAntiBot      bool
         EnableFingerprint  bool
-        RateLimitPerMinute int
-        // TrustedProxies is a list of trusted proxy IP addresses / CIDR ranges.
-        // When non-empty, X-Forwarded-For / X-Real-IP headers are only honoured
-        // when the immediate TCP peer (RemoteAddr) matches one of these entries.
-        // When empty, proxy headers are honoured unconditionally (legacy behaviour
-        // — NOT recommended for production behind a reverse proxy).
+        RateLimit RateLimitConfig
         TrustedProxies []string
-        // BlockedIPs is a static denylist of IPs / CIDR ranges that the risk
-        // scorer's ip_reputation rule treats as maximally suspicious.
         BlockedIPs []string
-        // SessionSnapshotPath, when non-empty, enables file-based persistence for
-        // the in-memory session store so sessions survive process restarts.
         SessionSnapshotPath string
+}
+
+// RateLimitConfig governs the two-tier request rate limit. Both values are
+// expressed in requests per minute and are converted to per-second token-bucket
+// rates internally.
+//
+//   - PerUser   applies to authenticated requests (keyed by user_id, env:
+//     RATE_LIMIT_PER_USER). Logged-in users share ONE bucket across every
+//     device they log in from, which is the desired behaviour for abusive-
+//     request protection (a user cannot bypass their limit by switching
+//     devices / IPs).
+//   - PerIPAnon applies to anonymous requests (keyed by client IP, env:
+//     RATE_LIMIT_PER_IP_ANON). Anonymous users behind the same NAT / proxy
+//     share one bucket — set TRUSTED_PROXIES so ClientIP resolves the real
+//     upstream IP rather than the proxy's address.
+type RateLimitConfig struct {
+        PerUser   int
+        PerIPAnon int
 }
 
 // Default returns a sane configuration used by tests and tooling. It does
@@ -216,6 +231,9 @@ func Default() *Config {
                         HttpOnly:          true,
                         SameSite:          "Lax",
                 },
+                CSRF: CSRFConfig{
+                        Age: 168 * time.Hour,
+                },
                 CORS: CORSConfig{
                         AllowOrigins: []string{"http://localhost:3000", "http://localhost:5173"},
                         AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -224,7 +242,10 @@ func Default() *Config {
                 Security: SecurityConfig{
                         EnableAntiBot:      true,
                         EnableFingerprint:  true,
-                        RateLimitPerMinute: 120,
+                        RateLimit: RateLimitConfig{
+                                PerUser:   120, // env: RATE_LIMIT_PER_USER
+                                PerIPAnon: 120, // env: RATE_LIMIT_PER_IP_ANON
+                        },
                 },
                 Cloudinary: CloudinaryConfig{
                         FolderPrefix: "writwhit",
@@ -446,6 +467,14 @@ func loadFrom(envPath string) (*Config, error) {
                 cfg.Session.SameSite = v
         }
 
+        // --- CSRF ---
+        // CSRF_AGE controls how long an issued CSRF token (and its cookie) remain valid. 
+        if d, err := time.ParseDuration(os.Getenv("CSRF_AGE")); err == nil {
+                cfg.CSRF.Age = d
+        } else if v := os.Getenv("CSRF_AGE"); v != "" {
+                return nil, fmt.Errorf("invalid CSRF_AGE %q: %w", v, err)
+        }
+
         // --- CORS ---
         if v := os.Getenv("CORS_ORIGINS"); v != "" {
                 cfg.CORS.AllowOrigins = splitCSV(v)
@@ -482,17 +511,44 @@ func loadFrom(envPath string) (*Config, error) {
                         cfg.Security.EnableFingerprint = b
                 }
         }
-        if v := os.Getenv("SECURITY_RATE_LIMIT"); v != "" {
+        // RATE_LIMIT_PER_USER: per-user-id request limit per minute (authenticated requests).
+        if v := os.Getenv("SECURITY_RATE_LIMIT_PER_USER"); v != "" {
                 if n, err := strconv.Atoi(v); err == nil {
-                        cfg.Security.RateLimitPerMinute = n
+                        if n <= 0 {
+                                return nil, fmt.Errorf("SECURITY_RATE_LIMIT_PER_USER must be > 0, got %d", n)
+                        }
+                        cfg.Security.RateLimit.PerUser = n
                 } else {
-                        return nil, fmt.Errorf("invalid SECURITY_RATE_LIMIT %q: %w", v, err)
+                        return nil, fmt.Errorf("invalid SECURITY_RATE_LIMIT_PER_USER %q: %w", v, err)
                 }
-        } else if v := os.Getenv("WRITWHIT_SECURITY_RATE_LIMIT"); v != "" {
+        } else if v := os.Getenv("WRITWHIT_SECURITY_RATE_LIMIT_PER_USER"); v != "" {
                 if n, err := strconv.Atoi(v); err == nil {
-                        cfg.Security.RateLimitPerMinute = n
+                        if n <= 0 {
+                                return nil, fmt.Errorf("WRITWHIT_SECURITY_RATE_LIMIT_PER_USER must be > 0, got %d", n)
+                        }
+                        cfg.Security.RateLimit.PerUser = n
                 } else {
-                        return nil, fmt.Errorf("invalid WRITWHIT_SECURITY_RATE_LIMIT %q: %w", v, err)
+                        return nil, fmt.Errorf("invalid WRITWHIT_SECURITY_RATE_LIMIT_PER_USER %q: %w", v, err)
+                }
+        }
+        // RATE_LIMIT_PER_IP_ANON: per-IP request limit per minute (anonymous requests).
+        if v := os.Getenv("SECURITY_RATE_LIMIT_PER_IP_ANON"); v != "" {
+                if n, err := strconv.Atoi(v); err == nil {
+                        if n <= 0 {
+                                return nil, fmt.Errorf("SECURITY_RATE_LIMIT_PER_IP_ANON must be > 0, got %d", n)
+                        }
+                        cfg.Security.RateLimit.PerIPAnon = n
+                } else {
+                        return nil, fmt.Errorf("invalid SECURITY_RATE_LIMIT_PER_IP_ANON %q: %w", v, err)
+                }
+        } else if v := os.Getenv("WRITWHIT_SECURITY_RATE_LIMIT_PER_IP_ANON"); v != "" {
+                if n, err := strconv.Atoi(v); err == nil {
+                        if n <= 0 {
+                                return nil, fmt.Errorf("WRITWHIT_SECURITY_RATE_LIMIT_PER_IP_ANON must be > 0, got %d", n)
+                        }
+                        cfg.Security.RateLimit.PerIPAnon = n
+                } else {
+                        return nil, fmt.Errorf("invalid WRITWHIT_SECURITY_RATE_LIMIT_PER_IP_ANON %q: %w", v, err)
                 }
         }
         // Trusted proxy list — controls whether X-Forwarded-For / X-Real-IP are
@@ -547,6 +603,9 @@ func loadFrom(envPath string) (*Config, error) {
                         if cfg.Database.SSLMode == "disable" {
                                 return nil, fmt.Errorf("DB_SSLMODE=disable is forbidden in production")
                         }
+                }
+                if cfg.CSRF.Age <= 0 {
+                        return nil, fmt.Errorf("CSRF_AGE must be a positive duration in production")
                 }
         }
 

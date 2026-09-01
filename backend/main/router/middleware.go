@@ -37,14 +37,14 @@ var healthPaths = map[string]struct{}{
 //
 //  1. gin.Recovery() — capture panics → 500.
 //  2. Request-ID injection (X-Request-ID propagation or fresh UUIDv4).
-//  3. Structured access logger (zap) — skips health probes.
-//  4. CORS (gin-contrib/cors, config-driven).
-//  5. Security headers (OWASP baseline).
-//  6. Global rate limiter.
-//  7. CSRF protection (double-submit cookie pattern).
-//  8. Anti-bot + risk middleware (when cfg.Security.EnableAntiBot is true).
-//
-// Per-route auth + session-guard middleware is attached in RegisterRoutes.
+//  3. Recommendation cookies (timezone + locale + locale_default).
+//  4. Structured access logger (zap) — skips health probes.
+//  5. CORS (gin-contrib/cors, config-driven).
+//  6. Security headers (OWASP baseline).
+//  7. OptionalAuth.
+//  9. Per-user rate limiter (env: RATE_LIMIT_PER_USER).
+// 10. CSRF protection (double-submit cookie pattern).
+// 11. Anti-bot + risk middleware (when cfg.Security.EnableAntiBot is true).
 func RegisterMiddlewares(r *gin.Engine, deps *Deps) error {
 	if r == nil {
 		return fmt.Errorf("router: nil gin engine")
@@ -63,14 +63,12 @@ func RegisterMiddlewares(r *gin.Engine, deps *Deps) error {
 	// 2. Request-ID injection.
 	r.Use(requestIDMiddleware())
 
-  // 3. Recommendation cookies (timezone + locale + locale_default).
-  //    Parsed from cookies or X-Timezone / X-Locale headers. Published on
-  //    the gin context so handlers can personalise responses later.
-  r.Use(middleware.CookiesMiddleware())
+	// 3. Recommendation cookies (timezone + locale + locale_default).
+	r.Use(middleware.CookiesMiddleware())
 
 	// 4. Structured access logger.
 	r.Use(accessLoggerMiddleware(deps.Logger))
-	
+
 	// 5. CORS.
 	corsConfig := headers.DefaultCORSConfig(deps.Cfg)
 	r.Use(cors.New(corsConfig.ToGinOptions()))
@@ -78,13 +76,19 @@ func RegisterMiddlewares(r *gin.Engine, deps *Deps) error {
 	// 6. Security headers.
 	r.Use(headers.DefaultSecurityHeaders().Apply())
 
-	// 7. Global rate limiter (per-IP / per-user).
-	r.Use(deps.RateLimiter.Middleware(nil))
+	// 7. OptionalAuth.
+	r.Use(deps.AuthMiddleware.OptionalAuth())
 
-	// 8. CSRF protection.
+	// 8. Anonymous IP rate limiter.
+	r.Use(deps.AnonRateLimiter.Middleware(middleware.AnonIPKeyFunc))
+
+	// 9. Per-user rate limiter.
+	r.Use(deps.UserRateLimiter.Middleware(middleware.UserKeyFunc))
+
+	// 10. CSRF protection.
 	r.Use(deps.CSRFMiddleware.Protect())
 
-	// 9. Anti-bot + risk pipeline.
+	// 11. Anti-bot + risk pipeline.
 	if deps.Cfg.Security.EnableAntiBot {
 		r.Use(antiBotMiddleware(deps))
 	}

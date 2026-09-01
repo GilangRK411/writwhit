@@ -3,10 +3,21 @@
 // per-key buckets (keyed by IP or user id) that is cleaned periodically by a
 // background goroutine to bound memory usage.
 //
-// The default key function prefers the authenticated user id (when set on
-// the gin context by auth.RequireAuth) and falls back to the client IP. This
-// means logged-in users get a single shared bucket across devices, which is
-// the desired behaviour for abusive-request protection.
+// Two-tier rate limiting is supported via three key functions:
+//
+//   - IPKeyFunc:      always IP (used for the global anonymous limiter when
+//     auth context is not yet populated).
+//   - AnonIPKeyFunc:  IP for anonymous requests, "" for authenticated — used by
+//     the global anonymous limiter so authenticated users are NOT double-
+//     limited by the IP bucket (they are handled by UserKeyFunc instead).
+//   - UserKeyFunc:    user_id when authenticated, "" for anonymous — used by
+//     the per-user limiter. Anonymous requests are skipped (they are handled
+//     by AnonIPKeyFunc instead).
+//
+// When the key function returns "", Middleware skips rate limiting for that
+// request. Callers MUST ensure key functions that can return "" are only
+// installed behind the appropriate auth middleware so anonymous / auth-only
+// branches never fire in the wrong context.
 package middleware
 
 import (
@@ -85,14 +96,18 @@ func (r *RateLimiter) Allow(key string) bool {
 }
 
 // Middleware returns a gin.HandlerFunc that rate-limits incoming requests by
-// the key returned from keyFn. When keyFn is nil DefaultKeyFunc is used. When
-// the limit is exceeded the request is aborted with 429 Too Many Requests.
+// the key returned from keyFn. When keyFn returns "" the request is NOT rate-limited (skip) — this lets a single
+// limiter target only a sub-population of requests (e.g. only authenticated
+// users, only anonymous). When the limit is exceeded the request is aborted
+// with 429 Too Many Requests.
 func (r *RateLimiter) Middleware(keyFn func(*gin.Context) string) gin.HandlerFunc {
-        if keyFn == nil {
-                keyFn = DefaultKeyFunc
-        }
         return func(c *gin.Context) {
                 key := keyFn(c)
+                if key == "" {
+                        // Key function explicitly opted out — skip rate limiting.
+                        c.Next()
+                        return
+                }
                 if !r.Allow(key) {
                         utils.Error(c, utils.ErrTooManyRequests)
                         c.Abort()
@@ -131,15 +146,42 @@ func (r *RateLimiter) sweep() {
         r.lastCleanup = now
 }
 
-// DefaultKeyFunc returns the authenticated user id if present on the gin
-// context (set by auth.RequireAuth), else the client IP. This gives logged-in
-// users a single shared bucket across devices (which is desirable for
-// abusive-request protection) and anonymous users a per-IP bucket.
-func DefaultKeyFunc(c *gin.Context) string {
+// IPKeyFunc always keys by the client IP, regardless of authentication
+// status. Useful for a global DDoS-protection limiter that caps raw request
+// volume per source IP. When you want authenticated users to be handled by a
+// separate per-user limiter instead, use AnonIPKeyFunc (which skips for
+// authenticated requests).
+func IPKeyFunc(c *gin.Context) string {
+        return "ip:" + ClientIP(c)
+}
+
+// AnonIPKeyFunc returns the IP key for anonymous requests, or "" to skip
+// rate limiting for authenticated users. Pair with UserKeyFunc so
+// authenticated requests are handled by the per-user limiter instead of
+// being double-limited by both the IP and user buckets.
+//
+// Requires auth context to be populated upstream (e.g. via OptionalAuth
+// installed as a global middleware BEFORE this limiter). Without it,
+// UserID(c) is always "" and this function behaves identically to IPKeyFunc.
+func AnonIPKeyFunc(c *gin.Context) string {
+        if uid := UserID(c); uid != "" {
+                return "" // skip — user is handled by UserRateLimiter
+        }
+        return "ip:" + ClientIP(c)
+}
+
+// UserKeyFunc returns the user-id key for authenticated requests, or "" to
+// skip rate limiting for anonymous requests. Pair with AnonIPKeyFunc so
+// anonymous requests are handled by the per-IP limiter instead.
+//
+// Requires auth context to be populated upstream (e.g. via OptionalAuth
+// installed as a global middleware BEFORE this limiter). Without it, every
+// request is skipped (effectively disabling the per-user limiter).
+func UserKeyFunc(c *gin.Context) string {
         if uid := UserID(c); uid != "" {
                 return "user:" + uid
         }
-        return "ip:" + ClientIP(c)
+        return ""
 }
 
 // ClientIP returns the request's effective client IP.
