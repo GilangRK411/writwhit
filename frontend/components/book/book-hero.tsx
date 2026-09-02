@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import {
   BookOpen,
   Bookmark,
-  Heart,
+  ThumbsUp,
   CheckCircle2,
   Clock,
   Pencil,
@@ -102,7 +102,6 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const cover = resolveCover(book);
   const characterDialogOpen = useCharacterDialogState();
 
-  // Fetch the book's chapters. 
   const { data: chaptersData } = useQuery({
     queryKey: ["chapters", book.id],
     queryFn: () => listChaptersByBook(book.id, 1, 100),
@@ -247,22 +246,21 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const likeButton = !isAuthenticated ? (
     <Button asChild variant="outline" className="hover:-translate-y-0.5 transition-all">
       <a href={ROUTES.LOGIN}>
-        <Heart className="h-4 w-4" />
-        Like {likeCount > 0 && <span className="ml-1">{likeCount}</span>}
+        <ThumbsUp className="h-4 w-4" />
+        Like
       </a>
     </Button>
   ) : (
     <Button
       variant={hasLiked ? "default" : "outline"}
       className={`hover:-translate-y-0.5 transition-all ${
-        hasLiked ? "bg-rose-500 hover:bg-rose-600 text-white border-rose-500" : ""
+        hasLiked ? "bg-blue-500 hover:bg-blue-600 text-white border-blue-500" : ""
       }`}
       onClick={handleLikeToggle}
       disabled={isLikePending}
     >
-      <Heart className={`h-4 w-4 ${hasLiked ? "fill-current" : ""}`} />
+      <ThumbsUp className={`h-4 w-4 ${hasLiked ? "fill-current" : ""}`} />
       {hasLiked ? "Liked" : "Like"}
-      {likeCount > 0 && <span className="ml-1">{likeCount}</span>}
     </Button>
   );
 
@@ -473,7 +471,7 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
               )
             )}
 
-            {/* Adult Mode toggle (edit mode only). */}
+            {/* Adult Mode toggle (edit mode only) — 18+ content restriction. */}
             {edit.isEditing && (
               <div className="flex flex-col gap-2 rounded-lg border border-red-200 dark:border-red-900/50 p-3 bg-red-50/50 dark:bg-red-950/20">
                 <div className="flex items-center gap-3">
@@ -585,14 +583,6 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                     </Button>
                     {renderActionButton("Bookmark", <Bookmark className="h-4 w-4" />, "outline")}
                     {likeButton}
-                    {isAuthenticated && (
-                      <Button asChild variant="ghost" className="hover:-translate-y-0.5 transition-all">
-                        <a href={ROUTES.HOME}>
-                          <PenSquare className="h-4 w-4" />
-                          Write Your Own
-                        </a>
-                      </Button>
-                    )}
                   </>
                 )}
               </div>
