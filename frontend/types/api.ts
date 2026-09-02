@@ -77,7 +77,6 @@ export interface ChapterResponse {
   created_at?: string;
   updated_at?: string;
 }
-
 export type ParagraphType =
   | "narration"
   | "dialogue"
@@ -135,6 +134,19 @@ export interface CreateBookCommentRequest {
   parent_id?: string | null;
 }
 
+export interface ChapterCommentResponse {
+  id: string;
+  chapter_id: string;
+  user_id: string;
+  content: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateChapterCommentRequest {
+  content: string;
+}
+
 export interface BookRatingStats {
   rating_count: number;
   rating_avg: number;
@@ -149,7 +161,7 @@ export interface ArcResponse {
   book_id: string;
   title: string;
   description?: string | null;
-  color?: string | null;
+  color?: string | null; 
   order: number;
   chapter_count?: number;
   created_at?: string;
@@ -159,7 +171,7 @@ export interface ArcResponse {
 export interface CreateArcRequest {
   book_id?: string;
   title: string;
-  description?: string;
+  description?: string; 
   color?: string;
   order?: number;
 }
@@ -217,14 +229,13 @@ export class ApiError extends Error {
   details?: unknown;
 
   constructor(
-    message: string,
-    code: number,
+    message: string, 
+    code: number, 
     opts?: { status?: number; details?: unknown }
   ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
-
     if (opts?.status !== undefined) this.status = opts.status;
     if (opts?.details !== undefined) this.details = opts.details;
   }

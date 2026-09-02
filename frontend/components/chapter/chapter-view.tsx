@@ -35,6 +35,7 @@ import { ChapterListSidebar } from "@/components/chapter/chapter-list-sidebar";
 import { BookRecommendations } from "@/components/chapter/book-recommendations";
 import { ChapterAuthorBar } from "@/components/chapter/chapter-bar";
 import { ReadingContainer } from "@/components/chapter/reading-container";
+import { ChapterCommentSection } from "@/components/chapter/chapter-comment-section";
 import { ROUTES, buildBookPath, buildChapterPath } from "@/lib/router";
 import type { BookResponse, ChapterResponse, ParagraphResponse } from "@/types/api";
 
@@ -260,7 +261,7 @@ export function ChapterView({
     );
   }
 
-  // ── Read Mode ──
+  // ── Read Mode (non-author only) ──
   const [readMode, setReadMode] = useState(false);
 
   // ── Loaded state ──
@@ -463,7 +464,7 @@ export function ChapterView({
             </section>
 
             {/* Body + nav wrapper — 3-column grid */}
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,48rem)_minmax(0,1fr)] gap-10 xl:gap-14">
+            <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,42rem)_minmax(0,1fr)] gap-6 xl:gap-8">
               {/* Left sidebar */}
               <div className="lg:justify-self-end">
                 {isAuthor ? (
@@ -507,6 +508,9 @@ export function ChapterView({
             </div>
           </>
         )}
+
+        {/* ── Chapter Comment Section ──. */}
+        {!readMode && <ChapterCommentSection chapterId={chapter.id} />}
       </main>
 
       {/* Delete chapter confirmation */}
