@@ -12,7 +12,12 @@ import {
   Eye,
   EyeOff,
   Droplet,
+  BookOpen,
+  Moon,
+  Sun,
 } from "lucide-react";
+import { useTheme } from "next-themes";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -47,6 +52,8 @@ interface ChapterAuthorBarProps {
   onCancelEdit?: () => void;
   onStatusChange?: (status: ChapterStatus | string) => void;
   onDelete?: () => void;
+  readMode?: boolean;
+  onToggleReadMode?: () => void;
 }
 
 export function ChapterAuthorBar({
@@ -70,16 +77,23 @@ export function ChapterAuthorBar({
   onCancelEdit,
   onStatusChange,
   onDelete,
+  readMode = false,
+  onToggleReadMode,
 }: ChapterAuthorBarProps) {
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const isDark = mounted && resolvedTheme === "dark";
+
   const statusLabel =
     status === "draft"
       ? "Draft"
       : status === "archived"
       ? "Archived"
-      : "Published"; 
+      : "Published"; // default + "published"
 
   return (
-    <div className="sticky top-16 z-40 bg-zinc-950 text-white border-b border-zinc-800">
+    <div className={`sticky z-40 bg-zinc-950 text-white border-b border-zinc-800 ${readMode ? "top-0" : "top-16"}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-3">
         {/* Left side — reader actions (available to ALL users) */}
         <div className="flex items-center gap-1">
@@ -129,7 +143,7 @@ export function ChapterAuthorBar({
             <Bookmark className="h-4 w-4" />
           </Button>
 
-          {/* Cover Opacity dropdown. */}
+          {/* Cover Opacity dropdown — available to ALL users. */}
           {hasCover && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -209,7 +223,7 @@ export function ChapterAuthorBar({
         {/* Right side — author-only actions */}
         {isAuthor && (
           <div className="flex items-center gap-1.5">
-            {/* Edit Chapter / Save / Cancel. */}
+            {/* Edit Chapter / Save / Cancel — mirrors the book-hero pattern. */}
             {isEditing ? (
               <>
                 <Button
@@ -304,6 +318,49 @@ export function ChapterAuthorBar({
               ) : (
                 <Trash2 className="h-4 w-4" />
               )}
+            </Button>
+          </div>
+        )}
+
+        {/* Right side. */}
+        {!isAuthor && (
+          <div className="flex items-center gap-1">
+            {/* Theme toggle — shown ONLY when Read Mode is active */}
+            {readMode && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-zinc-300 hover:text-white hover:bg-zinc-800"
+                onClick={() => setTheme(isDark ? "light" : "dark")}
+                title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                aria-label="Toggle theme"
+              >
+                {isDark ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </Button>
+            )}
+
+            {/* Read Mode toggle — always visible (non-author) */}
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`gap-1.5 transition-colors ${
+                readMode
+                  ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
+                  : "text-zinc-300 hover:text-white hover:bg-zinc-800"
+              }`}
+              onClick={onToggleReadMode}
+              title={readMode ? "Exit Read Mode" : "Enter Read Mode"}
+              aria-label="Toggle Read Mode"
+              aria-pressed={readMode}
+            >
+              <BookOpen className="h-4 w-4" />
+              <span className="text-xs hidden sm:inline">
+                {readMode ? "Exit Read" : "Read Mode"}
+              </span>
             </Button>
           </div>
         )}
