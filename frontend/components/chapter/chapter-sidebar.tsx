@@ -1,31 +1,11 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import {
-  Facebook,
-  Instagram,
-  Link2,
-  Check,
-  UserPlus,
-  Share2,
-} from "lucide-react";
+import { Check, UserPlus, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { buildUserPath } from "@/lib/router";
-
-function TumblrIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M14.563 2c.183 1.395.74 2.43 1.672 3.106.93.676 2.16 1.014 3.687 1.014v3.094c-1.022 0-1.96-.166-2.812-.5-.32-.122-.66-.27-1.02-.443v6.5c0 1.78-.514 3.13-1.54 4.06-1.027.93-2.32 1.395-3.88 1.395-1.62 0-2.95-.5-3.99-1.5-1.04-1-1.56-2.29-1.56-3.86 0-1.62.55-2.92 1.65-3.9 1.1-.98 2.55-1.47 4.35-1.47.46 0 .9.04 1.32.11v3.34c-.42-.146-.86-.22-1.32-.22-.83 0-1.51.25-2.04.74-.53.49-.79 1.13-.79 1.92 0 .78.25 1.4.74 1.87.49.46 1.15.69 1.97.69.83 0 1.5-.29 2.02-.86.52-.58.78-1.36.78-2.35V2h2.59z" />
-    </svg>
-  );
-}
 
 interface ChapterSidebarProps {
   authorName?: string | null;
@@ -65,6 +45,7 @@ export function ChapterSidebar({
       toast.error("Couldn't copy the link — try copying from the address bar.");
     }
   }, []);
+
   const openShare = useCallback((url: string) => {
     if (typeof window === "undefined") return;
     window.open(
@@ -143,12 +124,7 @@ export function ChapterSidebar({
             </span>
           )}
         </div>
-        {/* Follow button — intentionally a no-op placeholder. The follow
-            backend lands in a later phase; the button keeps its primary
-            styling so the sidebar has a clear focal action.
-            Compact: `w-auto` + `inline-flex` so it hugs its content (icon +
-            label) instead of stretching full-width — proportionate to its
-            content, not oversized. Centered via the parent's `items-center`. */}
+        {/* Follow button. */}
         <Button
           size="sm"
           variant="outline"
@@ -164,58 +140,96 @@ export function ChapterSidebar({
         </Button>
       </section>
 
-      {/* ── Share section ── borderless to match the author card above ── */}
-      <section className="flex flex-col gap-1 p-2">
-        <div className="flex items-center gap-1.5 px-2 py-1.5">
+      {/* Share section. */}
+      <section className="flex flex-col items-center text-center gap-2 p-2">
+        <div className="flex items-center gap-1.5 px-2 py-1">
           <Share2 className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500" />
           <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400 dark:text-zinc-500">
             Share
           </span>
         </div>
 
-        {/* Copy Link — primary action, gives immediate toast feedback */}
-        <button
-          type="button"
-          onClick={handleCopyLink}
-          className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-left w-full"
-        >
-          {copied ? (
-            <Check className="h-4 w-4 text-emerald-500 shrink-0" />
-          ) : (
-            <Link2 className="h-4 w-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
-          )}
-          {copied ? "Link copied" : "Copy Link"}
-        </button>
+        {/* Icon column. */}
+        <div className="flex flex-col items-center gap-1.5">
+          {/* Copy Link */}
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="flex items-center justify-center w-11 h-11 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            title={copied ? "Link copied!" : "Copy link"}
+            aria-label="Copy link"
+          >
+            {copied ? (
+              <Check className="h-7 w-7 text-emerald-500" />
+            ) : (
+              <img
+                src="/icon/copy-link.png"
+                alt="Copy link"
+                className="h-7 w-7"
+              />
+            )}
+          </button>
 
-        {/* Facebook */}
-        <button
-          type="button"
-          onClick={handleFacebook}
-          className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-left w-full"
-        >
-          <Facebook className="h-4 w-4 text-[#1877F2] dark:text-blue-400 shrink-0" />
-          Facebook
-        </button>
+          {/* Instagram */}
+          <button
+            type="button"
+            onClick={handleInstagram}
+            className="flex items-center justify-center w-11 h-11 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            title="Share to Instagram"
+            aria-label="Share to Instagram"
+          >
+            <img
+              src="/icon/instagram.png"
+              alt="Instagram"
+              className="h-7 w-7"
+            />
+          </button>
 
-        {/* Instagram — no native share URL; copies link + actionable toast */}
-        <button
-          type="button"
-          onClick={handleInstagram}
-          className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-left w-full"
-        >
-          <Instagram className="h-4 w-4 text-[#E4405F] dark:text-pink-400 shrink-0" />
-          Instagram
-        </button>
+          {/* Reddit */}
+          <button
+            type="button"
+            onClick={handleReddit}
+            className="flex items-center justify-center w-11 h-11 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            title="Share to Reddit"
+            aria-label="Share to Reddit"
+          >
+            <img
+              src="/icon/reddit.png"
+              alt="Reddit"
+              className="h-7 w-7"
+            />
+          </button>
 
-        {/* Tumblr — inline SVG (no lucide icon) */}
-        <button
-          type="button"
-          onClick={handleTumblr}
-          className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-left w-full"
-        >
-          <TumblrIcon className="h-4 w-4 text-[#36465D] dark:text-sky-300 shrink-0" />
-          Tumblr
-        </button>
+          {/* Facebook */}
+          <button
+            type="button"
+            onClick={handleFacebook}
+            className="flex items-center justify-center w-11 h-11 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            title="Share to Facebook"
+            aria-label="Share to Facebook"
+          >
+            <img
+              src="/icon/facebook.png"
+              alt="Facebook"
+              className="h-7 w-7"
+            />
+          </button>
+
+          {/* Tumblr */}
+          <button
+            type="button"
+            onClick={handleTumblr}
+            className="flex items-center justify-center w-11 h-11 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            title="Share to Tumblr"
+            aria-label="Share to Tumblr"
+          >
+            <img
+              src="/icon/tumblr.png"
+              alt="Tumblr"
+              className="h-7 w-7"
+            />
+          </button>
+        </div>
       </section>
     </aside>
   );

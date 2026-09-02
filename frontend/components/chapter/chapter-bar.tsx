@@ -24,50 +24,42 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import type { ChapterStatus } from "@/types/api";
+import { ROUTES } from "@/lib/router";
 
 interface ChapterAuthorBarProps {
-  /** Author-only actions are shown when true. */
   isAuthor: boolean;
-  /** Current chapter status. */
   status?: ChapterStatus | string;
-  /** Whether inline chapter editing is active. */
   isEditing?: boolean;
-  /** Whether the inline edit form has unsaved changes. */
   isDirty?: boolean;
-  /** Whether an async mutation is in-flight. */
   mutating?: boolean;
-  /** Whether the chapter has a cover image. */
+  upvoted?: boolean;
+  upvoteCount?: number;
+  onUpvote?: () => void;
+  upvoting?: boolean;
+  isAuthenticated?: boolean;
   hasCover?: boolean;
-  /** Cover backdrop opacity (0–100). */
   coverOpacity?: number;
-  /** Whether the cover backdrop is visible. */
   showCover?: boolean;
-  /** Set the cover opacity. */
   onCoverOpacityChange?: (opacity: number) => void;
-  /** Toggle the cover backdrop. */
   onToggleCover?: () => void;
-  /** Toggle inline chapter editing. */
   onToggleEdit?: () => void;
-  /** Save inline chapter edits. */
   onSaveChapter?: () => void;
-  /** Cancel inline chapter edits. */
   onCancelEdit?: () => void;
-  /** Change the chapter status. */
   onStatusChange?: (status: ChapterStatus | string) => void;
-  /** Delete the chapter. */
   onDelete?: () => void;
 }
 
-/**
- * Secondary action bar for the chapter page.
- * Reader actions are available to everyone; editing actions are author-only.
- */
 export function ChapterAuthorBar({
   isAuthor,
   status,
   isEditing = false,
   isDirty = false,
   mutating = false,
+  upvoted = false,
+  upvoteCount,
+  onUpvote,
+  upvoting = false,
+  isAuthenticated = false,
   hasCover = false,
   coverOpacity = 15,
   showCover = true,
@@ -84,22 +76,49 @@ export function ChapterAuthorBar({
       ? "Draft"
       : status === "archived"
       ? "Archived"
-      : "Published";
+      : "Published"; 
 
   return (
     <div className="sticky top-16 z-40 bg-zinc-950 text-white border-b border-zinc-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-3">
+        {/* Left side — reader actions (available to ALL users) */}
         <div className="flex items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-zinc-300 hover:text-white hover:bg-zinc-800 gap-1.5"
-            title="Upvote chapter (coming soon)"
-          >
-            <ArrowUp className="h-4 w-4" />
-            <span className="text-xs">Upvote</span>
-          </Button>
-
+          {/* Upvote — toggle endpoint POST /chapters/:id/upvote. */}
+          {isAuthenticated ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`gap-1.5 transition-colors ${
+                upvoted
+                  ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
+                  : "text-zinc-300 hover:text-white hover:bg-zinc-800"
+              }`}
+              onClick={onUpvote}
+              disabled={upvoting}
+              title={upvoted ? "Remove upvote" : "Upvote chapter"}
+            >
+              <ArrowUp className="h-4 w-4" />
+              <span className="text-xs">Upvote</span>
+              {typeof upvoteCount === "number" && upvoteCount > 0 && (
+                <span className="text-xs tabular-nums opacity-80">
+                  {upvoteCount}
+                </span>
+              )}
+            </Button>
+          ) : (
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              className="text-zinc-300 hover:text-white hover:bg-zinc-800 gap-1.5"
+              title="Sign in to upvote"
+            >
+              <a href={ROUTES.LOGIN}>
+                <ArrowUp className="h-4 w-4" />
+                <span className="text-xs">Upvote</span>
+              </a>
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -110,6 +129,7 @@ export function ChapterAuthorBar({
             <Bookmark className="h-4 w-4" />
           </Button>
 
+          {/* Cover Opacity dropdown. */}
           {hasCover && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -121,19 +141,15 @@ export function ChapterAuthorBar({
                   aria-label="Cover opacity"
                 >
                   <Droplet className="h-4 w-4" />
-                  <span className="text-xs tabular-nums">
-                    {coverOpacity}%
-                  </span>
+                  <span className="text-xs tabular-nums">{coverOpacity}%</span>
                 </Button>
               </DropdownMenuTrigger>
-
               <DropdownMenuContent align="start" className="w-56">
                 <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider">
                   Cover Opacity
                 </DropdownMenuLabel>
-
                 <DropdownMenuSeparator />
-
+                {/* Show/Hide toggle */}
                 <button
                   type="button"
                   onClick={onToggleCover}
@@ -146,9 +162,8 @@ export function ChapterAuthorBar({
                   )}
                   {showCover ? "Hide cover" : "Show cover"}
                 </button>
-
                 <DropdownMenuSeparator />
-
+                {/* Opacity slider — only visible when cover is shown */}
                 {showCover && (
                   <div className="px-2 py-2 flex flex-col gap-2">
                     <div className="flex items-center gap-2">
@@ -163,12 +178,11 @@ export function ChapterAuthorBar({
                         className="w-full h-1.5 accent-orange-500"
                         aria-label="Cover opacity"
                       />
-
                       <span className="text-xs text-zinc-500 dark:text-zinc-400 w-10 text-right tabular-nums">
                         {coverOpacity}%
                       </span>
                     </div>
-
+                    {/* Quick presets */}
                     <div className="flex items-center gap-1">
                       {[0, 15, 50, 100].map((preset) => (
                         <button
@@ -192,8 +206,10 @@ export function ChapterAuthorBar({
           )}
         </div>
 
+        {/* Right side — author-only actions */}
         {isAuthor && (
           <div className="flex items-center gap-1.5">
+            {/* Edit Chapter / Save / Cancel. */}
             {isEditing ? (
               <>
                 <Button
@@ -211,7 +227,6 @@ export function ChapterAuthorBar({
                   )}
                   <span className="text-xs hidden sm:inline">Save</span>
                 </Button>
-
                 <Button
                   size="sm"
                   variant="ghost"
@@ -238,6 +253,7 @@ export function ChapterAuthorBar({
               </Button>
             )}
 
+            {/* Status dropdown — Draft / Published / Archived */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -251,14 +267,11 @@ export function ChapterAuthorBar({
                   <ChevronDown className="h-3 w-3" />
                 </Button>
               </DropdownMenuTrigger>
-
               <DropdownMenuContent align="end" className="w-40">
                 <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider">
                   Status
                 </DropdownMenuLabel>
-
                 <DropdownMenuSeparator />
-
                 <DropdownMenuRadioGroup
                   value={String(status ?? "published")}
                   onValueChange={(v) => onStatusChange?.(v)}
@@ -276,6 +289,7 @@ export function ChapterAuthorBar({
               </DropdownMenuContent>
             </DropdownMenu>
 
+            {/* Delete → opens confirmation (parent-managed) */}
             <Button
               size="sm"
               variant="ghost"

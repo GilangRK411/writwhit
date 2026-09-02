@@ -48,7 +48,8 @@ import {
   likeBook,
   unlikeBook,
 } from "@/lib/api/likes";
-import { ANCHORS, ROUTES, buildUserPath } from "@/lib/router";
+import { ANCHORS, ROUTES, buildUserPath, buildChapterPath } from "@/lib/router";
+import { listChaptersByBook } from "@/lib/api/chapter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { BookResponse } from "@/types/api";
 
@@ -101,6 +102,19 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const cover = resolveCover(book);
   const characterDialogOpen = useCharacterDialogState();
 
+  // Fetch the book's chapters. 
+  const { data: chaptersData } = useQuery({
+    queryKey: ["chapters", book.id],
+    queryFn: () => listChaptersByBook(book.id, 1, 100),
+    enabled: Boolean(book.id),
+    retry: 1,
+    throwOnError: false,
+  });
+  const firstChapter = chaptersData?.items
+    ?.slice()
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
+
+  // Notify parent when edit mode changes (for liquid glass overlay on other sections).
   useEffect(() => {
     onEditingChange?.(edit.isEditing);
   }, [edit.isEditing, onEditingChange]);
@@ -111,6 +125,7 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const authorDisplayName = book.author_name || book.author_username || "Unknown";
   const authorInitials = authorDisplayName.slice(0, 2).toUpperCase();
 
+  // Cover preview during edit mode — use the pending upload preview if set.
   const displayCover =
     edit.isEditing && edit.coverPreview
       ? { className: "", style: { backgroundImage: `url(${edit.coverPreview})`, backgroundSize: "cover", backgroundPosition: "center" } }
@@ -457,8 +472,8 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                 </p>
               )
             )}
-            
-            {/* Adult mode toggle (edit mode only) */}
+
+            {/* Adult Mode toggle (edit mode only). */}
             {edit.isEditing && (
               <div className="flex flex-col gap-2 rounded-lg border border-red-200 dark:border-red-900/50 p-3 bg-red-50/50 dark:bg-red-950/20">
                 <div className="flex items-center gap-3">
@@ -563,7 +578,7 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                   <>
                     {/* Reader view: Read Now + Bookmark + Like (+ Write Your Own if authed) */}
                     <Button asChild className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all">
-                      <a href={ANCHORS.BOOK_CHAPTERS}>
+                      <a href={firstChapter ? buildChapterPath(firstChapter.id) : ANCHORS.BOOK_CHAPTERS}>
                         <BookOpen className="h-4 w-4" />
                         Read Now
                       </a>

@@ -12,26 +12,29 @@ import type {
   ParagraphResponse,
 } from "@/types/api";
 
+/**
+ * GET /books/:id/chapters?page=1&page_size=100
+ *
+ */
 export async function listChaptersByBook(
   bookId: string,
   page = 1,
   pageSize = 100
 ): Promise<PaginatedResponse<ChapterResponse>> {
+  const token = useAuthStore.getState().accessToken;
   return apiGet<PaginatedResponse<ChapterResponse>>(`/books/${bookId}/chapters`, {
     query: { page, page_size: pageSize },
   });
 }
 
-/**
- * GET /chapters/:id → ChapterResponse.
- */
+/** GET /chapters/:id → ChapterResponse. */
 export async function getChapter(id: string): Promise<ChapterResponse> {
   return apiGet<ChapterResponse>(`/chapters/${id}`);
 }
 
 /**
  * GET /chapters/:id/paragraphs → ParagraphResponse[].
- * Paragraph type comes from the backend and must not be inferred from content.
+ *
  */
 export async function getChapterParagraphs(
   chapterId: string
@@ -48,8 +51,8 @@ export async function getChapterParagraphs(
 }
 
 /**
- * POST /books/:id/chapters → ChapterResponse.
- * arc_id is optional; chapters can exist outside an arc.
+ * POST /books/:id/chapters
+ *
  */
 export async function createChapter(
   bookId: string,
@@ -58,9 +61,7 @@ export async function createChapter(
   return apiPost<ChapterResponse>(`/books/${bookId}/chapters`, body);
 }
 
-/**
- * PATCH /chapters/:id → ChapterResponse.
- */
+/** PATCH /chapters/:id → owner only. */
 export async function updateChapter(
   id: string,
   body: UpdateChapterRequest
@@ -68,16 +69,14 @@ export async function updateChapter(
   return apiPatch<ChapterResponse>(`/chapters/${id}`, body);
 }
 
-/**
- * DELETE /chapters/:id → 204.
- */
+/** DELETE /chapters/:id → auth-gated. */
 export async function deleteChapter(id: string): Promise<void> {
   return apiDelete<void>(`/chapters/${id}`);
 }
 
 /**
- * POST /chapters/:id/cover → ChapterResponse.
- * Uses multipart/form-data and manually attaches auth + CSRF headers.
+ * POST /chapters/:id/cover
+ *
  */
 export async function uploadChapterCover(
   id: string,
@@ -94,7 +93,6 @@ export async function uploadChapterCover(
   };
 
   const token = useAuthStore.getState().accessToken;
-
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
 
@@ -107,9 +105,7 @@ export async function uploadChapterCover(
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(
-      `Cover upload failed (${res.status}): ${text.slice(0, 200)}`
-    );
+    throw new Error(`Cover upload failed (${res.status}): ${text.slice(0, 200)}`);
   }
 
   const body = await res.json().catch(() => null);
@@ -125,11 +121,45 @@ export async function uploadChapterCover(
   throw new Error("Cover upload succeeded but response shape was unexpected");
 }
 
-/**
- * DELETE /chapters/:id/cover → ChapterResponse.
- */
-export async function deleteChapterCover(
-  id: string
-): Promise<ChapterResponse> {
+/** DELETE /chapters/:id/cover → clears cover_url. */
+export async function deleteChapterCover(id: string): Promise<ChapterResponse> {
   return apiDelete<ChapterResponse>(`/chapters/${id}/cover`);
+}
+
+// ─── Chapter upvote ──────────────────────────────────────────────────────
+
+/** Response from GET /chapters/:id/upvotes. */
+export interface ChapterUpvoteCount {
+  count: number;
+}
+
+/** Response from GET /chapters/:id/upvote. */
+export interface ChapterUpvoteStatus {
+  upvoted: boolean;
+}
+
+/** GET /chapters/:id/upvotes → total upvote count. */
+export async function getChapterUpvotes(
+  chapterId: string
+): Promise<ChapterUpvoteCount> {
+  return apiGet<ChapterUpvoteCount>(`/chapters/${chapterId}/upvotes`);
+}
+
+/** GET /chapters/:id/upvote → current user's upvote status. */
+export async function hasUpvotedChapter(
+  chapterId: string
+): Promise<ChapterUpvoteStatus> {
+  return apiGet<ChapterUpvoteStatus>(`/chapters/${chapterId}/upvote`);
+}
+
+/**
+ * POST /chapters/:id/upvote → toggles the current user's upvote.
+ */
+export async function toggleChapterUpvote(
+  chapterId: string
+): Promise<ChapterUpvoteStatus | void> {
+  return apiPost<ChapterUpvoteStatus | void>(
+    `/chapters/${chapterId}/upvote`,
+    {}
+  );
 }

@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type RefObject } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -14,7 +13,6 @@ import {
   Upload,
   ImageIcon,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Navbar } from "@/components/layouts/navbar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,27 +31,83 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ParagraphRenderer } from "@/components/chapter/paragraph-renderer";
 import { ChapterSidebar } from "@/components/chapter/chapter-sidebar";
+import { ChapterListSidebar } from "@/components/chapter/chapter-list-sidebar";
 import { BookRecommendations } from "@/components/chapter/book-recommendations";
 import { ChapterAuthorBar } from "@/components/chapter/chapter-bar";
-import {
-  getChapter,
-  getChapterParagraphs,
-  listChaptersByBook,
-  updateChapter,
-  deleteChapter,
-  uploadChapterCover,
-  deleteChapterCover,
-} from "@/lib/api/chapter";
-import { getBook } from "@/lib/api/books";
 import { ROUTES, buildBookPath, buildChapterPath } from "@/lib/router";
-import { useAuthStore } from "@/stores/auth-store";
-import { ApiError, type ChapterResponse, type ChapterStatus } from "@/types/api";
+import type { BookResponse, ChapterResponse, ParagraphResponse } from "@/types/api";
+
+// ─── Props ──────────────────────────────────────────────────────────────
 
 interface ChapterViewProps {
-  chapterId: string;
+  // Data
+  chapter?: ChapterResponse;
+  paragraphs: ParagraphResponse[];
+  book?: BookResponse;
+  prev: ChapterResponse | null;
+  next: ChapterResponse | null;
+  /** All chapters of the book — used for the owner's chapter-list sidebar.
+   *  Empty array for non-owners (the list sidebar is only rendered for owners). */
+  allChapters: ChapterResponse[];
+
+  // Query states
+  isLoading: boolean;
+  chapterError: { title: string; message: string } | null;
+  paragraphsError: boolean;
+  paragraphsLoading: boolean;
+  onRetryParagraphs: () => void;
+
+  // Author mode
+  isAuthor: boolean;
+
+  // Upvote (all users)
+  upvoted: boolean;
+  upvoteCount?: number;
+  onUpvote: () => void;
+  upvoting: boolean;
+  isAuthenticated: boolean;
+
+  // Inline edit (title / summary)
+  isEditingChapter: boolean;
+  editTitle: string;
+  editSummary: string;
+  isDirty: boolean;
+  onEditTitleChange: (value: string) => void;
+  onEditSummaryChange: (value: string) => void;
+  onToggleEdit: () => void;
+  onSaveChapter: () => void;
+  onCancelEdit: () => void;
+  updatePending: boolean;
+
+  // Status + delete
+  onStatusChange: (status: string) => void;
+  onDelete: () => void;
+  deleteDialogOpen: boolean;
+  onDeleteConfirm: () => void;
+  onDeleteDialogChange: (open: boolean) => void;
+  deletePending: boolean;
+  authorMutating: boolean;
+
+  // Cover opacity (all users)
+  coverOpacity: number;
+  showCover: boolean;
+  onCoverOpacityChange: (opacity: number) => void;
+  onToggleCover: () => void;
+
+  // Cover upload/delete (author)
+  coverFileInputRef: RefObject<HTMLInputElement | null>;
+  onCoverSelect: (file: File) => void;
+  onCoverUpload: () => void;
+  coverUploadPending: boolean;
+  onCoverDelete: () => void;
+  coverDeletePending: boolean;
+
+  // Recommendations sidebar
+  recommendationsVisible: boolean;
+  onRecommendationsToggle: (visible: boolean) => void;
 }
 
-const SIBLING_PAGE_SIZE = 200;
+// ─── Skeleton + Error (presentational sub-components) ──────────────────
 
 function ChapterViewSkeleton() {
   return (
@@ -68,7 +122,6 @@ function ChapterViewSkeleton() {
           </div>
         </div>
       </section>
-
       <section className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="flex flex-col gap-5">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -97,16 +150,12 @@ function ChapterViewError({
         <div className="rounded-full bg-orange-100 dark:bg-orange-500/15 p-4">
           <AlertCircle className="h-10 w-10 text-orange-500" />
         </div>
-
         <div className="space-y-1">
           <h1 className="text-2xl font-bold text-zinc-950 dark:text-zinc-50">
             {title}
           </h1>
-          <p className="text-zinc-600 dark:text-zinc-400 max-w-md">
-            {message}
-          </p>
+          <p className="text-zinc-600 dark:text-zinc-400 max-w-md">{message}</p>
         </div>
-
         <Button asChild size="sm" variant="ghost">
           <a href={ROUTES.HOME}>
             <ArrowLeft className="h-4 w-4" />
@@ -118,321 +167,71 @@ function ChapterViewError({
   );
 }
 
+// ─── Main view ──────────────────────────────────────────────────────────
+
 /**
- * Resolves adjacent chapters based on their `order`.
- * No status filtering is applied because the backend already controls
- * which chapters are visible to the current user.
+ * ChapterView — pure PRESENTATIONAL component for the chapter detail page.
+ *
+ * Receives ALL data + handlers via props from the route's page.tsx
+ * (the controller). This component does NOT call useQuery, useMutation,
+ * useState, or useEffect — it only renders. This keeps the file focused on
+ * layout/UX and lets the controller own the data lifecycle.
+ *
+ * Render states handled here:
+ *   - isLoading → <ChapterViewSkeleton/>
+ *   - chapterError → <ChapterViewError/>
+ *   - loaded → full chapter layout (header + body + nav + sidebars + dialogs)
  */
-function resolvePrevNext(
-  allChapters: ChapterResponse[],
-  currentChapter: ChapterResponse
-): { prev: ChapterResponse | null; next: ChapterResponse | null } {
-  const sorted = allChapters
-    .slice()
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-
-  const currentIndex = sorted.findIndex((c) => c.id === currentChapter.id);
-
-  if (currentIndex !== -1) {
-    return {
-      prev: currentIndex > 0 ? sorted[currentIndex - 1] : null,
-      next:
-        currentIndex < sorted.length - 1 ? sorted[currentIndex + 1] : null,
-    };
-  }
-
-  const currentOrder = currentChapter.order ?? 0;
-  let prev: ChapterResponse | null = null;
-  let next: ChapterResponse | null = null;
-
-  for (const c of sorted) {
-    const order = c.order ?? 0;
-
-    if (order < currentOrder && (!prev || (prev.order ?? 0) < order)) {
-      prev = c;
-    }
-
-    if (order > currentOrder && (!next || (next.order ?? 0) > order)) {
-      next = c;
-    }
-  }
-
-  return { prev, next };
-}
-
-export function ChapterView({ chapterId }: ChapterViewProps) {
-  const chapterQuery = useQuery({
-    queryKey: ["chapter", chapterId],
-    queryFn: () => getChapter(chapterId),
-    enabled: Boolean(chapterId),
-    retry: 1,
-    throwOnError: false,
-  });
-
-  const paragraphsQuery = useQuery({
-    queryKey: ["chapter-paragraphs", chapterId],
-    queryFn: () => getChapterParagraphs(chapterId),
-    enabled: Boolean(chapterId),
-    retry: 1,
-    throwOnError: false,
-  });
-
-  const chapter = chapterQuery.data;
-  const paragraphs = paragraphsQuery.data ?? [];
-  const bookId = chapter?.book_id ?? "";
-
-  const siblingsQuery = useQuery({
-    queryKey: ["chapters", bookId],
-    queryFn: () => listChaptersByBook(bookId, 1, SIBLING_PAGE_SIZE),
-    enabled: Boolean(bookId) && Boolean(chapter),
-    retry: 1,
-    throwOnError: false,
-  });
-
-  const bookQuery = useQuery({
-    queryKey: ["book", bookId],
-    queryFn: () => getBook(bookId),
-    enabled: Boolean(bookId) && Boolean(chapter),
-    retry: 1,
-    throwOnError: false,
-  });
-
-  const { prev, next } = useMemo(() => {
-    if (!chapter || !siblingsQuery.data) {
-      return { prev: null, next: null };
-    }
-
-    return resolvePrevNext(siblingsQuery.data.items, chapter);
-  }, [chapter, siblingsQuery.data]);
-
-  const [recommendationsVisible, setRecommendationsVisible] = useState(true);
-
-  const currentUser = useAuthStore((s) => s.user);
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-
-  const isAuthor =
-    isAuthenticated &&
-    Boolean(currentUser?.id) &&
-    Boolean(bookQuery.data?.user_id) &&
-    currentUser!.id === bookQuery.data!.user_id;
-
-  const [isEditingChapter, setIsEditingChapter] = useState(false);
-  const [editTitle, setEditTitle] = useState("");
-  const [editSummary, setEditSummary] = useState("");
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    if (isEditingChapter && chapter) {
-      setEditTitle(chapter.title ?? "");
-      setEditSummary(chapter.summary ?? "");
-    }
-  }, [isEditingChapter, chapter]);
-
-  const COVER_LS_KEY = `chapter-cover-${chapter?.id ?? ""}`;
-  const [coverOpacity, setCoverOpacity] = useState<number>(15);
-  const [showCover, setShowCover] = useState<boolean>(true);
-
-  useEffect(() => {
-    if (!chapter?.id) return;
-
-    try {
-      const raw = localStorage.getItem(COVER_LS_KEY);
-
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          opacity?: number;
-          show?: boolean;
-        };
-
-        if (typeof parsed.opacity === "number") {
-          setCoverOpacity(parsed.opacity);
-        }
-
-        if (typeof parsed.show === "boolean") {
-          setShowCover(parsed.show);
-        }
-      }
-    } catch {
-      // Ignore malformed localStorage values.
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapter?.id]);
-
-  useEffect(() => {
-    if (!chapter?.id) return;
-
-    try {
-      localStorage.setItem(
-        COVER_LS_KEY,
-        JSON.stringify({
-          opacity: coverOpacity,
-          show: showCover,
-        })
-      );
-    } catch {
-      // localStorage is non-critical.
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coverOpacity, showCover, chapter?.id]);
-
-  const updateMutation = useMutation({
-    mutationFn: (payload: {
-      title?: string;
-      summary?: string | null;
-    }) => updateChapter(chapter!.id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["chapter", chapter!.id],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["chapters", chapter!.book_id],
-      });
-      toast.success("Chapter updated");
-      setIsEditingChapter(false);
-    },
-    onError: (err) => {
-      const message =
-        err instanceof ApiError
-          ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
-            : err.message
-          : "Failed to update chapter.";
-
-      toast.error(message);
-    },
-  });
-
-  function handleSaveChapter() {
-    if (!chapter) return;
-
-    const payload: {
-      title?: string;
-      summary?: string | null;
-    } = {};
-
-    if (editTitle !== (chapter.title ?? "")) {
-      payload.title = editTitle;
-    }
-
-    if (editSummary !== (chapter.summary ?? "")) {
-      payload.summary = editSummary || null;
-    }
-
-    if (Object.keys(payload).length === 0) {
-      toast.info("No changes to save");
-      setIsEditingChapter(false);
-      return;
-    }
-
-    updateMutation.mutate(payload);
-  }
-
-  const isDirty =
-    editTitle !== (chapter?.title ?? "") ||
-    editSummary !== (chapter?.summary ?? "");
-
-  const statusMutation = useMutation({
-    mutationFn: (status: ChapterStatus | string) =>
-      updateChapter(chapter!.id, { status }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["chapter", chapter!.id],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["chapters", chapter!.book_id],
-      });
-      toast.success("Chapter status updated");
-    },
-    onError: (err) => {
-      const message =
-        err instanceof ApiError
-          ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
-            : err.message
-          : "Failed to update chapter status.";
-
-      toast.error(message);
-    },
-  });
-
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteChapter(chapter!.id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["chapters", chapter!.book_id],
-      });
-      toast.success("Chapter deleted");
-      window.location.href = buildBookPath(chapter!.book_id);
-    },
-    onError: (err) => {
-      const message =
-        err instanceof ApiError
-          ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
-            : err.message
-          : "Failed to delete chapter.";
-
-      toast.error(message);
-    },
-  });
-
-  const coverFileInputRef = useRef<HTMLInputElement>(null);
-
-  const coverUploadMutation = useMutation({
-    mutationFn: (file: File) => uploadChapterCover(chapter!.id, file),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["chapter", chapter!.id],
-      });
-      toast.success("Chapter cover updated");
-    },
-    onError: (err) => {
-      const message =
-        err instanceof Error ? err.message : "Failed to upload cover.";
-
-      toast.error(message);
-    },
-  });
-
-  const coverDeleteMutation = useMutation({
-    mutationFn: () => deleteChapterCover(chapter!.id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["chapter", chapter!.id],
-      });
-      setShowCover(false);
-      toast.success("Chapter cover removed");
-    },
-    onError: (err) => {
-      const message =
-        err instanceof ApiError
-          ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
-            : err.message
-          : "Failed to remove cover.";
-
-      toast.error(message);
-    },
-  });
-
-  function handleCoverSelect(file: File) {
-    if (!chapter) return;
-    coverUploadMutation.mutate(file);
-  }
-
-  const authorMutating =
-    updateMutation.isPending ||
-    statusMutation.isPending ||
-    deleteMutation.isPending ||
-    coverUploadMutation.isPending ||
-    coverDeleteMutation.isPending;
-
-  if (
-    (chapterQuery.isLoading || paragraphsQuery.isLoading) &&
-    !chapterQuery.isError
-  ) {
+export function ChapterView({
+  chapter,
+  paragraphs,
+  book,
+  prev,
+  next,
+  allChapters,
+  isLoading,
+  chapterError,
+  paragraphsError,
+  paragraphsLoading,
+  onRetryParagraphs,
+  isAuthor,
+  upvoted,
+  upvoteCount,
+  onUpvote,
+  upvoting,
+  isAuthenticated,
+  isEditingChapter,
+  editTitle,
+  editSummary,
+  isDirty,
+  onEditTitleChange,
+  onEditSummaryChange,
+  onToggleEdit,
+  onSaveChapter,
+  onCancelEdit,
+  updatePending,
+  onStatusChange,
+  onDelete,
+  deleteDialogOpen,
+  onDeleteConfirm,
+  onDeleteDialogChange,
+  deletePending,
+  authorMutating,
+  coverOpacity,
+  showCover,
+  onCoverOpacityChange,
+  onToggleCover,
+  coverFileInputRef,
+  onCoverSelect,
+  onCoverUpload,
+  coverUploadPending,
+  onCoverDelete,
+  coverDeletePending,
+  recommendationsVisible,
+  onRecommendationsToggle,
+}: ChapterViewProps) {
+  // ── Loading state ──
+  if (isLoading) {
     return (
       <>
         <Navbar />
@@ -443,34 +242,16 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
     );
   }
 
-  if (chapterQuery.isError || !chapter) {
-    const err = chapterQuery.error;
-    const apiError = err instanceof ApiError ? err : null;
-
-    const notFound =
-      (apiError && (apiError.code === 404 || apiError.status === 404)) ||
-      false;
-
-    const backendDown = (apiError && apiError.code === 0) || false;
-
+  // ── Error state ──
+  if (chapterError || !chapter) {
     return (
       <>
         <Navbar />
         <main className="flex-1 bg-white dark:bg-zinc-950">
           <ChapterViewError
-            title={
-              notFound
-                ? "Chapter not found"
-                : backendDown
-                ? "Backend not reachable"
-                : "Couldn't load chapter"
-            }
+            title={chapterError?.title ?? "Couldn't load chapter"}
             message={
-              notFound
-                ? "The chapter you're looking for doesn't exist or has been removed."
-                : backendDown
-                ? "Make sure your Go backend is running on port 8080, then retry."
-                : apiError?.message || "An unexpected error occurred."
+              chapterError?.message ?? "An unexpected error occurred."
             }
           />
         </main>
@@ -478,58 +259,65 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
     );
   }
 
-  const paragraphsError = paragraphsQuery.isError;
-
+  // ── Loaded state ──
   return (
     <>
       <Navbar />
-
       <ChapterAuthorBar
         isAuthor={isAuthor}
         status={chapter.status}
         isEditing={isEditingChapter}
         isDirty={isDirty}
         mutating={authorMutating}
+        upvoted={upvoted}
+        upvoteCount={upvoteCount}
+        onUpvote={onUpvote}
+        upvoting={upvoting}
+        isAuthenticated={isAuthenticated}
         hasCover={Boolean(chapter.cover_url)}
         coverOpacity={coverOpacity}
         showCover={showCover}
-        onCoverOpacityChange={setCoverOpacity}
-        onToggleCover={() => setShowCover((v) => !v)}
-        onToggleEdit={() => setIsEditingChapter((v) => !v)}
-        onSaveChapter={handleSaveChapter}
-        onCancelEdit={() => setIsEditingChapter(false)}
-        onStatusChange={(s) => statusMutation.mutate(s)}
-        onDelete={() => setDeleteDialogOpen(true)}
+        onCoverOpacityChange={onCoverOpacityChange}
+        onToggleCover={onToggleCover}
+        onToggleEdit={onToggleEdit}
+        onSaveChapter={onSaveChapter}
+        onCancelEdit={onCancelEdit}
+        onStatusChange={onStatusChange}
+        onDelete={onDelete}
       />
-
       <main className="flex-1 bg-white dark:bg-zinc-950">
+        {/* Chapter header — cover backdrop + order badge + title + summary.
+            "Back to Book" lives INSIDE this section (above the cover backdrop)
+            so the cover image renders behind it. The breadcrumb uses the same
+            max-w-7xl + px container as the author bar → aligns horizontally
+            with the "Upvote" button. */}
         <section className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800 bg-gradient-to-b from-zinc-50 to-white dark:from-zinc-900 dark:to-zinc-950">
           {chapter.cover_url && showCover && (
             <div
               aria-hidden
               className="absolute inset-0 bg-cover bg-center transition-opacity"
               style={{
-                backgroundImage: chapter.cover_url.startsWith(
-                  "linear-gradient"
-                )
+                backgroundImage: chapter.cover_url.startsWith("linear-gradient")
                   ? chapter.cover_url
                   : `url(${chapter.cover_url})`,
                 opacity: coverOpacity / 100,
               }}
             />
           )}
-
+          {/* "Back to Book" — inside the cover section (z-10, above backdrop),
+              same max-w-7xl container as the author bar → left edge aligns
+              with the Upvote button. */}
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+            <a
+              href={buildBookPath(chapter.book_id)}
+              className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Back to book
+            </a>
+          </div>
           <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-            <div className="mb-6">
-              <a
-                href={buildBookPath(chapter.book_id)}
-                className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Back to book
-              </a>
-            </div>
-
+            {/* Chapter order badge */}
             <div className="flex items-center justify-center mb-3">
               <Badge
                 variant="secondary"
@@ -540,11 +328,12 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
               </Badge>
             </div>
 
+            {/* Title — Input when editing, h1 when not */}
             {isEditingChapter ? (
               <Input
                 value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                disabled={updateMutation.isPending}
+                onChange={(e) => onEditTitleChange(e.target.value)}
+                disabled={updatePending}
                 className="text-3xl sm:text-4xl font-bold tracking-tight h-auto py-2 text-center"
                 placeholder="Chapter title"
               />
@@ -552,21 +341,19 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
               <motion.h1
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.4,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
+                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 className="text-balance text-3xl sm:text-4xl font-bold tracking-tight text-center text-zinc-950 dark:text-zinc-50"
               >
                 {chapter.title}
               </motion.h1>
             )}
 
+            {/* Summary — Textarea when editing, p when not */}
             {isEditingChapter ? (
               <Textarea
                 value={editSummary}
-                onChange={(e) => setEditSummary(e.target.value)}
-                disabled={updateMutation.isPending}
+                onChange={(e) => onEditSummaryChange(e.target.value)}
+                disabled={updatePending}
                 rows={3}
                 className="resize-none mt-4 text-base sm:text-lg text-center max-w-2xl mx-auto"
                 placeholder="A short summary of this chapter..."
@@ -576,11 +363,7 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
                 <motion.p
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.4,
-                    delay: 0.1,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
+                  transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
                   className="mt-4 text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed text-center max-w-2xl mx-auto"
                 >
                   {chapter.summary}
@@ -588,11 +371,11 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
               )
             )}
 
+            {/* Meta row — word count + status */}
             <div className="mt-6 flex items-center justify-center gap-4 text-xs text-zinc-400 dark:text-zinc-500">
               {chapter.word_count != null && chapter.word_count > 0 && (
                 <span>{chapter.word_count.toLocaleString()} words</span>
               )}
-
               {chapter.status && chapter.status !== "published" && (
                 <Badge
                   variant="outline"
@@ -603,6 +386,7 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
               )}
             </div>
 
+            {/* Cover controls (author + edit mode only) — upload/delete */}
             {isAuthor && isEditingChapter && (
               <div className="mt-6 flex flex-col gap-2 max-w-md mx-auto">
                 <div className="flex items-center justify-between gap-2">
@@ -611,11 +395,11 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
                       size="sm"
                       variant="outline"
                       className="h-8 px-3 text-xs border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-300 dark:hover:border-rose-700 gap-1.5"
-                      onClick={() => coverDeleteMutation.mutate()}
-                      disabled={coverDeleteMutation.isPending}
+                      onClick={onCoverDelete}
+                      disabled={coverDeletePending}
                       title="Remove cover"
                     >
-                      {coverDeleteMutation.isPending ? (
+                      {coverDeletePending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Trash2 className="h-3.5 w-3.5" />
@@ -630,11 +414,11 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
                     size="sm"
                     variant="outline"
                     className="h-8 px-3 text-xs border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 gap-1.5"
-                    onClick={() => coverFileInputRef.current?.click()}
-                    disabled={coverUploadMutation.isPending}
+                    onClick={onCoverUpload}
+                    disabled={coverUploadPending}
                     title={chapter.cover_url ? "Replace cover" : "Add cover"}
                   >
-                    {coverUploadMutation.isPending ? (
+                    {coverUploadPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : chapter.cover_url ? (
                       <Upload className="h-3.5 w-3.5" />
@@ -643,16 +427,13 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
                     )}
                     {chapter.cover_url ? "Replace Cover" : "Add Cover"}
                   </Button>
-
                   <input
                     ref={coverFileInputRef}
                     type="file"
                     accept="image/*"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-
-                      if (file) handleCoverSelect(file);
-
+                      if (file) onCoverSelect(file);
                       e.target.value = "";
                     }}
                     className="hidden"
@@ -664,41 +445,64 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
           </div>
         </section>
 
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 flex flex-col lg:flex-row gap-10 xl:gap-14">
-          <ChapterSidebar
-            authorName={bookQuery.data?.author_name}
-            authorUsername={bookQuery.data?.author_username}
-          />
+        {/* Body + nav wrapper — CSS Grid 3-column layout.
+            The center column is fixed at 48rem (max-w-3xl = 768px) and the
+            two side columns are `1fr` each — they split the remaining space
+            equally. This guarantees the main content (paragraphs) is ALWAYS
+            centered on the viewport, exactly like the header section above
+            (title + summary), regardless of whether sidebars are present.
 
-          <div className="flex-1 min-w-0 max-w-3xl w-full mx-auto flex flex-col gap-10">
+            - Owner  : left sidebar (chapter list) + main. Right column empty
+                      but still takes 1fr — keeps main centered. No right
+                      sidebar, no "Next Chapter" button.
+            - Reader : left sidebar (author + share) + main + right sidebar
+                      (recommendations). "Next Chapter" button at bottom.
+            - Mobile : single column (grid-cols-1), sidebars hidden. */}
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,48rem)_minmax(0,1fr)] gap-10 xl:gap-14">
+          {/* Left sidebar — right-aligned in its grid column (pushed toward
+              center). Owner sees chapter list; reader sees author + share. */}
+          <div className="lg:justify-self-end">
+            {isAuthor ? (
+              <ChapterListSidebar
+                chapters={allChapters}
+                currentChapterId={chapter.id}
+              />
+            ) : (
+              <ChapterSidebar
+                authorName={book?.author_name}
+                authorUsername={book?.author_username}
+              />
+            )}
+          </div>
+
+          {/* Main content — the center grid column. Always centered on the
+              viewport because both side columns are equal width (1fr). */}
+          <div className="w-full flex flex-col gap-10">
+            {/* Chapter body — paragraphs rendered by type */}
             <section className="w-full">
               <div className="flex items-center justify-center mb-8">
                 <span className="h-px w-16 bg-zinc-200 dark:bg-zinc-800" />
-                <span className="mx-3 text-zinc-300 dark:text-zinc-600">
-                  ❦
-                </span>
+                <span className="mx-3 text-zinc-300 dark:text-zinc-600">❦</span>
                 <span className="h-px w-16 bg-zinc-200 dark:bg-zinc-800" />
               </div>
 
               {paragraphsError ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
                   <AlertCircle className="h-8 w-8 text-orange-500" />
-
                   <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
                     Couldn&apos;t load this chapter&apos;s content
                   </p>
-
                   <Button
                     variant="outline"
                     size="sm"
                     className="border-zinc-300 dark:border-zinc-700"
-                    onClick={() => paragraphsQuery.refetch()}
+                    onClick={onRetryParagraphs}
                   >
                     <Loader2 className="h-3.5 w-3.5" />
                     Retry
                   </Button>
                 </div>
-              ) : paragraphsQuery.isLoading ? (
+              ) : paragraphsLoading ? (
                 <div className="flex flex-col gap-5">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex flex-col gap-2">
@@ -713,11 +517,9 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
                   <div className="rounded-full bg-zinc-100 dark:bg-zinc-900 p-4">
                     <BookOpen className="h-8 w-8 text-zinc-400" />
                   </div>
-
                   <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
                     This chapter has no content yet
                   </p>
-
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     The author hasn&apos;t added any paragraphs.
                   </p>
@@ -731,73 +533,82 @@ export function ChapterView({ chapterId }: ChapterViewProps) {
               )}
             </section>
 
-            <section className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 -mx-4 sm:-mx-6 lg:-mx-0 px-4 sm:px-6 lg:px-8 rounded-lg lg:rounded-none">
-              <div className="w-full py-8">
-                {next ? (
-                  <Button
-                    asChild
-                    className="w-full h-auto py-2.5 px-4 bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 flex flex-col items-center justify-center gap-0.5 rounded-lg transition-colors"
-                  >
-                    <a href={buildChapterPath(next.id)}>
-                      <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] font-semibold opacity-80">
-                        Next Chapter
-                        <ArrowRight className="h-3 w-3" />
-                      </span>
-
-                      <span className="text-sm font-semibold line-clamp-1 max-w-full">
-                        {next.title}
-                      </span>
-                    </a>
-                  </Button>
-                ) : (
-                  <div className="w-full py-4 rounded-lg bg-zinc-100 dark:bg-zinc-800/60 flex items-center justify-center">
-                    {bookQuery.data?.is_completed ? (
-                      <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-200 text-center px-4">
-                        Congratulations, you&apos;re done it!
-                      </p>
-                    ) : (
-                      <p className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 text-center px-4">
-                        Coming Soon
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            </section>
+            {/* Next Chapter navigation — READER ONLY.
+                Owner navigates via the chapter-list sidebar (left), so the
+                "Next Chapter" button is hidden for owners. */}
+            {!isAuthor && (
+              <section className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 -mx-4 sm:-mx-6 lg:-mx-0 px-4 sm:px-6 lg:px-8 rounded-lg lg:rounded-none">
+                <div className="w-full py-8 flex justify-center">
+                  {next ? (
+                    <Button
+                      asChild
+                      className="w-full max-w-sm h-auto py-2.5 px-4 bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 flex flex-col items-center justify-center gap-0.5 rounded-lg transition-colors"
+                    >
+                      <a href={buildChapterPath(next.id)}>
+                        <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] font-semibold opacity-80">
+                          Next Chapter
+                          <ArrowRight className="h-3 w-3" />
+                        </span>
+                        <span className="text-sm font-semibold line-clamp-1 max-w-full">
+                          {next.title}
+                        </span>
+                      </a>
+                    </Button>
+                  ) : (
+                    <div className="w-full max-w-[60%] py-4 rounded-lg bg-zinc-100 dark:bg-zinc-800/60 flex items-center justify-center">
+                      {book?.is_completed ? (
+                        <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-200 text-center px-4">
+                          Congratulations, you&apos;re done it!
+                        </p>
+                      ) : (
+                        <p className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 text-center px-4">
+                          Coming Soon
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
           </div>
 
-          <BookRecommendations
-            visible={recommendationsVisible}
-            onToggle={setRecommendationsVisible}
-          />
+          {/* Right sidebar — book recommendations. READER ONLY.
+              Left-aligned in its grid column (pushed toward center).
+              Hidden for owners — the chapter-list sidebar replaces it.
+              When hidden, this grid column is empty but still takes 1fr,
+              keeping the main content centered. */}
+          <div className="lg:justify-self-start">
+            {!isAuthor && (
+              <BookRecommendations
+                visible={recommendationsVisible}
+                onToggle={onRecommendationsToggle}
+              />
+            )}
+          </div>
         </div>
       </main>
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      {/* Delete chapter confirmation */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={onDeleteDialogChange}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete chapter permanently?
-            </AlertDialogTitle>
-
+            <AlertDialogTitle>Delete chapter permanently?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone. The chapter{" "}
-              <strong>&ldquo;{chapter.title}&rdquo;</strong> and all its
-              content (paragraphs) will be permanently removed from this book.
+              <strong>&ldquo;{chapter.title}&rdquo;</strong> and all its content
+              (paragraphs) will be permanently removed from this book.
             </AlertDialogDescription>
           </AlertDialogHeader>
-
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteMutation.isPending}>
+            <AlertDialogCancel disabled={deletePending}>
               Cancel
             </AlertDialogCancel>
-
             <AlertDialogAction
-              onClick={() => deleteMutation.mutate()}
-              disabled={deleteMutation.isPending}
+              onClick={onDeleteConfirm}
+              disabled={deletePending}
               className="bg-rose-600 hover:bg-rose-700 text-white"
             >
-              {deleteMutation.isPending ? (
+              {deletePending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Trash2 className="h-3.5 w-3.5" />
