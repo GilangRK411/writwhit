@@ -46,13 +46,6 @@ const formSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a hex like #ea580c")
     .optional()
     .or(z.literal("")),
-  order: z
-    .union([z.string(), z.number()])
-    .optional()
-    .transform((v) => (v === "" || v === undefined || v === null ? undefined : Number(v)))
-    .refine((v) => v === undefined || (Number.isFinite(v) && v >= 0), {
-      message: "Order must be a non-negative number",
-    }),
 });
 
 type FormValues = z.input<typeof formSchema>;
@@ -61,26 +54,24 @@ interface ArcCreateDialogProps {
   bookId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** If provided, the dialog acts as an edit form for this arc. Otherwise, create mode. */
   arc?: ArcResponse | null;
+  existingArcs?: ArcResponse[];
 }
 
-/**
- * Dialog with a react-hook-form + zod form for creating or editing a Story Arc.
- *
- * - Create mode (default): calls createArc(bookId, body) → 201.
- * - Edit mode (when `arc` prop is provided): calls updateArc(arc.id, body) → 200.
- *
- * On success: invalidates ["arcs", bookId], surfaces a sonner toast, closes.
- */
 export function ArcCreateDialog({
   bookId,
   open,
   onOpenChange,
   arc,
+  existingArcs = [],
 }: ArcCreateDialogProps) {
   const queryClient = useQueryClient();
   const isEdit = !!arc;
+
+  const nextArcOrder =
+    existingArcs.length === 0
+      ? 1
+      : Math.max(...existingArcs.map((a) => a.order ?? 0)) + 1;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -88,7 +79,6 @@ export function ArcCreateDialog({
       title: "",
       description: "",
       color: "#ea580c",
-      order: "",
     },
     mode: "onSubmit",
   });
@@ -100,8 +90,6 @@ export function ArcCreateDialog({
         title: arc?.title ?? "",
         description: arc?.description ?? "",
         color: arc?.color && /^#[0-9a-fA-F]{6}$/.test(arc.color) ? arc.color : "#ea580c",
-        order:
-          arc?.order !== undefined && arc?.order !== null ? String(arc.order) : "",
       });
     }
   }, [open, arc, form]);
@@ -117,14 +105,13 @@ export function ArcCreateDialog({
       if (values.description && values.description.trim()) {
         body.description = values.description.trim();
       } else if (isEdit) {
-        // Allow clearing the description on edit.
         body.description = null;
       }
       if (values.color && values.color.trim()) {
         body.color = values.color.trim();
       }
-      if (values.order !== undefined && Number.isFinite(values.order)) {
-        body.order = values.order;
+      if (!isEdit) {
+        body.order = nextArcOrder;
       }
       if (isEdit && arc) {
         return updateArc(arc.id, body);
@@ -242,26 +229,30 @@ export function ArcCreateDialog({
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="order"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Order (optional)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        min={0}
-                        placeholder="0"
-                        {...field}
-                        value={field.value ?? ""}
-                      />
-                    </FormControl>
-                    <FormDescription>Lower comes first.</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {/* Order. */}
+              {!isEdit ? (
+                <FormItem>
+                  <FormLabel>Order</FormLabel>
+                  <Input
+                    type="text"
+                    value={String(nextArcOrder)}
+                    disabled
+                    className="bg-zinc-50 dark:bg-zinc-900 cursor-not-allowed"
+                  />
+                  <FormDescription>Auto-assigned based on existing arcs.</FormDescription>
+                </FormItem>
+              ) : (
+                <FormItem>
+                  <FormLabel>Order</FormLabel>
+                  <Input
+                    type="text"
+                    value={String(arc?.order ?? 0)}
+                    disabled
+                    className="bg-zinc-50 dark:bg-zinc-900 cursor-not-allowed"
+                  />
+                  <FormDescription>Locked — cannot be changed.</FormDescription>
+                </FormItem>
+              )}
             </div>
 
             <DialogFooter className="pt-2">

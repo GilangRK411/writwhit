@@ -19,6 +19,7 @@ export async function listChaptersByBook(
   page = 1,
   pageSize = 100
 ): Promise<PaginatedResponse<ChapterResponse>> {
+  const token = useAuthStore.getState().accessToken;
   return apiGet<PaginatedResponse<ChapterResponse>>(`/books/${bookId}/chapters`, {
     query: { page, page_size: pageSize },
   });
@@ -31,14 +32,11 @@ export async function getChapter(id: string): Promise<ChapterResponse> {
 export async function getChapterParagraphs(
   chapterId: string
 ): Promise<ParagraphResponse[]> {
-  const raw = await apiGet<
-    ParagraphResponse[] | { items: ParagraphResponse[] } | null
-  >(`/chapters/${chapterId}/paragraphs`);
-
+  const raw = await apiGet<ParagraphResponse[] | { items: ParagraphResponse[] } | null>(
+    `/chapters/${chapterId}/paragraphs`
+  );
   if (!raw) return [];
-
   const list = Array.isArray(raw) ? raw : raw.items ?? [];
-
   return [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
@@ -68,14 +66,12 @@ export async function uploadChapterCover(
   formData.append("file", file);
 
   const csrf = await ensureCsrfToken();
-  const url = buildApiUrl(`/chapters/${id}/cover`);
 
+  const url = buildApiUrl(`/chapters/${id}/cover`);
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
-
   const token = useAuthStore.getState().accessToken;
-
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
 
@@ -88,22 +84,16 @@ export async function uploadChapterCover(
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(
-      `Cover upload failed (${res.status}): ${text.slice(0, 200)}`
-    );
+    throw new Error(`Cover upload failed (${res.status}): ${text.slice(0, 200)}`);
   }
 
   const body = await res.json().catch(() => null);
-
-  if (body?.data?.id) return body.data as ChapterResponse;
-  if (body?.id) return body as ChapterResponse;
-
+  if (body && body.data && body.data.id) return body.data as ChapterResponse;
+  if (body && body.id) return body as ChapterResponse;
   throw new Error("Cover upload succeeded but response shape was unexpected");
 }
 
-export async function deleteChapterCover(
-  id: string
-): Promise<ChapterResponse> {
+export async function deleteChapterCover(id: string): Promise<ChapterResponse> {
   return apiDelete<ChapterResponse>(`/chapters/${id}/cover`);
 }
 
@@ -130,10 +120,7 @@ export async function hasUpvotedChapter(
 export async function toggleChapterUpvote(
   chapterId: string
 ): Promise<ChapterUpvoteStatus | void> {
-  return apiPost<ChapterUpvoteStatus | void>(
-    `/chapters/${chapterId}/upvote`,
-    {}
-  );
+  return apiPost<ChapterUpvoteStatus | void>(`/chapters/${chapterId}/upvote`, {});
 }
 
 export async function listChapterComments(
@@ -147,21 +134,29 @@ export async function listChapterComments(
   );
 }
 
+export async function listChapterReplies(
+  chapterId: string,
+  commentId: string,
+  page = 1,
+  pageSize = 10
+): Promise<PaginatedResponse<ChapterCommentResponse>> {
+  return apiGet<PaginatedResponse<ChapterCommentResponse>>(
+    `/chapters/${chapterId}/comments/${commentId}/replies`,
+    { query: { page, page_size: pageSize } }
+  );
+}
+
 export async function createChapterComment(
   chapterId: string,
   body: CreateChapterCommentRequest
 ): Promise<ChapterCommentResponse> {
-  return apiPost<ChapterCommentResponse>(
-    `/chapters/${chapterId}/comments`,
-    body
-  );
+  return apiPost<ChapterCommentResponse>(`/chapters/${chapterId}/comments`, body);
 }
+
 
 export async function deleteChapterComment(
   chapterId: string,
   commentId: string
 ): Promise<void> {
-  return apiDelete<void>(
-    `/chapters/${chapterId}/comments/${commentId}`
-  );
+  return apiDelete<void>(`/chapters/${chapterId}/comments/${commentId}`);
 }

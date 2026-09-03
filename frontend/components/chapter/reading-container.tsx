@@ -113,14 +113,14 @@ export function ReadingContainer({
           </div>
         )}
 
-        {/* ── Divider ── */}
+        {/* Divider */}
         <div className="flex items-center justify-center my-8">
           <span className="h-px w-16 bg-zinc-200 dark:bg-zinc-800" />
           <span className="mx-3 text-zinc-300 dark:text-zinc-600">❦</span>
           <span className="h-px w-16 bg-zinc-200 dark:bg-zinc-800" />
         </div>
 
-        {/* ── Paragraph body ── */}
+        {/* Paragraph body*/}
         {paragraphsError ? (
           <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
             <AlertCircle className="h-8 w-8 text-orange-500" />

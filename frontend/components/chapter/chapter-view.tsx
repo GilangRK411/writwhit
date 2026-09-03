@@ -81,6 +81,10 @@ interface ChapterViewProps {
   onCancelEdit: () => void;
   updatePending: boolean;
 
+  // Create chapter from sidebar (author)
+  onCreateChapter: (title: string) => void;
+  createChapterPending: boolean;
+
   // Status + delete
   onStatusChange: (status: string) => void;
   onDelete: () => void;
@@ -171,19 +175,6 @@ function ChapterViewError({
 
 // ─── Main view ──────────────────────────────────────────────────────────
 
-/**
- * ChapterView — pure PRESENTATIONAL component for the chapter detail page.
- *
- * Receives ALL data + handlers via props from the route's page.tsx
- * (the controller). This component does NOT call useQuery, useMutation,
- * useState, or useEffect — it only renders. This keeps the file focused on
- * layout/UX and lets the controller own the data lifecycle.
- *
- * Render states handled here:
- *   - isLoading → <ChapterViewSkeleton/>
- *   - chapterError → <ChapterViewError/>
- *   - loaded → full chapter layout (header + body + nav + sidebars + dialogs)
- */
 export function ChapterView({
   chapter,
   paragraphs,
@@ -212,6 +203,8 @@ export function ChapterView({
   onSaveChapter,
   onCancelEdit,
   updatePending,
+  onCreateChapter,
+  createChapterPending,
   onStatusChange,
   onDelete,
   deleteDialogOpen,
@@ -261,7 +254,7 @@ export function ChapterView({
     );
   }
 
-  // ── Read Mode (non-author only) ──
+  const effectiveCoverOpacity = isEditingChapter ? 50 : coverOpacity;
   const [readMode, setReadMode] = useState(false);
 
   // ── Loaded state ──
@@ -323,7 +316,7 @@ export function ChapterView({
                     backgroundImage: chapter.cover_url.startsWith("linear-gradient")
                       ? chapter.cover_url
                       : `url(${chapter.cover_url})`,
-                    opacity: coverOpacity / 100,
+                    opacity: effectiveCoverOpacity / 100,
                   }}
                 />
               )}
@@ -471,6 +464,8 @@ export function ChapterView({
                   <ChapterListSidebar
                     chapters={allChapters}
                     currentChapterId={chapter.id}
+                    onCreateChapter={onCreateChapter}
+                    createPending={createChapterPending}
                   />
                 ) : (
                   <ChapterSidebar

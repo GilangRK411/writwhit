@@ -77,6 +77,7 @@ export interface ChapterResponse {
   created_at?: string;
   updated_at?: string;
 }
+
 export type ParagraphType =
   | "narration"
   | "dialogue"
@@ -118,12 +119,20 @@ export interface UpdateBookCharacterRequest {
   role?: string;
 }
 
+export interface CommentUser {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string;
+}
+
 export interface BookCommentResponse {
   id: string;
   book_id: string;
   parent_id?: string | null;
   depth?: number;
   user_id: string;
+  user?: CommentUser;
   content: string;
   created_at?: string;
   updated_at?: string;
@@ -137,7 +146,10 @@ export interface CreateBookCommentRequest {
 export interface ChapterCommentResponse {
   id: string;
   chapter_id: string;
+  parent_id?: string | null;
+  depth?: number;
   user_id: string;
+  user?: CommentUser;
   content: string;
   created_at?: string;
   updated_at?: string;
@@ -145,6 +157,7 @@ export interface ChapterCommentResponse {
 
 export interface CreateChapterCommentRequest {
   content: string;
+  parent_id?: string | null;
 }
 
 export interface BookRatingStats {
@@ -161,7 +174,7 @@ export interface ArcResponse {
   book_id: string;
   title: string;
   description?: string | null;
-  color?: string | null; 
+  color?: string | null;
   order: number;
   chapter_count?: number;
   created_at?: string;
@@ -171,7 +184,7 @@ export interface ArcResponse {
 export interface CreateArcRequest {
   book_id?: string;
   title: string;
-  description?: string; 
+  description?: string;
   color?: string;
   order?: number;
 }
@@ -228,11 +241,7 @@ export class ApiError extends Error {
   status?: number;
   details?: unknown;
 
-  constructor(
-    message: string, 
-    code: number, 
-    opts?: { status?: number; details?: unknown }
-  ) {
+  constructor(message: string, code: number, opts?: { status?: number; details?: unknown }) {
     super(message);
     this.name = "ApiError";
     this.code = code;

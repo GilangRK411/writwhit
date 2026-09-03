@@ -4,13 +4,15 @@ import { memo, useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Reply, Trash2, Loader2, ChevronDown, ChevronUp, Send } from "lucide-react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listReplies, createComment, deleteComment } from "@/lib/api/comments";
+import { buildUserPath } from "@/lib/router";
 import { ApiError, type BookCommentResponse } from "@/types/api";
 
+// Query keys — centralised for targeted invalidation.
 const QK_COMMENTS = (bookId: string) => ["book-comments", bookId] as const;
 const QK_REPLIES = (bookId: string, commentId: string) =>
   ["comment-replies", bookId, commentId] as const;
@@ -62,7 +64,6 @@ function userInitials(userId: string) {
 /**
  * Build a reply tree from a flat list of ALL descendant replies (returned
  * by the backend's recursive CTE in ListReplies).
- *
  */
 function buildReplyTree(
   replies: BookCommentResponse[]
@@ -128,7 +129,6 @@ function CommentItemInner({
     throwOnError: false,
   });
 
-  // Report loaded descendant count up to the list (depth-0 only) so the section header can show top-level + replies total.
   useEffect(() => {
     if (depth === 0 && onRepliesCountChange) {
       onRepliesCountChange(comment.id, repliesData?.items.length ?? 0);
@@ -169,7 +169,7 @@ function CommentItemInner({
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to post reply.";
       toast.error(message);
@@ -198,7 +198,7 @@ function CommentItemInner({
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to delete comment.";
       toast.error(message);
@@ -207,21 +207,42 @@ function CommentItemInner({
 
   return (
     <div className="flex flex-col gap-2">
-      {/* Comment row */}
+      {/* Comment row. */}
       <div className="flex items-start gap-3 rounded-md -mx-1.5 px-1.5 py-1.5 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
-        {/* Avatar */}
-        <Avatar className="h-9 w-9 shrink-0">
-          <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[11px] font-semibold">
-            {userInitials(comment.user_id)}
-          </AvatarFallback>
-        </Avatar>
+        {/* Avatar. */}
+        <a
+          href={isOwner ? "/" : (comment.user?.username ? buildUserPath(comment.user.username) : "/")}
+          className="shrink-0"
+          aria-label={`View ${comment.user?.display_name || "user"}'s profile`}
+        >
+          <Avatar className="h-9 w-9 shrink-0">
+            {comment.user?.avatar_url && (
+              <AvatarImage src={comment.user.avatar_url} alt={comment.user?.display_name || "User"} />
+            )}
+            <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[11px] font-semibold">
+              {comment.user?.display_name
+                ? comment.user.display_name.slice(0, 2).toUpperCase()
+                : userInitials(comment.user_id)}
+            </AvatarFallback>
+          </Avatar>
+        </a>
 
         {/* Comment body */}
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
           <div className="flex items-center gap-2 flex-wrap text-xs">
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-              {isOwner ? "You" : "User"}
-            </span>
+            {/* Username. */}
+            {isOwner ? (
+              <span className="font-semibold text-orange-600 dark:text-orange-400">
+                You
+              </span>
+            ) : (
+              <a
+                href={comment.user?.username ? buildUserPath(comment.user.username) : "/"}
+                className="font-semibold text-zinc-900 dark:text-zinc-100 hover:underline"
+              >
+                {comment.user?.display_name || comment.user?.username || "User"}
+              </a>
+            )}
             <span className="text-zinc-400 dark:text-zinc-500">
               {formatRelativeTime(comment.created_at)}
             </span>
@@ -230,6 +251,7 @@ function CommentItemInner({
             {comment.content}
           </p>
 
+          {/* Action row. */}
           <div className="flex items-center gap-1 mt-0.5">
             {isAuthenticated && (
               <Button
@@ -321,6 +343,7 @@ function CommentItemInner({
         </div>
       </div>
 
+      {/* Replies. */}
       {showReplies && directReplies.length > 0 && (
         <div className="relative ml-4 sm:ml-5 pl-4 sm:pl-5 border-l border-zinc-200 dark:border-zinc-800 flex flex-col gap-2">
           {repliesLoading && depth === 0 && (
@@ -352,7 +375,6 @@ function CommentItemInner({
               replyTree={depth === 0 ? replyTree : parentReplyTree}
             />
           ))}
-
           {hiddenCount > 0 && (
             <Button
               variant="link"

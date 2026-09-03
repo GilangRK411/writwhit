@@ -8,6 +8,7 @@ import {
   getChapter,
   getChapterParagraphs,
   listChaptersByBook,
+  createChapter,
   updateChapter,
   deleteChapter,
   uploadChapterCover,
@@ -17,39 +18,13 @@ import {
   toggleChapterUpvote,
 } from "@/lib/api/chapter";
 import { getBook } from "@/lib/api/books";
-import { buildBookPath } from "@/lib/router";
+import { buildBookPath, buildChapterPath } from "@/lib/router";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError, type ChapterResponse, type ChapterStatus } from "@/types/api";
 import { ChapterView } from "@/components/chapter/chapter-view";
 
-// Large page size so the sibling-chapters fetch returns the whole chapter
-// list of the book in one request — enough to compute prev/next by `order`
-// without extra pagination calls. 200 covers any realistic book length.
 const SIBLING_PAGE_SIZE = 200;
 
-/**
- * Resolve prev/next chapters by `order`, not by chapter_id.
- *
- * Strategy: sort ALL sibling chapters by `order` ascending, find the
- * current chapter's position in that list (by ID), then pick its immediate
- * neighbours (index - 1 = prev, index + 1 = next). This guarantees no
- * chapter is skipped — navigation always moves to the adjacent chapter in
- * the ordered sequence.
- *
- *   ch1 (order 1) → ch2 (order 2) → ch3 (order 3) → ch4 (order 4)
- *   From ch2: prev = ch1, next = ch3. From ch4: prev = ch3, next = null.
- *
- * NO status filtering is applied here. The backend's listChaptersByBook
- * endpoint is ALREADY the source of truth for which chapters the viewer is
- * allowed to see (author token → all statuses; non-author → published
- * only). Re-filtering on the frontend would cause intermediate chapters to
- * be skipped during navigation.
- *
- * Fallback: if the current chapter isn't found in the sibling list by ID
- * (rare — e.g. a status mismatch between the single-chapter endpoint and
- * the list endpoint), we fall back to order-based comparison so navigation
- * still works.
- */
 function resolvePrevNext(
   allChapters: ChapterResponse[],
   currentChapter: ChapterResponse
@@ -83,23 +58,6 @@ function resolvePrevNext(
   return { prev, next };
 }
 
-/**
- * Chapter detail page — route `/chapters/:chapterId`.
- *
- * This page is the CONTROLLER: it owns all data fetching (queries), state
- * (inline edit, cover opacity, recommendations visibility, delete dialog),
- * mutations (update, status change, delete, cover upload/delete), and the
- * early-return render states (loading skeleton, error). The resolved data +
- * handlers are passed to <ChapterView> (the pure presentational component)
- * via props.
- *
- * The `bookId` is NOT in the URL. We fetch the chapter first, then read
- * `chapter.book_id` to fetch sibling chapters (prev/next nav) + the parent
- * book (author profile sidebar + is_completed check for end-of-book state).
- *
- * Next.js 16 case-sensitivity note: dynamic segment param keys may be
- * normalized to lowercase. We read BOTH casings (chapterId OR chapterid).
- */
 export default function ChapterPage() {
   const params = useParams<{
     chapterId?: string;
@@ -193,9 +151,7 @@ export default function ChapterPage() {
         if (typeof parsed.show === "boolean") setShowCover(parsed.show);
       }
     } catch {
-      // Ignore malformed localStorage.
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter?.id]);
 
   useEffect(() => {
@@ -206,9 +162,7 @@ export default function ChapterPage() {
         JSON.stringify({ opacity: coverOpacity, show: showCover })
       );
     } catch {
-      // Ignore quota / privacy-mode write failures.
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverOpacity, showCover, chapter?.id]);
 
   // ── Mutation: save chapter edits (PATCH /chapters/:id) ──
@@ -340,11 +294,7 @@ export default function ChapterPage() {
     coverUploadMutation.isPending ||
     coverDeleteMutation.isPending;
 
-  // ── Chapter upvote (available to all authenticated users) ──
-  // Fetches the total upvote count (public) + whether the current user has
-  // upvoted (auth-gated). The toggle mutation calls POST /chapters/:id/upvote
-  // which the backend handles as a toggle (add if not upvoted, remove if
-  // already upvoted).
+  // ── Chapter upvote ──
   const upvoteCountQuery = useQuery({
     queryKey: ["chapter-upvotes", chapterId],
     queryFn: () => getChapterUpvotes(chapterId),
@@ -356,8 +306,6 @@ export default function ChapterPage() {
   const upvoteStatusQuery = useQuery({
     queryKey: ["chapter-upvoted", chapterId],
     queryFn: () => hasUpvotedChapter(chapterId),
-    // Only fetch the user's upvote status when authenticated — the endpoint
-    // is auth-gated and returns 401 for anonymous users.
     enabled: Boolean(chapterId) && isAuthenticated,
     retry: 1,
     throwOnError: false,
@@ -365,8 +313,6 @@ export default function ChapterPage() {
 
   const upvoteMutation = useMutation({
     mutationFn: () => toggleChapterUpvote(chapter!.id),
-    // Optimistic update: flip the upvoted state immediately for instant UI
-    // feedback, then let the refetch confirm the server's truth.
     onMutate: async () => {
       await queryClient.cancelQueries({
         queryKey: ["chapter-upvoted", chapterId],
@@ -403,6 +349,56 @@ export default function ChapterPage() {
   // ── Recommendations sidebar visibility ──
   const [recommendationsVisible, setRecommendationsVisible] = useState(true);
 
+  // ── Create chapter from sidebar (author) ──
+  const createChapterMutation = useMutation({
+    mutationFn: (params: {
+      title: string;
+      order: number;
+      arc_id?: string | null;
+    }) =>
+      createChapter(chapter!.book_id, {
+        title: params.title,
+        order: params.order,
+        arc_id: params.arc_id ?? undefined,
+      }),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({
+        queryKey: ["chapters", chapter!.book_id],
+      });
+      toast.success("Chapter created", {
+        description: "Saved as a draft.",
+      });
+      window.location.href = buildChapterPath(data.id);
+    },
+    onError: (err) => {
+      const message =
+        err instanceof ApiError
+          ? err.code === 0
+            ? "Backend not reachable."
+            : err.message
+          : "Failed to create chapter.";
+      toast.error(message);
+    },
+  });
+
+  function handleCreateChapterFromSidebar(title: string) {
+    if (!chapter || !siblingsQuery.data) return;
+    const allChapters = siblingsQuery.data.items;
+    const sorted = allChapters
+      .slice()
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const lastChapter = sorted[sorted.length - 1];
+    const nextOrder = lastChapter
+      ? (lastChapter.order ?? 0) + 1
+      : 1;
+    const arcId = lastChapter?.arc_id ?? null;
+    createChapterMutation.mutate({
+      title: title.trim(),
+      order: nextOrder,
+      arc_id: arcId,
+    });
+  }
+
   // ── Early returns: loading + error states ──
   if (!chapterId) {
     return null;
@@ -426,12 +422,12 @@ export default function ChapterPage() {
           title: notFound
             ? "Chapter not found"
             : backendDown
-            ? "Backend not reachable"
+            ? "Server not reachable"
             : "Couldn't load chapter",
           message: notFound
             ? "The chapter you're looking for doesn't exist or has been removed."
             : backendDown
-            ? "Make sure your Go backend is running on port 8080, then retry."
+            ? "Server not reachable, try again later."
             : apiError?.message || "An unexpected error occurred.",
         };
       })()
@@ -439,28 +435,23 @@ export default function ChapterPage() {
 
   return (
     <ChapterView
-      // Data
       chapter={chapter}
       paragraphs={paragraphs}
       book={bookQuery.data}
       prev={prev}
       next={next}
       allChapters={siblingsQuery.data?.items ?? []}
-      // Query states
       isLoading={isLoading}
       chapterError={chapterError}
       paragraphsError={paragraphsQuery.isError}
       paragraphsLoading={paragraphsQuery.isLoading}
       onRetryParagraphs={() => paragraphsQuery.refetch()}
-      // Author mode
       isAuthor={isAuthor}
-      // Upvote
       upvoted={upvoteStatusQuery.data?.upvoted ?? false}
       upvoteCount={upvoteCountQuery.data?.count}
       onUpvote={() => upvoteMutation.mutate()}
       upvoting={upvoteMutation.isPending}
       isAuthenticated={isAuthenticated}
-      // Inline edit
       isEditingChapter={isEditingChapter}
       editTitle={editTitle}
       editSummary={editSummary}
@@ -470,7 +461,6 @@ export default function ChapterPage() {
       onToggleEdit={() => setIsEditingChapter((v) => !v)}
       onSaveChapter={handleSaveChapter}
       onCancelEdit={() => setIsEditingChapter(false)}
-      // Status + delete
       onStatusChange={(s) => statusMutation.mutate(s)}
       onDelete={() => setDeleteDialogOpen(true)}
       deleteDialogOpen={deleteDialogOpen}
@@ -478,23 +468,21 @@ export default function ChapterPage() {
       onDeleteDialogChange={setDeleteDialogOpen}
       deletePending={deleteMutation.isPending}
       authorMutating={authorMutating}
-      // Cover opacity (all users)
       coverOpacity={coverOpacity}
       showCover={showCover}
       onCoverOpacityChange={setCoverOpacity}
       onToggleCover={() => setShowCover((v) => !v)}
-      // Cover upload/delete (author)
       coverFileInputRef={coverFileInputRef}
       onCoverSelect={handleCoverSelect}
       onCoverUpload={() => coverFileInputRef.current?.click()}
       coverUploadPending={coverUploadMutation.isPending}
       onCoverDelete={() => coverDeleteMutation.mutate()}
       coverDeletePending={coverDeleteMutation.isPending}
-      // Recommendations sidebar
       recommendationsVisible={recommendationsVisible}
       onRecommendationsToggle={setRecommendationsVisible}
-      // Mutation states for inline edit form disabling
       updatePending={updateMutation.isPending}
+      onCreateChapter={handleCreateChapterFromSidebar}
+      createChapterPending={createChapterMutation.isPending}
     />
   );
 }

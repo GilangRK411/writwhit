@@ -20,6 +20,7 @@ import { ArcCreateDialog } from "@/components/book/arc-create-dialog";
 import { ChapterCreateDialog } from "@/components/book/chapter-create-dialog";
 import { getBook } from "@/lib/api/books";
 import { listArcsByBook } from "@/lib/api/arcs";
+import { listChaptersByBook } from "@/lib/api/chapter";
 import { useAuthStore } from "@/stores/auth-store";
 import { ROUTES } from "@/lib/router";
 import { Button } from "@/components/ui/button";
@@ -181,7 +182,6 @@ export default function BookDetailPage() {
     throwOnError: false,
   });
 
-  // Fetch arcs only when we have a book + the current user is the author.
   const isAuthor =
     isAuthenticated && !!currentUser && !!book?.user_id && currentUser.id === book.user_id;
 
@@ -193,7 +193,14 @@ export default function BookDetailPage() {
     throwOnError: false,
   });
 
-  // Dialog open states — managed here so the page owns the section headers and the buttons that open them.
+  const { data: chaptersData } = useQuery({
+    queryKey: ["chapters", bookId],
+    queryFn: () => listChaptersByBook(bookId, 1, 200),
+    enabled: isValidBookId && isAuthor,
+    retry: 1,
+    throwOnError: false,
+  });
+
   const [arcDialogOpen, setArcDialogOpen] = useState(false);
   const [chapterDialogOpen, setChapterDialogOpen] = useState(false);
   const [isBookEditing, setIsBookEditing] = useState(false);
@@ -229,6 +236,8 @@ export default function BookDetailPage() {
               isAuthor={isAuthor}
               onEditingChange={setIsBookEditing}
             />
+
+            {/* Table of Contents + Comments & Rating — tabbed navigation. */}
             <motion.section
               id="chapters"
               initial={{ opacity: 0, y: 12 }}
@@ -309,10 +318,12 @@ export default function BookDetailPage() {
             bookId={bookId}
             open={arcDialogOpen}
             onOpenChange={setArcDialogOpen}
+            existingArcs={arcs ?? []}
           />
           <ChapterCreateDialog
             bookId={bookId}
             arcs={arcs ?? []}
+            existingChapters={chaptersData?.items ?? []}
             open={chapterDialogOpen}
             onOpenChange={setChapterDialogOpen}
           />

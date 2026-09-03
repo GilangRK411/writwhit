@@ -35,7 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createChapter } from "@/lib/api/chapter";
-import type { ArcResponse } from "@/types/api";
+import type { ArcResponse, ChapterResponse } from "@/types/api";
 import { ApiError } from "@/types/api";
 
 const formSchema = z.object({
@@ -48,15 +48,6 @@ const formSchema = z.object({
     .max(1000, "Summary must be 1000 characters or fewer")
     .optional()
     .or(z.literal("")),
-  order: z
-    .union([z.string(), z.number()])
-    .optional()
-    .transform((v) => (v === "" || v === undefined || v === null ? undefined : Number(v)))
-    .refine((v) => v === undefined || (Number.isFinite(v) && v >= 0), {
-      message: "Order must be a non-negative number",
-    }),
-  // arc_id uses a sentinel value "__none__" for "no arc" because Radix Select
-  // doesn't accept empty string as a value. We strip it to null below.
   arc_id: z.string().optional().default("__none__"),
 });
 
@@ -65,34 +56,32 @@ type FormValues = z.input<typeof formSchema>;
 interface ChapterCreateDialogProps {
   bookId: string;
   arcs: ArcResponse[];
+  existingChapters: ChapterResponse[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 const NO_ARC_VALUE = "__none__";
 
-/**
- * Dialog with a react-hook-form + zod form for creating a new Chapter.
- * The arc selector is a shadcn Select populated from the parent's `arcs`
- * prop, with a "No arc (standalone)" option as the first/default.
- *
- * On submit: calls createChapter(bookId, body), invalidates ["chapters", bookId],
- * surfaces a sonner toast, and closes the dialog.
- */
 export function ChapterCreateDialog({
   bookId,
   arcs,
+  existingChapters,
   open,
   onOpenChange,
 }: ChapterCreateDialogProps) {
   const queryClient = useQueryClient();
+
+  const nextOrder =
+    existingChapters.length === 0
+      ? 1
+      : Math.max(...existingChapters.map((c) => c.order ?? 0)) + 1;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       title: "",
       summary: "",
-      order: "",
       arc_id: NO_ARC_VALUE,
     },
     mode: "onSubmit",
@@ -104,7 +93,6 @@ export function ChapterCreateDialog({
       form.reset({
         title: "",
         summary: "",
-        order: "",
         arc_id: NO_ARC_VALUE,
       });
     }
@@ -115,14 +103,11 @@ export function ChapterCreateDialog({
       const body: {
         title: string;
         summary?: string;
-        order?: number;
+        order: number;
         arc_id?: string | null;
-      } = { title: values.title.trim() };
+      } = { title: values.title.trim(), order: nextOrder };
       if (values.summary && values.summary.trim()) {
         body.summary = values.summary.trim();
-      }
-      if (values.order !== undefined && Number.isFinite(values.order)) {
-        body.order = values.order;
       }
       // Map the sentinel back to null (chapter is standalone).
       const arcId = values.arc_id ?? NO_ARC_VALUE;
@@ -206,26 +191,17 @@ export function ChapterCreateDialog({
             />
 
             <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="order"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Order (optional)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        min={0}
-                        placeholder="auto"
-                        {...field}
-                        value={field.value ?? ""}
-                      />
-                    </FormControl>
-                    <FormDescription>Lower comes first.</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {/* Order — auto-computed, locked (read-only display) */}
+              <FormItem>
+                <FormLabel>Order</FormLabel>
+                <Input
+                  type="text"
+                  value={String(nextOrder)}
+                  disabled
+                  className="bg-zinc-50 dark:bg-zinc-900 cursor-not-allowed"
+                />
+                <FormDescription>Auto-assigned based on existing chapters.</FormDescription>
+              </FormItem>
 
               <FormField
                 control={form.control}
