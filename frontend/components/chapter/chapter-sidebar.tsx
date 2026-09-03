@@ -131,7 +131,7 @@ export function ChapterSidebar({
           className="w-auto inline-flex justify-center px-4 border-orange-200 dark:border-orange-900/50 text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:border-orange-300 dark:hover:border-orange-700"
           onClick={() =>
             toast.info("Follow is coming soon", {
-              description: "We're still wiring up the follow backend.",
+              description: "We are still developing that system..",
             })
           }
         >

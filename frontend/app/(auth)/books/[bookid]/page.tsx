@@ -102,13 +102,13 @@ function BookDetailError({
   const title = notFound
     ? "Book not found"
     : backendDown
-    ? "Backend not reachable"
+    ? "Server not reachable."
     : "Something went wrong";
 
   const message = notFound
     ? "The book you're looking for doesn't exist or has been removed."
     : backendDown
-    ? "Make sure your Go backend is running on port 8080, then retry."
+    ? "Server not reachable, try again later."
     : apiError?.message || "An unexpected error occurred. Please try again.";
 
   return (

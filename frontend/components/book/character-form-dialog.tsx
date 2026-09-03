@@ -137,7 +137,7 @@ export function CharacterFormDialog({
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to save character. Please try again.";
       toast.error(message);

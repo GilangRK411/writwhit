@@ -119,7 +119,7 @@ export function RegisterForm() {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable — try demo mode on the login page"
+            ? "Server not reachable, try again later."
             : err.message
           : "Something went wrong. Please try again.";
       setSubmitError(message);

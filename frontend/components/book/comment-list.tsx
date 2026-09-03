@@ -94,7 +94,7 @@ export function CommentList({ bookId }: CommentListProps) {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to post comment.";
       toast.error(message);
@@ -171,7 +171,7 @@ export function CommentList({ bookId }: CommentListProps) {
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
               {error instanceof ApiError && error.code === 0
-                ? "Backend not reachable."
+                ? "Server not reachable, try again later."
                 : error instanceof ApiError
                 ? error.message
                 : "Something went wrong."}

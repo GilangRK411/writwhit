@@ -181,7 +181,7 @@ export default function ChapterPage() {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to update chapter.";
       toast.error(message);
@@ -218,7 +218,7 @@ export default function ChapterPage() {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to update chapter status.";
       toast.error(message);
@@ -238,7 +238,7 @@ export default function ChapterPage() {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to delete chapter.";
       toast.error(message);
@@ -274,7 +274,7 @@ export default function ChapterPage() {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to remove cover.";
       toast.error(message);
@@ -374,7 +374,7 @@ export default function ChapterPage() {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to create chapter.";
       toast.error(message);

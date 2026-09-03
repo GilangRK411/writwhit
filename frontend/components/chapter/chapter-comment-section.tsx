@@ -242,7 +242,7 @@ function ReplyItem({
     onError: (err) => {
       const message =
         err instanceof ApiError
-          ? err.code === 0 ? "Backend not reachable." : err.message
+          ? err.code === 0 ? "Server not reachable." : err.message
           : "Failed to delete reply.";
       toast.error(message);
     },
@@ -358,7 +358,7 @@ function TopLevelCommentItem({
     onError: (err) => {
       const message =
         err instanceof ApiError
-          ? err.code === 0 ? "Backend not reachable." : err.message
+          ? err.code === 0 ? "Server not reachable." : err.message
           : "Failed to post reply.";
       toast.error(message);
     },
@@ -635,7 +635,7 @@ export function ChapterCommentSection({ chapterId }: ChapterCommentSectionProps)
     onError: (err) => {
       const message =
         err instanceof ApiError
-          ? err.code === 0 ? "Backend not reachable." : err.message
+          ? err.code === 0 ? "Server not reachable." : err.message
           : "Failed to post comment.";
       toast.error(message);
     },
@@ -660,7 +660,7 @@ export function ChapterCommentSection({ chapterId }: ChapterCommentSectionProps)
     onError: (err) => {
       const message =
         err instanceof ApiError
-          ? err.code === 0 ? "Backend not reachable." : err.message
+          ? err.code === 0 ? "Server not reachable." : err.message
           : "Failed to delete comment.";
       toast.error(message);
     },

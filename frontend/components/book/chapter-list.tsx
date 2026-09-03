@@ -599,7 +599,7 @@ export function ChapterList({
     const err = error instanceof ApiError ? error : null;
     const message =
       err?.code === 0
-        ? "Backend not reachable. Make sure your Go backend is running on port 8080."
+        ? "Server not reachable, try again later."
         : err?.message || "Something went wrong.";
     return <ErrorState message={message} onRetry={() => refetch()} />;
   }
@@ -687,7 +687,7 @@ export function ChapterList({
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to delete chapter.";
       toast.error(message);
@@ -709,7 +709,7 @@ export function ChapterList({
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to update chapter status.";
       toast.error(message);

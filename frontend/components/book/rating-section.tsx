@@ -61,7 +61,7 @@ export function RatingSection({ bookId }: RatingSectionProps) {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to rate book.";
       toast.error(message);
@@ -80,7 +80,7 @@ export function RatingSection({ bookId }: RatingSectionProps) {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to remove rating.";
       toast.error(message);

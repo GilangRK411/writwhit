@@ -131,7 +131,7 @@ export function ArcCreateDialog({
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running on port 8080."
+            ? "Server not reachable, try again later."
             : err.message
           : "Something went wrong. Please try again.";
       toast.error(isEdit ? "Couldn't update arc" : "Couldn't create arc", {

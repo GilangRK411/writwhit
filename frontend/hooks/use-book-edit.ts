@@ -210,7 +210,7 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : err instanceof Error
           ? err.message
@@ -236,7 +236,7 @@ export function useBookEdit({ book, enabled }: UseBookEditOptions) {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Backend not reachable. Make sure your Go backend is running."
+            ? "Server not reachable, try again later."
             : err.message
           : "Failed to update book status.";
       toast.error(message);

@@ -112,7 +112,7 @@ export function FeaturedBooks() {
           <FeaturedError
             message={
               error instanceof ApiError && error.code === 0
-                ? "Backend not reachable. Make sure your Go backend is running on port 8080."
+                ? "Server not reachable."
                 : error instanceof ApiError
                 ? error.message
                 : "Something went wrong."

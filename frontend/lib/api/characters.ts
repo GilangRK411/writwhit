@@ -10,15 +10,7 @@ import type {
   UpdateBookCharacterRequest,
 } from "@/types/api";
 
-/**
- * GET /books/:id/characters → BookCharacterResponse[].
- *
- * Bearer Token is sent when available. The backend returns characters
- * wrapped in `{items: [...]}` (see bookcharacter/handler.go:ListByBook) —
- * we normalize that to a bare array here.
- *
- * Throws ApiError on any failure (network, 4xx, 5xx).
- */
+/** GET /books/:id/characters → BookCharacterResponse[]. Normalizes wrapper. */
 export async function listCharactersByBook(
   bookId: string
 ): Promise<BookCharacterResponse[]> {
@@ -30,10 +22,7 @@ export async function listCharactersByBook(
   return [];
 }
 
-/**
- * POST /books/:id/characters body {name, description?, role?} → BookCharacterResponse (201).
- * Auth-gated mutation (requires Authorization: Bearer + CSRF).
- */
+/** POST /books/:id/characters → BookCharacterResponse (201). Auth-gated. */
 export async function createCharacter(
   bookId: string,
   body: CreateBookCharacterRequest
@@ -41,10 +30,7 @@ export async function createCharacter(
   return apiPost<BookCharacterResponse>(`/books/${bookId}/characters`, body);
 }
 
-/**
- * PATCH /characters/:id body {name?, description?, role?} → BookCharacterResponse.
- * Auth-gated mutation.
- */
+/** PATCH /characters/:id → BookCharacterResponse. Auth-gated. */
 export async function updateCharacter(
   id: string,
   body: UpdateBookCharacterRequest
@@ -52,30 +38,19 @@ export async function updateCharacter(
   return apiPatch<BookCharacterResponse>(`/characters/${id}`, body);
 }
 
-/**
- * DELETE /characters/:id → 204.
- * Auth-gated mutation.
- */
+/** DELETE /characters/:id → 204. Auth-gated. */
 export async function deleteCharacter(id: string): Promise<void> {
   return apiDelete<void>(`/characters/${id}`);
 }
 
-/**
- * POST /characters/:id/photo (multipart/form-data with "file" field) → {photo_url: "..."}.
- * Auth-gated mutation.
- *
- * Photo upload uses a separate fetch (not apiPost) because it sends
- * multipart/form-data, not JSON. We manually attach the Authorization
- * header + CSRF token.
- */
+/** POST /characters/:id/photo (multipart/form-data) → {photo_url: string}. Auth-gated. */
 export async function uploadCharacterPhoto(
   id: string,
   file: File
 ): Promise<{ photo_url: string }> {
   const formData = new FormData();
   formData.append("file", file);
-
-  // Ensure CSRF token — raw fetch bypasses apiPost's auto-injection.
+  
   const csrf = await ensureCsrfToken();
 
   const url = buildApiUrl(`/characters/${id}/photo`);
@@ -83,7 +58,6 @@ export async function uploadCharacterPhoto(
     Accept: "application/json",
   };
 
-  // Auth header
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
@@ -93,8 +67,6 @@ export async function uploadCharacterPhoto(
     headers,
     credentials: "include",
     body: formData,
-    // Note: do NOT set Content-Type — the browser sets it automatically
-    // with the correct multipart boundary for FormData.
   });
 
   if (!res.ok) {
@@ -103,7 +75,7 @@ export async function uploadCharacterPhoto(
   }
 
   const body = await res.json().catch(() => null);
-  // Backend returns envelope {code, message, data: {photo_url}} — unwrap.
+
   if (body && body.data && typeof body.data.photo_url === "string") {
     return { photo_url: body.data.photo_url };
   }
@@ -113,10 +85,7 @@ export async function uploadCharacterPhoto(
   throw new Error("Upload succeeded but response shape was unexpected");
 }
 
-/**
- * DELETE /characters/:id/photo → 204.
- * Auth-gated mutation.
- */
+/** DELETE /characters/:id/photo → 204. Auth-gated. */
 export async function deleteCharacterPhoto(id: string): Promise<void> {
   return apiDelete<void>(`/characters/${id}/photo`);
 }

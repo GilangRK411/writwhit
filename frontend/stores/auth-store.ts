@@ -8,13 +8,11 @@ interface AuthState {
   user: UserResponse | null;
   accessToken: string | null;
   isAuthenticated: boolean;
-  /** Hydration flag — true once the persisted store has been loaded. */
   _hydrated: boolean;
 }
 
 interface AuthActions {
   /** Set user + access token (called after successful login/register/refresh).
-   *
    * NOTE: refresh_token is NOT stored here — the backend manages it entirely
    * via the writwhit_refresh httpOnly cookie (set on login, rotated on
    * refresh, cleared on logout). The cookie is sent automatically by the
