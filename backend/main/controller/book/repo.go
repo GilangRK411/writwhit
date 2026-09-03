@@ -34,21 +34,6 @@ type Repository interface {
         Update(ctx context.Context, book *Book) error
         // Delete soft-deletes the book by id.
         Delete(ctx context.Context, id string) error
-        // IncrementChapterCount atomically adjusts the chapter count by delta
-        // (positive for additions, negative for deletions).
-        IncrementChapterCount(ctx context.Context, id string, delta int) error
-        // UpdateWordCount sets the word count column to words.
-        UpdateWordCount(ctx context.Context, id string, words int) error
-        // IncrementLikeCount atomically adjusts the like_count column by delta
-        // (+1 on like, -1 on unlike). Clamped at 0 to prevent negative counts.
-        IncrementLikeCount(ctx context.Context, id string, delta int) error
-        // IncrementCommentCount atomically adjusts the comment_count column by delta.
-        IncrementCommentCount(ctx context.Context, id string, delta int) error
-        // AdjustRating atomically adjusts the denormalized rating_count +
-        // rating_sum columns on the book. countDelta is +1 / -1 / 0 (0 on
-        // re-rate); sumDelta is the score change (any integer). Both are clamped
-        // at 0 via GREATEST to prevent negative counts.
-        AdjustRating(ctx context.Context, id string, countDelta int, sumDelta int) error
         // CountByAuthor returns the number of books authored by userID.
         CountByAuthor(ctx context.Context, userID string) (int64, error)
         // ReplaceCategories sets the book's categories to exactly the given set.
@@ -186,42 +171,6 @@ func (r *gormRepository) Delete(ctx context.Context, id string) error {
                 return err
         }
         return nil
-}
-
-// IncrementChapterCount adjusts the chapter count column by delta atomically.
-func (r *gormRepository) IncrementChapterCount(ctx context.Context, id string, delta int) error {
-        return r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
-                UpdateColumn("chapter_count", gorm.Expr("chapter_count + ?", delta)).Error
-}
-
-// UpdateWordCount sets the word count column to words.
-func (r *gormRepository) UpdateWordCount(ctx context.Context, id string, words int) error {
-        return r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
-                UpdateColumn("word_count", words).Error
-}
-
-// IncrementLikeCount atomically adjusts the like_count column by delta.
-// Uses GREATEST(like_count + delta, 0) to prevent negative counts on edge
-// cases (e.g. race between unlike + target deletion).
-func (r *gormRepository) IncrementLikeCount(ctx context.Context, id string, delta int) error {
-        return r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
-                UpdateColumn("like_count", gorm.Expr("GREATEST(like_count + ?, 0)", delta)).Error
-}
-
-// IncrementCommentCount atomically adjusts the comment_count column by delta.
-func (r *gormRepository) IncrementCommentCount(ctx context.Context, id string, delta int) error {
-        return r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
-                UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count + ?, 0)", delta)).Error
-}
-
-// AdjustRating atomically adjusts rating_count + rating_sum in a single
-// UPDATE statement. Both columns are clamped at 0 via GREATEST.
-func (r *gormRepository) AdjustRating(ctx context.Context, id string, countDelta int, sumDelta int) error {
-        return r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
-                Updates(map[string]interface{}{
-                        "rating_count": gorm.Expr("GREATEST(rating_count + ?, 0)", countDelta),
-                        "rating_sum":   gorm.Expr("GREATEST(rating_sum + ?, 0)", sumDelta),
-                }).Error
 }
 
 // CountByAuthor returns the number of books authored by userID.

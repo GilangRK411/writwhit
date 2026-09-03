@@ -221,6 +221,17 @@ func (a *App) Shutdown(ctx context.Context) error {
         if a.sweeperCancel != nil {
                 a.sweeperCancel()
         }
+        // Drain the in-process event bus: stop accepting new publishes and
+        // wait for in-flight subscribers (recorder inserts, aggregator counter
+        // updates) to complete within the ctx deadline so events dispatched
+        // during shutdown are not lost.
+        if a.deps != nil && a.deps.EventBus != nil {
+                if err := a.deps.EventBus.Shutdown(ctx); err != nil {
+                        if a.logger != nil {
+                                a.logger.Warn("event bus shutdown exceeded deadline", zap.Error(err))
+                        }
+                }
+        }
         if err := a.server.Shutdown(ctx); err != nil {
                 if a.logger != nil {
                         a.logger.Warn("graceful shutdown exceeded deadline, forcing close",

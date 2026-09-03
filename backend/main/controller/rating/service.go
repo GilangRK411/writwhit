@@ -1,8 +1,10 @@
 // Package rating — service.go hosts the business logic. Upsert writes to
-// PostgreSQL (the ratings table + the denormalized rating_count + rating_sum
-// on the Book model via an injected adjuster). Each user rates each book at
-// most once — re-rating updates the existing row and adjusts the denormalized
-// sum by the delta (newScore - oldScore).
+// the ratings table AND dispatches book.rated / book.rating_deleted events.
+// The event aggregator (event/handlers/aggregator.go) is the SINGLE source
+// of truth for the rating_count + rating_sum counters on book_statistics —
+// the service does NOT update the counters directly. This avoids the
+// double-count bug that occurred when both an adjuster AND the aggregator
+// updated the counters for the same action.
 package rating
 
 import (
@@ -11,42 +13,36 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/writwhit/backend/main/event"
 	"github.com/writwhit/backend/main/logger"
 	"github.com/writwhit/backend/main/utils"
 )
 
-// RatingAdjuster atomically adjusts the denormalized rating_count +
-// rating_sum columns on the Book model. Implemented by the wiring layer over
-// book.Repository.
-type RatingAdjuster interface {
-	// AdjustBookRating adjusts bookID's rating_count by countDelta (+1 / -1)
-	// and rating_sum by sumDelta (any integer — positive on insert, delta
-	// on update, negative on delete).
-	AdjustBookRating(ctx context.Context, bookID string, countDelta int, sumDelta int) error
-}
-
 // Service is the rating-domain business-logic layer.
 type Service struct {
-	repo     Repository
-	adjuster RatingAdjuster // optional (nil = denormalized count not maintained)
-	logger   *zap.Logger
+	repo      Repository
+	publisher *event.Publisher // optional (nil = events not dispatched)
+	logger    *zap.Logger
 }
 
-// NewService wires the service. adjuster may be nil (denormalized rating_count
-// + rating_sum on Book will not be maintained — use StatsByBook for the
-// accurate COUNT(*) + SUM(*)).
-func NewService(repo Repository, adjuster RatingAdjuster, log *zap.Logger) *Service {
+// NewService wires the service. The event publisher is optional — wire it
+// via SetEventPublisher so the aggregator updates book_statistics.rating_count
+// + rating_sum in response to book.rated / book.rating_deleted events.
+func NewService(repo Repository, log *zap.Logger) *Service {
 	if log == nil {
 		log = logger.L
 	}
-	return &Service{repo: repo, adjuster: adjuster, logger: log}
+	return &Service{repo: repo, logger: log}
 }
 
-// SetAdjuster wires the rating-count adjuster (used when the wiring layer
-// constructs the service first, then attaches the adjuster after the book
-// repo is available).
-func (s *Service) SetAdjuster(a RatingAdjuster) *Service {
-	s.adjuster = a
+// SetEventPublisher wires the event publisher used to dispatch book.rated /
+// book.rating_deleted events. The aggregator updates the denormalised
+// rating_count + rating_sum counters on book_statistics in response. When
+// nil, the service does not dispatch events — the counters will NOT be
+// updated (use StatsByBook for the accurate COUNT(*) + SUM(*) from the
+// ratings table).
+func (s *Service) SetEventPublisher(p *event.Publisher) *Service {
+	s.publisher = p
 	return s
 }
 
@@ -61,19 +57,8 @@ func (s *Service) Rate(ctx context.Context, userID, bookID string, score int) (b
 	if err != nil {
 		return false, err
 	}
-	if s.adjuster != nil {
-		var countDelta, sumDelta int
-		if created {
-			countDelta = 1
-			sumDelta = score
-		} else {
-			countDelta = 0 // count unchanged on update
-			sumDelta = score - prevScore
-		}
-		if err := s.adjuster.AdjustBookRating(ctx, bookID, countDelta, sumDelta); err != nil {
-			s.logger.Warn("Rate: adjust denormalized rating failed",
-				zap.String("book_id", bookID), zap.Error(err))
-		}
+	if s.publisher != nil {
+		s.publisher.PublishBookRated(ctx, userID, bookID, score, created, prevScore)
 	}
 	return created, nil
 }
@@ -108,26 +93,20 @@ func (s *Service) DeleteRating(ctx context.Context, userID, bookID string) (bool
 	if err != nil {
 		return false, err
 	}
-	if existed && s.adjuster != nil {
-		// count -1, sum -prevScore.
-		if err := s.adjuster.AdjustBookRating(ctx, bookID, -1, -prevScore); err != nil {
-			s.logger.Warn("DeleteRating: adjust denormalized rating failed",
-				zap.String("book_id", bookID), zap.Error(err))
-		}
+	if existed && s.publisher != nil {
+		s.publisher.PublishBookRatingDeleted(ctx, userID, bookID, prevScore)
 	}
 	return existed, nil
 }
 
 // DeleteAllForUser removes every rating by userID (used on account deletion).
-// Returns the list of (bookID, score) pairs affected so the caller can adjust
-// the denormalized sums (the wiring layer does this in a best-effort loop).
+// Returns the list of (bookID, score) pairs affected.
 func (s *Service) DeleteAllForUser(ctx context.Context, userID string) ([]BookScore, error) {
 	return s.repo.DeleteAllForUser(ctx, userID)
 }
 
 // DeleteAllForBook removes every rating on bookID (used when a book is
-// deleted). The denormalized rating_count + rating_sum on the book doesn't
-// need adjusting because the book row is being deleted.
+// deleted).
 func (s *Service) DeleteAllForBook(ctx context.Context, bookID string) error {
 	return s.repo.DeleteAllForBook(ctx, bookID)
 }

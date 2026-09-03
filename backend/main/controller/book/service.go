@@ -18,6 +18,7 @@ import (
 
         "go.uber.org/zap"
 
+        "github.com/writwhit/backend/main/modules/bookstatistics"
         "github.com/writwhit/backend/main/controller/category"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/dto"
@@ -55,6 +56,13 @@ type ViewerPolicy interface {
         CanViewAdult(ctx context.Context, userID string) (bool, error)
 }
 
+// StatisticsFetcher reads the denormalised engagement counters for a book
+// (or a batch of books) from the book_statistics table.
+type StatisticsFetcher interface {
+        GetByBookID(ctx context.Context, bookID string) (*bookstatistics.BookStatistics, error)
+        GetByBookIDs(ctx context.Context, bookIDs []string) (map[string]*bookstatistics.BookStatistics, error)
+}
+
 // Service is the book-domain business-logic layer.
 type Service struct {
         repo    Repository
@@ -62,6 +70,7 @@ type Service struct {
         cats    CategoryResolver // optional (nil = categories ignored)
         tags    TagResolver      // optional (nil = tags ignored)
         storage *storage.Client  // optional (nil = uploads return 503)
+        stats   StatisticsFetcher // optional (nil = counts default to zero)
         logger  *zap.Logger
 
         // viewers resolves the 18+ eligibility of a listing viewer. Injected
@@ -133,6 +142,14 @@ func (s *Service) SetTagResolver(t TagResolver) *Service {
 // listing gate. When nil, adult books are hidden from every listing.
 func (s *Service) SetViewerPolicy(v ViewerPolicy) *Service {
         s.viewers = v
+        return s
+}
+
+// SetStatisticsFetcher wires the book_statistics reader used to populate
+// the engagement counters on BookResponse. When nil, counts default to
+// zero (useful for tests + for freshly-created books).
+func (s *Service) SetStatisticsFetcher(f StatisticsFetcher) *Service {
+        s.stats = f
         return s
 }
 
@@ -292,10 +309,7 @@ func (s *Service) ListPublic(ctx context.Context, viewerID string, page, pageSiz
         if err != nil {
                 return nil, 0, err
         }
-        out := make([]dto.BookResponse, 0, len(books))
-        for i := range books {
-                out = append(out, s.toDTO(ctx, &books[i]))
-        }
+        out := s.toDTOBatch(ctx, books)
         return out, total, nil
 }
 
@@ -314,10 +328,7 @@ func (s *Service) ListByAuthor(ctx context.Context, authorID, requesterID string
         if err != nil {
                 return nil, 0, err
         }
-        out := make([]dto.BookResponse, 0, len(books))
-        for i := range books {
-                out = append(out, s.toDTO(ctx, &books[i]))
-        }
+        out := s.toDTOBatch(ctx, books)
         return out, total, nil
 }
 
@@ -570,10 +581,7 @@ func (s *Service) ListByCategory(ctx context.Context, viewerID, categorySlug str
         if err != nil {
                 return nil, 0, err
         }
-        out := make([]dto.BookResponse, 0, len(books))
-        for i := range books {
-                out = append(out, s.toDTO(ctx, &books[i]))
-        }
+        out := s.toDTOBatch(ctx, books)
         return out, total, nil
 }
 
@@ -583,10 +591,7 @@ func (s *Service) ListByTag(ctx context.Context, viewerID, tagSlug string, page,
         if err != nil {
                 return nil, 0, err
         }
-        out := make([]dto.BookResponse, 0, len(books))
-        for i := range books {
-                out = append(out, s.toDTO(ctx, &books[i]))
-        }
+        out := s.toDTOBatch(ctx, books)
         return out, total, nil
 }
 
@@ -600,15 +605,14 @@ func (s *Service) Search(ctx context.Context, viewerID, query string, page, page
         if err != nil {
                 return nil, 0, err
         }
-        out := make([]dto.BookResponse, 0, len(books))
-        for i := range books {
-                out = append(out, s.toDTO(ctx, &books[i]))
-        }
+        out := s.toDTOBatch(ctx, books)
         return out, total, nil
 }
 
 // toDTO converts a Book model to a BookResponse, populating AuthorName via
-// the AuthorResolver when one is configured.
+// the AuthorResolver (when wired) and the engagement counters via the
+// StatisticsFetcher (when wired). Missing statistics rows default to
+// zero — the response is always valid.
 func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
         resp := b.ToDTO()
         if s.authors != nil && b.AuthorID != "" {
@@ -618,7 +622,76 @@ func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
                         s.logger.Warn("book.toDTO: author name lookup failed", zap.Error(err))
                 }
         }
+        if s.stats != nil {
+                if st, err := s.stats.GetByBookID(ctx, b.ID); err == nil && st != nil {
+                        mergeStats(&resp, st)
+                } else if err != nil {
+                        s.logger.Warn("book.toDTO: statistics fetch failed",
+                                zap.String("book_id", b.ID), zap.Error(err))
+                }
+        }
         return resp
+}
+
+// toDTOBatch converts a slice of Book models to BookResponses, populating
+// AuthorName + engagement counters via batched lookups to avoid N+1.
+// AuthorName resolution remains per-book (the AuthorResolver interface
+// does not expose a batch method.
+func (s *Service) toDTOBatch(ctx context.Context, books []Book) []dto.BookResponse {
+        out := make([]dto.BookResponse, 0, len(books))
+        if len(books) == 0 {
+                return out
+        }
+        var statsMap map[string]*bookstatistics.BookStatistics
+        if s.stats != nil {
+                ids := make([]string, 0, len(books))
+                for i := range books {
+                        ids = append(ids, books[i].ID)
+                }
+                if m, err := s.stats.GetByBookIDs(ctx, ids); err == nil {
+                        statsMap = m
+                } else {
+                        s.logger.Warn("book.toDTOBatch: statistics batch fetch failed",
+                                zap.Error(err))
+                }
+        }
+        for i := range books {
+                resp := books[i].ToDTO()
+                if s.authors != nil && books[i].AuthorID != "" {
+                        if name, err := s.authors.AuthorName(ctx, books[i].AuthorID); err == nil {
+                                resp.AuthorName = name
+                        } else if !errors.Is(err, utils.ErrNotFound) {
+                                s.logger.Warn("book.toDTOBatch: author name lookup failed",
+                                        zap.String("book_id", books[i].ID), zap.Error(err))
+                        }
+                }
+                if statsMap != nil {
+                        if st, ok := statsMap[books[i].ID]; ok && st != nil {
+                                mergeStats(&resp, st)
+                        }
+                }
+                out = append(out, resp)
+        }
+        return out
+}
+
+// mergeStats applies the engagement counters from a BookStatistics row to
+// a BookResponse. Defined here (not on the model) so the dto package stays
+// free of a bookstatistics import. Phase 2 may expose additional counters
+// (BookmarkCount, UniqueReaderCount, etc.) on the wire — for Phase 1 we
+// only populate the fields that previously lived on the Book model so the
+// API contract is unchanged.
+func mergeStats(resp *dto.BookResponse, st *bookstatistics.BookStatistics) {
+        if resp == nil || st == nil {
+                return
+        }
+        resp.ChapterCount = int(st.ChapterCount)
+        resp.WordCount = int(st.WordCount)
+        resp.FollowerCount = int(st.FollowerCount)
+        resp.LikeCount = int(st.LikeCount)
+        resp.RatingCount = int(st.RatingCount)
+        resp.RatingAvg = st.RatingAvg()
+        resp.CommentCount = int(st.CommentCount)
 }
 
 // --- ListOption ---

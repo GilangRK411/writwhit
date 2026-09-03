@@ -20,15 +20,17 @@ import (
 
         "github.com/writwhit/backend/main/controller/user"
         "github.com/writwhit/backend/main/dto"
+        "github.com/writwhit/backend/main/event"
         "github.com/writwhit/backend/main/logger"
         "github.com/writwhit/backend/main/utils"
 )
 
 // Service is the follower-domain business-logic layer.
 type Service struct {
-        repo     Repository
-        userRepo user.Repository
-        logger   *zap.Logger
+        repo      Repository
+        userRepo  user.Repository
+        publisher *event.Publisher // optional (nil = events not dispatched)
+        logger    *zap.Logger
 }
 
 // NewService wires the service. userRepo is REQUIRED — without it the
@@ -39,6 +41,14 @@ func NewService(repo Repository, userRepo user.Repository, log *zap.Logger) *Ser
                 log = logger.L
         }
         return &Service{repo: repo, userRepo: userRepo, logger: log}
+}
+
+// SetEventPublisher wires the event publisher used to dispatch
+// user.followed / user.unfollowed events. When nil, the service does not
+// dispatch events.
+func (s *Service) SetEventPublisher(p *event.Publisher) *Service {
+        s.publisher = p
+        return s
 }
 
 // Follow creates a (followerID → followeeID) relationship. Self-follow is
@@ -82,6 +92,9 @@ func (s *Service) Follow(ctx context.Context, followerID, followeeID string) err
                 }
                 return err
         }
+        if s.publisher != nil {
+                s.publisher.PublishUserFollowed(ctx, followerID, resolved.ID)
+        }
         return nil
 }
 
@@ -100,7 +113,13 @@ func (s *Service) Unfollow(ctx context.Context, followerID, followeeID string) e
                 }
                 return utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
         }
-        return s.repo.Unfollow(ctx, followerID, resolved.ID)
+        if err := s.repo.Unfollow(ctx, followerID, resolved.ID); err != nil {
+                return err
+        }
+        if s.publisher != nil {
+                s.publisher.PublishUserUnfollowed(ctx, followerID, resolved.ID)
+        }
+        return nil
 }
 
 // IsFollowing reports whether followerID follows followeeID. followeeID may

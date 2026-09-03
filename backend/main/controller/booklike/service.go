@@ -1,6 +1,10 @@
 // Package booklike — service.go hosts the business logic. Like/unlike writes
-// to PostgreSQL (the book_likes table + the denormalized LikeCount column on
-// the Book model via an injected adjuster).
+// to the book_likes table AND dispatches book.liked / book.unliked events.
+// The event aggregator (event/handlers/aggregator.go) is the SINGLE source
+// of truth for the like_count counter on book_statistics — the service does
+// NOT update the counter directly. This avoids the double-count bug that
+// occurred when both an adjuster AND the aggregator updated the counter for
+// the same action.
 package booklike
 
 import (
@@ -9,38 +13,33 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/writwhit/backend/main/event"
 	"github.com/writwhit/backend/main/logger"
 	"github.com/writwhit/backend/main/utils"
 )
 
-// LikeCountAdjuster atomically adjusts the denormalized like_count column on
-// the Book by delta.
-type LikeCountAdjuster interface {
-	AdjustBookLikeCount(ctx context.Context, bookID string, delta int) error
-}
-
 // Service is the book-like business-logic layer.
 type Service struct {
-	repo     Repository
-	adjuster LikeCountAdjuster // optional
-	logger   *zap.Logger
+	repo      Repository
+	publisher *event.Publisher 
+	logger    *zap.Logger
 }
 
-// NewService wires the service.
-func NewService(repo Repository, adjuster LikeCountAdjuster, log *zap.Logger) *Service {
+func NewService(repo Repository, log *zap.Logger) *Service {
 	if log == nil {
 		log = logger.L
 	}
-	return &Service{repo: repo, adjuster: adjuster, logger: log}
+	return &Service{repo: repo, logger: log}
 }
 
-// SetAdjuster wires the like-count adjuster.
-func (s *Service) SetAdjuster(a LikeCountAdjuster) *Service {
-	s.adjuster = a
+// SetEventPublisher wires the event publisher used to dispatch book.liked /
+// book.unliked events.
+func (s *Service) SetEventPublisher(p *event.Publisher) *Service {
+	s.publisher = p
 	return s
 }
 
-// Like creates a like from userID on bookID. Idempotent.
+// Like creates a like from userID on bookID.
 func (s *Service) Like(ctx context.Context, userID, bookID string) (bool, error) {
 	l := &BookLike{UserID: userID, BookID: bookID}
 	if err := s.repo.Create(ctx, l); err != nil {
@@ -49,16 +48,13 @@ func (s *Service) Like(ctx context.Context, userID, bookID string) (bool, error)
 		}
 		return false, err
 	}
-	if s.adjuster != nil {
-		if err := s.adjuster.AdjustBookLikeCount(ctx, bookID, 1); err != nil {
-			s.logger.Warn("Like: adjust like_count failed",
-				zap.String("book_id", bookID), zap.Error(err))
-		}
+	if s.publisher != nil {
+		s.publisher.PublishBookLiked(ctx, userID, bookID)
 	}
 	return true, nil
 }
 
-// Unlike removes the like. Idempotent.
+// Unlike removes the like.
 func (s *Service) Unlike(ctx context.Context, userID, bookID string) (bool, error) {
 	exists, err := s.repo.Exists(ctx, userID, bookID)
 	if err != nil {
@@ -70,11 +66,8 @@ func (s *Service) Unlike(ctx context.Context, userID, bookID string) (bool, erro
 	if err := s.repo.Delete(ctx, userID, bookID); err != nil {
 		return false, err
 	}
-	if s.adjuster != nil {
-		if err := s.adjuster.AdjustBookLikeCount(ctx, bookID, -1); err != nil {
-			s.logger.Warn("Unlike: adjust like_count failed",
-				zap.String("book_id", bookID), zap.Error(err))
-		}
+	if s.publisher != nil {
+		s.publisher.PublishBookUnliked(ctx, userID, bookID)
 	}
 	return true, nil
 }

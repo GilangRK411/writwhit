@@ -21,6 +21,7 @@ import (
         "go.uber.org/zap"
 
         "github.com/writwhit/backend/main/dto"
+        "github.com/writwhit/backend/main/event"
         "github.com/writwhit/backend/main/logger"
         "github.com/writwhit/backend/main/utils"
 )
@@ -41,9 +42,10 @@ type BookFetcher interface {
 
 // Service is the bookmark-domain business-logic layer.
 type Service struct {
-        repo     Repository
-        bookRepo BookFetcher // optional (nil = Book field on responses left empty)
-        logger   *zap.Logger
+        repo      Repository
+        bookRepo  BookFetcher    
+        publisher *event.Publisher
+        logger    *zap.Logger
 }
 
 // NewService wires the service with its repository + logger.
@@ -59,6 +61,13 @@ func NewService(repo Repository, log *zap.Logger) *Service {
 // bookmark service before the book repo is fully wired).
 func (s *Service) SetBookRepo(b BookFetcher) *Service {
         s.bookRepo = b
+        return s
+}
+
+// SetEventPublisher wires the event publisher used to dispatch
+// book.bookmarked / book.unbookmarked events.
+func (s *Service) SetEventPublisher(p *event.Publisher) *Service {
+        s.publisher = p
         return s
 }
 
@@ -272,6 +281,9 @@ func (s *Service) Bookmark(ctx context.Context, userID, bookID, folderID string)
                 }
                 return err
         }
+        if s.publisher != nil {
+                s.publisher.PublishBookBookmarked(ctx, userID, bookID, folderID)
+        }
         return nil
 }
 
@@ -283,7 +295,13 @@ func (s *Service) Unbookmark(ctx context.Context, userID, bookID string) error {
         if bookID == "" {
                 return utils.ErrBadRequest
         }
-        return s.repo.Delete(ctx, userID, bookID)
+        if err := s.repo.Delete(ctx, userID, bookID); err != nil {
+                return err
+        }
+        if s.publisher != nil {
+                s.publisher.PublishBookUnbookmarked(ctx, userID, bookID)
+        }
+        return nil
 }
 
 // IsBookmarked reports whether userID has bookmarked bookID, and if so,

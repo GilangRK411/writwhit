@@ -11,11 +11,11 @@ import (
 
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
+        "github.com/writwhit/backend/main/modules/bookstatistics"
         "github.com/writwhit/backend/main/controller/category"
         "github.com/writwhit/backend/main/controller/chapter"
         "github.com/writwhit/backend/main/controller/checkpoint"
         "github.com/writwhit/backend/main/controller/userfollower"
-        "github.com/writwhit/backend/main/controller/rating"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
         "github.com/writwhit/backend/main/controller/paragraph"
@@ -175,13 +175,15 @@ func (a *adultEntityResolverAdapter) AdultBook(ctx context.Context, kind, id str
         }
 }
 
-// bookChapterCountAdapter wraps book.Repository.IncrementChapterCount.
+// bookChapterCountAdapter wraps bookstatistics.Repository to satisfy
+// chapter.BookChapterCount. Chapter-count maintenance moved to
+// book_statistics.
 type bookChapterCountAdapter struct {
-        books book.Repository
+        stats bookstatistics.Repository
 }
 
 func (a *bookChapterCountAdapter) IncrementChapterCount(ctx context.Context, bookID string, delta int) error {
-        return a.books.IncrementChapterCount(ctx, bookID, delta)
+        return a.stats.IncrementChapterCount(ctx, bookID, int64(delta))
 }
 
 // chapterWordCountAdapter wraps chapter.Repository.UpdateWordCount.
@@ -258,16 +260,6 @@ func (a *tagResolverAdapter) IncrementUseCount(ctx context.Context, id string, d
         return a.svc.IncrementUseCount(ctx, id, delta)
 }
 
-// likeCountAdjusterAdapter wraps book.Repository to satisfy
-// booklike.LikeCountAdjuster.
-type likeCountAdjusterAdapter struct {
-        books book.Repository
-}
-
-func (a *likeCountAdjusterAdapter) AdjustBookLikeCount(ctx context.Context, bookID string, delta int) error {
-        return a.books.IncrementLikeCount(ctx, bookID, delta)
-}
-
 // chapterUpvoteAdjusterAdapter wraps chapter.Repository to satisfy
 // chapterupvote.UpvoteCountAdjuster.
 type chapterUpvoteAdjusterAdapter struct {
@@ -278,29 +270,14 @@ func (a *chapterUpvoteAdjusterAdapter) AdjustChapterUpvoteCount(ctx context.Cont
         return a.chapters.IncrementLikeCount(ctx, chapterID, delta)
 }
 
-// ratingAdjusterAdapter wraps book.Repository to satisfy rating.RatingAdjuster.
-// Used by the rating service to maintain the denormalized rating_count +
-// rating_sum columns on Book atomically (SQL-side increment/decrement via
-// GREATEST(col + delta, 0)).
-type ratingAdjusterAdapter struct {
-        books book.Repository
-}
-
-func (a *ratingAdjusterAdapter) AdjustBookRating(ctx context.Context, bookID string, countDelta int, sumDelta int) error {
-        return a.books.AdjustRating(ctx, bookID, countDelta, sumDelta)
-}
-
-// unused guard to keep the rating import referenced (the adapter above uses
-// it via the interface satisfaction; this var guard is a safety net).
-var _ rating.RatingAdjuster = (*ratingAdjusterAdapter)(nil)
-
-// bookCommentCountAdjusterAdapter wraps book.Repository.
+// bookCommentCountAdjusterAdapter wraps bookstatistics.Repository.
+// Book-comment-count maintenance moved to book_statistics.
 type bookCommentCountAdjusterAdapter struct {
-        books book.Repository
+        stats bookstatistics.Repository
 }
 
 func (a *bookCommentCountAdjusterAdapter) AdjustBookCommentCount(ctx context.Context, bookID string, delta int) error {
-        return a.books.IncrementCommentCount(ctx, bookID, delta)
+        return a.stats.IncrementCommentCount(ctx, bookID, int64(delta))
 }
 
 // paragraphCommentCountAdjusterAdapter wraps paragraph.Repository.
@@ -432,4 +409,20 @@ func (a *paragraphSnapshotterAdapter) ReplaceAllParagraphs(ctx context.Context, 
                 }
                 return nil
         })
+}
+
+// statisticsFetcherAdapter wraps bookstatistics.Repository to satisfy
+// book.StatisticsFetcher. GetByBookID uses GetOrCreate so a missing
+// statistics row (book just created, no engagement yet) returns a zero-
+// value row instead of ErrNotFound — callers merge without a nil check.
+type statisticsFetcherAdapter struct {
+        stats bookstatistics.Repository
+}
+
+func (a *statisticsFetcherAdapter) GetByBookID(ctx context.Context, bookID string) (*bookstatistics.BookStatistics, error) {
+        return a.stats.GetOrCreate(ctx, bookID)
+}
+
+func (a *statisticsFetcherAdapter) GetByBookIDs(ctx context.Context, bookIDs []string) (map[string]*bookstatistics.BookStatistics, error) {
+        return a.stats.GetByBookIDs(ctx, bookIDs)
 }

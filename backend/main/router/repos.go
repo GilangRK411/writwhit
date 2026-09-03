@@ -10,6 +10,7 @@ import (
 
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
+        "github.com/writwhit/backend/main/modules/bookstatistics"
         "github.com/writwhit/backend/main/controller/bookcharacter"
         "github.com/writwhit/backend/main/controller/booklike"
         "github.com/writwhit/backend/main/controller/bookmark"
@@ -26,6 +27,8 @@ import (
         "github.com/writwhit/backend/main/controller/rating"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
+        "github.com/writwhit/backend/main/database"
+        "github.com/writwhit/backend/main/event/handlers"
         "github.com/writwhit/backend/main/middleware"
         "github.com/writwhit/backend/main/security/session"
         "gorm.io/gorm"
@@ -51,6 +54,7 @@ type Repos struct {
         Character      bookcharacter.Repository
         CommentLike       commentlike.Repository
         Checkpoint     checkpoint.Repository
+        BookStats bookstatistics.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -137,6 +141,7 @@ func BuildRepos(db *gorm.DB) *Repos {
                 CommentLike:       commentlike.NewRepository(db),
                 Character:      bookcharacter.NewRepository(db),
                 Checkpoint:     checkpoint.NewRepository(db),
+                BookStats:      bookstatistics.NewRepository(db),
         }
 }
 
@@ -159,7 +164,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         }
         authorNameResolver := &bookAuthorNameAdapter{users: repos.User}
         userIDResolver := &userIDResolverAdapter{users: repos.User}
-        bookChapterCount := &bookChapterCountAdapter{books: repos.Book}
+        bookChapterCount := &bookChapterCountAdapter{stats: repos.BookStats}
         chapterWordCount := &chapterWordCountAdapter{chapters: repos.Chapter}
 
         // viewerAdult resolves 18+ eligibility from the user's birth date.
@@ -195,28 +200,21 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         categorySvc := category.NewService(repos.Category, log)
         tagSvc := tag.NewService(repos.Tag, log)
 
-        // Adapter structs that satisfy book.CategoryResolver / book.TagResolver.
-        // Constructed AFTER categorySvc/tagSvc (they wrap the services) but BEFORE
-        // bookSvc (which needs them wired as resolvers).
         categoryResolver := &categoryResolverAdapter{svc: categorySvc}
         tagResolver := &tagResolverAdapter{svc: tagSvc}
 
-        bookLikeSvc := booklike.NewService(repos.BookLike, nil, log).SetAdjuster(&likeCountAdjusterAdapter{
-                books: repos.Book,
-        })
+        bookLikeSvc := booklike.NewService(repos.BookLike, log).SetEventPublisher(deps.EventPublisher)
 
         chapterUpvoteSvc := chapterupvote.NewService(repos.ChapterUpvote, nil, log).SetAdjuster(&chapterUpvoteAdjusterAdapter{
                 chapters: repos.Chapter,
         })
 
-        ratingSvc := rating.NewService(repos.Rating, nil, log).SetAdjuster(&ratingAdjusterAdapter{
-                books: repos.Book,
-        })
+        ratingSvc := rating.NewService(repos.Rating, log).SetEventPublisher(deps.EventPublisher)
 
-        bookmarkSvc := bookmark.NewService(repos.Bookmark, log)
+        bookmarkSvc := bookmark.NewService(repos.Bookmark, log).SetEventPublisher(deps.EventPublisher)
 
         bookCommentSvc := bookcomment.NewService(repos.BookComment, nil, log).SetAdjuster(&bookCommentCountAdjusterAdapter{
-                books: repos.Book,
+                stats: repos.BookStats,
         })
 
         paragraphCommentSvc := paragraphcomment.NewService(repos.ParagraphComment, nil, log).SetAdjuster(&paragraphCommentCountAdjusterAdapter{
@@ -240,7 +238,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 SetTagResolver(tagResolver).
                 SetViewerPolicy(viewerAdult).
                 SetLikeService(bookLikeSvc).
-                SetRatingService(ratingSvc)
+                SetRatingService(ratingSvc).
+                SetStatisticsFetcher(&statisticsFetcherAdapter{stats: repos.BookStats})
 
         chapterSvc := chapter.NewService(repos.Chapter, bookAuthorResolver, bookChapterCount, log).
                 SetLikeService(chapterUpvoteSvc).
@@ -252,7 +251,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         characterSvc := bookcharacter.NewService(repos.Character, bookAuthorResolver, log).SetStorage(deps.Storage)
 
-        followerSvc := follower.NewService(repos.Follower, repos.User, log)
+        followerSvc := follower.NewService(repos.Follower, repos.User, log).SetEventPublisher(deps.EventPublisher)
 
         // Checkpoint service and handler
         chapterSnapshotter := &chapterSnapshotterAdapter{chapters: repos.Chapter}
@@ -293,6 +292,11 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 books:     repos.Book,
         }
         userH = userH.WithCountsProvider(countsProvider)
+
+        eventRecorder := handlers.NewRecorder(database.GetDB())
+        deps.EventBus.SubscribeAll(eventRecorder.Handle)
+        eventAggregator := handlers.NewAggregator(repos.BookStats)
+        eventAggregator.RegisterAll(deps.EventBus)
 
         return &Handlers{
                 User:        userH,

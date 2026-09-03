@@ -1,7 +1,5 @@
 // Package storage wraps the Cloudinary Go SDK so the rest of the writwhit
-// backend can upload / delete media blobs (user avatars, book covers,
-// paragraph images for light-novel style content) without importing the
-// Cloudinary client directly.
+// backend can upload / delete media blobs without importing the Cloudinary client directly.
 //
 // Only the resulting media URL is stored in the database — the binary blob
 // lives in Cloudinary. Public IDs are deterministic per entity so re-upload
