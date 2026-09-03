@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/writwhit/backend/main/dto"
 	"github.com/writwhit/backend/main/logger"
 	"github.com/writwhit/backend/main/utils"
 )
@@ -20,11 +21,18 @@ type CommentCountAdjuster interface {
 	AdjustParagraphCommentCount(ctx context.Context, paragraphID string, delta int) error
 }
 
+// UserResolver fetches the lightweight user profile (display_name + avatar_url)
+// needed to populate the User field on ParagraphCommentResponse.
+type UserResolver interface {
+	GetByID(ctx context.Context, userID string) (dto.UserSummary, error)
+}
+
 // Service is the paragraph-comment business-logic layer.
 type Service struct {
-	repo     Repository
-	adjuster CommentCountAdjuster // optional
-	logger   *zap.Logger
+	repo      Repository
+	adjuster  CommentCountAdjuster
+	users     UserResolver      
+	logger    *zap.Logger
 }
 
 // NewService wires the service.
@@ -38,6 +46,13 @@ func NewService(repo Repository, adjuster CommentCountAdjuster, log *zap.Logger)
 // SetAdjuster wires the comment-count adjuster.
 func (s *Service) SetAdjuster(a CommentCountAdjuster) *Service {
 	s.adjuster = a
+	return s
+}
+
+// SetUserResolver wires the user-profile resolver used to populate the User
+// field on ParagraphCommentResponse.
+func (s *Service) SetUserResolver(r UserResolver) *Service {
+	s.users = r
 	return s
 }
 
@@ -93,9 +108,15 @@ func (s *Service) DeleteComment(ctx context.Context, userID, commentID string) e
 	return nil
 }
 
-// ListByParagraph returns comments for paragraphID, paginated and ordered by created_at DESC.
-func (s *Service) ListByParagraph(ctx context.Context, paragraphID string, page, pageSize int) ([]ParagraphComment, int64, error) {
-	return s.repo.ListByParagraph(ctx, paragraphID, page, pageSize)
+// ListByParagraph returns comments for paragraphID, paginated and ordered
+// by created_at DESC. Each comment is enriched with the commenter's
+// display_name + avatar_url via the UserResolver (when wired).
+func (s *Service) ListByParagraph(ctx context.Context, paragraphID string, page, pageSize int) ([]dto.ParagraphCommentResponse, int64, error) {
+	comments, total, err := s.repo.ListByParagraph(ctx, paragraphID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.enrichBatch(ctx, comments), total, nil
 }
 
 // CountByParagraph returns the comment count for paragraphID.
@@ -103,9 +124,14 @@ func (s *Service) CountByParagraph(ctx context.Context, paragraphID string) (int
 	return s.repo.CountByParagraph(ctx, paragraphID)
 }
 
-// ListReplies returns paginated replies for a parent comment.
-func (s *Service) ListReplies(ctx context.Context, paragraphID, parentID string, page, pageSize int) ([]ParagraphComment, int64, error) {
-	return s.repo.ListReplies(ctx, paragraphID, parentID, page, pageSize)
+// ListReplies returns paginated replies for a parent comment. Each reply
+// is enriched with the commenter's display_name + avatar_url.
+func (s *Service) ListReplies(ctx context.Context, paragraphID, parentID string, page, pageSize int) ([]dto.ParagraphCommentResponse, int64, error) {
+	comments, total, err := s.repo.ListReplies(ctx, paragraphID, parentID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.enrichBatch(ctx, comments), total, nil
 }
 
 // DeleteAllForUser removes every comment by userID (account deletion).
@@ -116,4 +142,40 @@ func (s *Service) DeleteAllForUser(ctx context.Context, userID string) error {
 // DeleteAllForParagraph removes every comment on paragraphID (paragraph deletion).
 func (s *Service) DeleteAllForParagraph(ctx context.Context, paragraphID string) error {
 	return s.repo.DeleteAllForParagraph(ctx, paragraphID)
+}
+
+// enrichBatch converts a slice of ParagraphComment models to response DTOs
+// and stamps each with the commenter's UserSummary. Lookup is batched per
+// unique user_id in the page to avoid N+1.
+func (s *Service) enrichBatch(ctx context.Context, comments []ParagraphComment) []dto.ParagraphCommentResponse {
+	out := make([]dto.ParagraphCommentResponse, 0, len(comments))
+	if len(comments) == 0 {
+		return out
+	}
+
+	userIDs := make(map[string]struct{}, len(comments))
+	for i := range comments {
+		userIDs[comments[i].UserID] = struct{}{}
+	}
+
+	summaries := make(map[string]dto.UserSummary, len(userIDs))
+	if s.users != nil {
+		for uid := range userIDs {
+			if sm, err := s.users.GetByID(ctx, uid); err == nil {
+				summaries[uid] = sm
+			} else if err != nil && err != utils.ErrNotFound {
+				s.logger.Warn("paragraphcomment: user lookup failed",
+					zap.String("user_id", uid), zap.Error(err))
+			}
+		}
+	}
+
+	for i := range comments {
+		resp := comments[i].ToDTO()
+		if sm, ok := summaries[comments[i].UserID]; ok {
+			resp.User = sm
+		}
+		out = append(out, resp)
+	}
+	return out
 }

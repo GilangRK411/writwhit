@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/writwhit/backend/main/database"
+	"github.com/writwhit/backend/main/dto"
 	"gorm.io/gorm"
 )
 
@@ -24,6 +25,21 @@ type ChapterComment struct {
 
 // TableName returns the chapter_comments table name.
 func (ChapterComment) TableName() string { return "chapter_comments" }
+
+// ToDTO converts the model into the canonical wire representation.
+// The User field on the response is left zero-value; the service layer is
+// responsible for stamping it from a UserResolver.
+func (c *ChapterComment) ToDTO() dto.ChapterCommentResponse {
+	return dto.ChapterCommentResponse{
+		ID:        c.ID,
+		ChapterID: c.ChapterID,
+		ParentID:  c.ParentID,
+		UserID:    c.UserID,
+		Content:   c.Content,
+		CreatedAt: c.CreatedAt,
+		UpdatedAt: c.UpdatedAt,
+	}
+}
 
 // BeforeCreate seeds the primary key when empty.
 func (c *ChapterComment) BeforeCreate(tx *gorm.DB) error {

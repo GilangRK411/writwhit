@@ -23,6 +23,7 @@ import (
         "github.com/writwhit/backend/main/controller/chaptercomment"
         "github.com/writwhit/backend/main/controller/paragraphcomment"
         "github.com/writwhit/backend/main/controller/commentlike"
+        "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/database"
         "github.com/writwhit/backend/main/middleware"
         "github.com/writwhit/backend/main/utils"
@@ -176,8 +177,7 @@ func (a *adultEntityResolverAdapter) AdultBook(ctx context.Context, kind, id str
 }
 
 // bookChapterCountAdapter wraps bookstatistics.Repository to satisfy
-// chapter.BookChapterCount. Chapter-count maintenance moved to
-// book_statistics.
+// chapter.BookChapterCount. Chapter-count maintenance moved to book_statistics.
 type bookChapterCountAdapter struct {
         stats bookstatistics.Repository
 }
@@ -426,3 +426,38 @@ func (a *statisticsFetcherAdapter) GetByBookID(ctx context.Context, bookID strin
 func (a *statisticsFetcherAdapter) GetByBookIDs(ctx context.Context, bookIDs []string) (map[string]*bookstatistics.BookStatistics, error) {
         return a.stats.GetByBookIDs(ctx, bookIDs)
 }
+
+// commentUserResolverAdapter wraps user.Repository to satisfy the
+// UserResolver interface declared by each comment service
+// (bookcomment.UserResolver, chaptercomment.UserResolver,
+// paragraphcomment.UserResolver).
+type commentUserResolverAdapter struct {
+        users user.Repository
+}
+
+// GetByID returns the lightweight user summary for userID. When the user
+// does not exist (soft-deleted or unknown), returns a zero-value summary
+// keyed by userID with empty display_name + avatar_url — the caller
+// treats an empty display_name as "Unknown user".
+func (a *commentUserResolverAdapter) GetByID(ctx context.Context, userID string) (dto.UserSummary, error) {
+        if userID == "" {
+                return dto.UserSummary{}, nil
+        }
+        u, err := a.users.FindByID(ctx, userID)
+        if err != nil {
+                return dto.UserSummary{}, err
+        }
+        return dto.UserSummary{
+                ID:          u.ID,
+                DisplayName: u.DisplayName,
+                AvatarURL:   u.AvatarURL,
+        }, nil
+}
+
+// Compile-time guards: the adapter satisfies the UserResolver interface
+// declared by every comment service.
+var (
+        _ bookcomment.UserResolver      = (*commentUserResolverAdapter)(nil)
+        _ chaptercomment.UserResolver   = (*commentUserResolverAdapter)(nil)
+        _ paragraphcomment.UserResolver = (*commentUserResolverAdapter)(nil)
+)

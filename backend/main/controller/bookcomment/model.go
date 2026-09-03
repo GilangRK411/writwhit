@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/writwhit/backend/main/database"
+	"github.com/writwhit/backend/main/dto"
 	"gorm.io/gorm"
 )
 
@@ -25,6 +26,23 @@ type BookComment struct {
 
 // TableName returns the book_comments table name.
 func (BookComment) TableName() string { return "book_comments" }
+
+// ToDTO converts the model into the canonical wire representation.
+// The User field on the response is left zero-value; the service layer is
+// responsible for stamping it from a UserResolver (this avoids the model
+// package importing the user controller for the lookup).
+func (c *BookComment) ToDTO() dto.BookCommentResponse {
+	return dto.BookCommentResponse{
+		ID:        c.ID,
+		BookID:    c.BookID,
+		ParentID:  c.ParentID,
+		Depth:     c.Depth,
+		UserID:    c.UserID,
+		Content:   c.Content,
+		CreatedAt: c.CreatedAt,
+		UpdatedAt: c.UpdatedAt,
+	}
+}
 
 // BeforeCreate seeds the primary key when empty.
 func (c *BookComment) BeforeCreate(tx *gorm.DB) error {

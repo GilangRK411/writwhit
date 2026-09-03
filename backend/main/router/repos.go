@@ -213,17 +213,19 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         bookmarkSvc := bookmark.NewService(repos.Bookmark, log).SetEventPublisher(deps.EventPublisher)
 
+        commentUserResolver := &commentUserResolverAdapter{users: repos.User}
+
         bookCommentSvc := bookcomment.NewService(repos.BookComment, nil, log).SetAdjuster(&bookCommentCountAdjusterAdapter{
                 stats: repos.BookStats,
-        })
+        }).SetUserResolver(commentUserResolver)
 
         paragraphCommentSvc := paragraphcomment.NewService(repos.ParagraphComment, nil, log).SetAdjuster(&paragraphCommentCountAdjusterAdapter{
                 paragraphs: repos.Paragraph,
-        })
+        }).SetUserResolver(commentUserResolver)
 
         chapterCommentSvc := chaptercomment.NewService(repos.ChapterComment, nil, log).SetAdjuster(&chapterCommentCountAdjusterAdapter{
                 chapters: repos.Chapter,
-        })
+        }).SetUserResolver(commentUserResolver)
 
         commentLikeSvc := commentlike.NewService(repos.CommentLike, nil, log).SetAdjuster(&commentLikeCountAdjusterAdapter{
                 bookComments:     repos.BookComment,

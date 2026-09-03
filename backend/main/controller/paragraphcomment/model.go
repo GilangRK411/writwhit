@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/writwhit/backend/main/database"
+	"github.com/writwhit/backend/main/dto"
 	"gorm.io/gorm"
 )
 
@@ -24,6 +25,21 @@ type ParagraphComment struct {
 
 // TableName returns the paragraph_comments table name.
 func (ParagraphComment) TableName() string { return "paragraph_comments" }
+
+// ToDTO converts the model into the canonical wire representation.
+// The User field on the response is left zero-value; the service layer is
+// responsible for stamping it from a UserResolver.
+func (c *ParagraphComment) ToDTO() dto.ParagraphCommentResponse {
+	return dto.ParagraphCommentResponse{
+		ID:          c.ID,
+		ParagraphID: c.ParagraphID,
+		ParentID:    c.ParentID,
+		UserID:      c.UserID,
+		Content:     c.Content,
+		CreatedAt:   c.CreatedAt,
+		UpdatedAt:   c.UpdatedAt,
+	}
+}
 
 // BeforeCreate seeds the primary key when empty.
 func (c *ParagraphComment) BeforeCreate(tx *gorm.DB) error {
