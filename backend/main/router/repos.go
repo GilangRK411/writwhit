@@ -143,7 +143,12 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         authorNameResolver := &bookAuthorNameAdapter{users: repos.User}
         userIDResolver := &userIDResolverAdapter{users: repos.User}
         bookChapterCount := &bookChapterCountAdapter{stats: repos.BookStats}
-        chapterWordCount := &chapterWordCountAdapter{stats: repos.ChapterStats}
+        chapterWordCount := &wordCountRecomputerAdapter{
+                paragraphs:   repos.Paragraph,
+                chapters:     repos.Chapter,
+                chapterStats: repos.ChapterStats,
+                bookStats:    repos.BookStats,
+        }
 
         viewerAdult := &viewerAdultPolicyAdapter{users: repos.User}
         adultEntities := &adultEntityResolverAdapter{

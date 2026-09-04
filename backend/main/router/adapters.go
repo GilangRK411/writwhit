@@ -187,17 +187,51 @@ func (a *bookChapterCountAdapter) IncrementChapterCount(ctx context.Context, boo
         return a.stats.IncrementChapterCount(ctx, bookID, int64(delta))
 }
 
-// chapterWordCountAdapter wraps chapterstatistics.Repository to satisfy the
-// ChapterWordCount interface declared by paragraph.
-type chapterWordCountAdapter struct {
-        stats chapterstatistics.Repository
+// wordCountRecomputerAdapter recomputes the denormalised word_count on
+// chapter_statistics AND book_statistics after any paragraph mutation.
+//
+// RecomputeForChapter:
+//  1. Sum word_count across all non-deleted paragraphs in chapterID.
+//  2. Ensure the chapter_statistics row exists, then set its word_count.
+//  3. Resolve chapterID → bookID via chapter.Repository.
+//  4. Sum word_count across all paragraphs of every chapter in that book.
+//  5. Ensure the book_statistics row exists, then set its word_count.
+type wordCountRecomputerAdapter struct {
+        paragraphs   paragraph.Repository
+        chapters     chapter.Repository
+        chapterStats chapterstatistics.Repository
+        bookStats    bookstatistics.Repository
 }
 
-func (a *chapterWordCountAdapter) UpdateWordCount(ctx context.Context, chapterID string, words int) error {
-        if _, err := a.stats.EnsureRow(ctx, chapterID); err != nil {
+func (a *wordCountRecomputerAdapter) RecomputeForChapter(ctx context.Context, chapterID string) error {
+        if chapterID == "" {
+                return nil
+        }
+
+        chapterSum, err := a.paragraphs.SumWordCountByChapter(ctx, chapterID)
+        if err != nil {
                 return err
         }
-        return a.stats.UpdateWordCount(ctx, chapterID, int64(words))
+        if _, err := a.chapterStats.EnsureRow(ctx, chapterID); err != nil {
+                return err
+        }
+        if err := a.chapterStats.UpdateWordCount(ctx, chapterID, chapterSum); err != nil {
+                return err
+        }
+
+        ch, err := a.chapters.FindByID(ctx, chapterID)
+        if err != nil {
+                return nil
+        }
+
+        bookSum, err := a.paragraphs.SumWordCountByBook(ctx, ch.BookID)
+        if err != nil {
+                return err
+        }
+        if _, err := a.bookStats.EnsureRow(ctx, ch.BookID); err != nil {
+                return err
+        }
+        return a.bookStats.UpdateWordCount(ctx, ch.BookID, bookSum)
 }
 
 // countsProviderAdapter composes follower.Service + book.Repository.
@@ -266,7 +300,6 @@ func (a *tagResolverAdapter) IncrementUseCount(ctx context.Context, id string, d
 }
 
 // chapterUpvoteAdjusterAdapter wraps chapterstatistics.Repository to satisfy
-// chapterupvote.UpvoteCountAdjuster.
 type chapterUpvoteAdjusterAdapter struct {
         stats chapterstatistics.Repository
 }
@@ -298,7 +331,6 @@ func (a *paragraphCommentCountAdjusterAdapter) AdjustParagraphCommentCount(ctx c
 }
 
 // chapterCommentCountAdjusterAdapter wraps chapterstatistics.Repository.
-// The per-chapter comment counter now lives on chapter_statistics.
 type chapterCommentCountAdjusterAdapter struct {
         stats chapterstatistics.Repository
 }
@@ -477,8 +509,6 @@ func (a *commentUserResolverAdapter) GetByID(ctx context.Context, userID string)
         }, nil
 }
 
-// Compile-time guards: the adapter satisfies the UserResolver interface
-// declared by every comment service.
 var (
         _ bookcomment.UserResolver      = (*commentUserResolverAdapter)(nil)
         _ chaptercomment.UserResolver   = (*commentUserResolverAdapter)(nil)

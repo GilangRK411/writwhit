@@ -30,25 +30,24 @@ type ChapterAuthorResolver interface {
         ChapterAuthorID(ctx context.Context, chapterID string) (string, error)
 }
 
-// ChapterWordCount is an optional collaborator that lets the paragraph
-// service bump the parent chapter's WordCount column. When nil, the
-// denormalised count is not updated.
-type ChapterWordCount interface {
-        UpdateWordCount(ctx context.Context, chapterID string, words int) error
+// WordCountRecomputer recomputes the denormalised word_count on
+// chapter_statistics AND book_statistics after any paragraph mutation.
+type WordCountRecomputer interface {
+        RecomputeForChapter(ctx context.Context, chapterID string) error
 }
 
 // Service is the paragraph-domain business-logic layer.
 type Service struct {
         repo     Repository
         chapters ChapterAuthorResolver
-        counts   ChapterWordCount   // optional
-        storage  *storage.Client    // optional (nil = media uploads return 503)
+        counts   WordCountRecomputer 
+        storage  *storage.Client     
         logger   *zap.Logger
 }
 
 // NewService wires the service. chapters (the ChapterAuthorResolver) is
 // REQUIRED — without it the service cannot enforce authorisation.
-func NewService(repo Repository, chapters ChapterAuthorResolver, counts ChapterWordCount, log *zap.Logger) *Service {
+func NewService(repo Repository, chapters ChapterAuthorResolver, counts WordCountRecomputer, log *zap.Logger) *Service {
         if log == nil {
                 log = logger.L
         }
@@ -148,9 +147,10 @@ func (s *Service) Create(ctx context.Context, authorID string, req dto.CreatePar
                 return dto.ParagraphResponse{}, err
         }
         if s.counts != nil {
-                // Best-effort refresh of the chapter's word count. A real
-                // implementation would recompute the total from all paragraphs.
-                _ = s.counts.UpdateWordCount(ctx, req.ChapterID, p.WordCount)
+                if err := s.counts.RecomputeForChapter(ctx, req.ChapterID); err != nil {
+                        s.logger.Warn("Create: recompute word_count failed",
+                                zap.String("chapter_id", req.ChapterID), zap.Error(err))
+                }
         }
         return p.ToDTO(), nil
 }
@@ -180,6 +180,12 @@ func (s *Service) BulkCreate(ctx context.Context, authorID, chapterID string, re
         }
         if err := s.repo.CreateBatch(ctx, ps); err != nil {
                 return nil, err
+        }
+        if s.counts != nil {
+                if err := s.counts.RecomputeForChapter(ctx, chapterID); err != nil {
+                        s.logger.Warn("BulkCreate: recompute word_count failed",
+                                zap.String("chapter_id", chapterID), zap.Error(err))
+                }
         }
         out := make([]dto.ParagraphResponse, 0, len(ps))
         for _, p := range ps {
@@ -237,7 +243,10 @@ func (s *Service) Update(ctx context.Context, authorID, id string, req dto.Updat
                 return dto.ParagraphResponse{}, err
         }
         if s.counts != nil && req.Content != nil {
-                _ = s.counts.UpdateWordCount(ctx, p.ChapterID, p.WordCount)
+                if err := s.counts.RecomputeForChapter(ctx, p.ChapterID); err != nil {
+                        s.logger.Warn("Update: recompute word_count failed",
+                                zap.String("chapter_id", p.ChapterID), zap.Error(err))
+                }
         }
         return p.ToDTO(), nil
 }
@@ -252,14 +261,22 @@ func (s *Service) Delete(ctx context.Context, authorID, id string) error {
         if err := s.checkAuthor(ctx, p.ChapterID, authorID); err != nil {
                 return err
         }
-        // Best-effort: delete the image from Cloudinary before soft-deleting the row.
         if p.MediaURL != "" && s.storage != nil && s.storage.Enabled() {
                 if err := s.storage.Delete(ctx, storage.ParagraphMediaPublicID(p.ID)); err != nil {
                         s.logger.Warn("delete paragraph media from cloudinary failed",
                                 zap.String("id", p.ID), zap.Error(err))
                 }
         }
-        return s.repo.Delete(ctx, id)
+        if err := s.repo.Delete(ctx, id); err != nil {
+                return err
+        }
+        if s.counts != nil {
+                if err := s.counts.RecomputeForChapter(ctx, p.ChapterID); err != nil {
+                        s.logger.Warn("Delete: recompute word_count failed",
+                                zap.String("chapter_id", p.ChapterID), zap.Error(err))
+                }
+        }
+        return nil
 }
 
 // checkAuthor returns utils.ErrNotFound (to avoid leaking existence)
@@ -291,13 +308,10 @@ func (s *Service) chapterAuthorID(ctx context.Context, chapterID string) (string
         return authorID, nil
 }
 
-// countWords returns a rough word count for content. Splits on whitespace.
-// Used to populate the WordCount column for aggregation.
+// countWords returns the word count for content. Splits on whitespace
+// (multiple consecutive spaces / tabs / newlines collapse) so empty content
+// returns 0 and a content with only whitespace also returns 0.
 func countWords(content string) int {
-        content = strings.TrimSpace(content)
-        if content == "" {
-                return 0
-        }
         return len(strings.Fields(content))
 }
 
