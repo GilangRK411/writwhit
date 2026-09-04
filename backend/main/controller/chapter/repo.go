@@ -31,14 +31,6 @@ type Repository interface {
         // transaction. Implementations should accept the map directly to avoid
         // N round-trips.
         Reorder(ctx context.Context, bookID string, orders map[string]int) error
-        // UpdateWordCount sets the word_count column to words.
-        UpdateWordCount(ctx context.Context, id string, words int) error
-        // IncrementLikeCount atomically adjusts the Upvote_count column by delta
-        // (+1 on upvote, -1 on remove upvote). Clamped at 0 to prevent negative counts.
-        IncrementLikeCount(ctx context.Context, id string, delta int) error
-        // IncrementCommentCount atomically adjusts the comment_count column by delta.
-        // Clamped at 0 to prevent negative counts.
-        IncrementCommentCount(ctx context.Context, id string, delta int) error
         // CountByBookID returns the number of (non-deleted) chapters in bookID.
         CountByBookID(ctx context.Context, bookID string) (int64, error)
         // ExistsByTitleInBook reports whether a chapter with the given title
@@ -145,26 +137,6 @@ func (r *gormRepository) Reorder(ctx context.Context, bookID string, orders map[
                 }
                 return nil
         })
-}
-
-// UpdateWordCount sets the word_count column.
-func (r *gormRepository) UpdateWordCount(ctx context.Context, id string, words int) error {
-        return r.db.WithContext(ctx).Model(&Chapter{}).Where("id = ?", id).
-                UpdateColumn("word_count", words).Error
-}
-
-// IncrementLikeCount atomically adjusts the Upvote_count column by delta.
-// Clamped at 0 via GREATEST to prevent negative counts.
-func (r *gormRepository) IncrementLikeCount(ctx context.Context, id string, delta int) error {
-        return r.db.WithContext(ctx).Model(&Chapter{}).Where("id = ?", id).
-                UpdateColumn("upvote_count", gorm.Expr("GREATEST(upvote_count + ?, 0)", delta)).Error
-}
-
-// IncrementCommentCount atomically adjusts the comment_count column by delta.
-// Clamped at 0 via GREATEST to prevent negative counts.
-func (r *gormRepository) IncrementCommentCount(ctx context.Context, id string, delta int) error {
-        return r.db.WithContext(ctx).Model(&Chapter{}).Where("id = ?", id).
-                UpdateColumn("comment_count", gorm.Expr("GREATEST(comment_count + ?, 0)", delta)).Error
 }
 
 // CountByBookID returns the chapter count for bookID.

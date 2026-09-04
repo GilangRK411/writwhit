@@ -32,10 +32,7 @@ type Chapter struct {
         ArcID       *string        `gorm:"size:36;index" json:"arc_id,omitempty"`
         Order       int            `gorm:"default:0;index" json:"order"`
         Status      string         `gorm:"size:20;default:'draft';index" json:"status"`
-        WordCount   int            `gorm:"default:0" json:"word_count"`
-        UpvoteCount  int            `gorm:"default:0" json:"upvote_count"`
-        CommentCount int            `gorm:"default:0" json:"comment_count"`
-        PublishedAt  *time.Time     `json:"published_at,omitempty"`
+        PublishedAt *time.Time     `json:"published_at,omitempty"`
         CreatedAt   time.Time      `json:"created_at"`
         UpdatedAt   time.Time      `json:"updated_at"`
         DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
@@ -56,8 +53,6 @@ func (ch *Chapter) ToDTO() dto.ChapterResponse {
                 CoverURL:  ch.CoverURL,
                 Status:    ch.Status,
                 Order:     ch.Order,
-                WordCount: ch.WordCount,
-                UpvoteCount: ch.UpvoteCount,
                 CreatedAt: ch.CreatedAt,
                 UpdatedAt: ch.UpdatedAt,
         }

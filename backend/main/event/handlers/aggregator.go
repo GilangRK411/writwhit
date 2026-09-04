@@ -26,6 +26,7 @@ import (
         "go.uber.org/zap"
 
         "github.com/writwhit/backend/main/modules/bookstatistics"
+        "github.com/writwhit/backend/main/modules/chapterstatistics"
         "github.com/writwhit/backend/main/event"
         "github.com/writwhit/backend/main/logger"
 )
@@ -35,17 +36,18 @@ import (
 // analytics but do not reward it with popularity weight.
 const botScoreThreshold = 0.7
 
-// Aggregator is the typed subscriber that updates book_statistics counters.
-// Construct once via NewAggregator, register one subscription per event
-// type via Register (or use RegisterAll which wires every Phase 1 type).
+// Aggregator is the typed subscriber that updates book_statistics +
+// chapter_statistics counters. Construct once via NewAggregator, register
+// one subscription per event type via Register.
 type Aggregator struct {
-        stats  bookstatistics.Repository
-        logger *zap.Logger
+        stats       bookstatistics.Repository
+        chapterStats chapterstatistics.Repository
+        logger      *zap.Logger
 }
 
-// NewAggregator builds an Aggregator backed by the given repository.
-func NewAggregator(stats bookstatistics.Repository) *Aggregator {
-        return &Aggregator{stats: stats, logger: logger.L}
+// NewAggregator builds an Aggregator backed by the given repositories.
+func NewAggregator(stats bookstatistics.Repository, chapterStats chapterstatistics.Repository) *Aggregator {
+        return &Aggregator{stats: stats, chapterStats: chapterStats, logger: logger.L}
 }
 
 // RegisterAll wires the aggregator to the bus for every Phase 1 event
@@ -213,62 +215,75 @@ func (a *Aggregator) handleCommentDeleted(ctx context.Context, e *event.Event) e
         return a.stats.TouchLastActivity(ctx, e.BookID, e.Timestamp)
 }
 
-// handleChapterUpvoted increments chapter_upvote_count.
+// handleChapterUpvoted increments upvote_count on chapter_statistics for
+// the chapter that received the upvote.
 func (a *Aggregator) handleChapterUpvoted(ctx context.Context, e *event.Event) error {
         if !shouldCount(e) {
                 return nil
         }
-        if err := a.stats.IncrementChapterUpvoteCount(ctx, e.BookID, 1); err != nil {
-                return a.logErr("chapter_upvote_count++", e, err)
+        if err := a.adjustChapterStat(ctx, e.ChapterID, func(s chapterstatistics.Repository) error {
+                return s.IncrementUpvoteCount(ctx, e.ChapterID, 1)
+        }); err != nil {
+                return a.logErr("chapter_statistics.upvote_count++", e, err)
         }
         return a.stats.TouchLastActivity(ctx, e.BookID, e.Timestamp)
 }
 
-// handleChapterUpvoteRemoved decrements chapter_upvote_count.
+// handleChapterUpvoteRemoved decrements upvote_count on chapter_statistics.
 func (a *Aggregator) handleChapterUpvoteRemoved(ctx context.Context, e *event.Event) error {
         if !shouldCount(e) {
                 return nil
         }
-        if err := a.stats.IncrementChapterUpvoteCount(ctx, e.BookID, -1); err != nil {
-                return a.logErr("chapter_upvote_count--", e, err)
+        if err := a.adjustChapterStat(ctx, e.ChapterID, func(s chapterstatistics.Repository) error {
+                return s.IncrementUpvoteCount(ctx, e.ChapterID, -1)
+        }); err != nil {
+                return a.logErr("chapter_statistics.upvote_count--", e, err)
         }
         return a.stats.TouchLastActivity(ctx, e.BookID, e.Timestamp)
 }
 
-// handleChapterCommentCreated increments chapter_comment_count.
+// handleChapterCommentCreated increments comment_count on chapter_statistics.
 func (a *Aggregator) handleChapterCommentCreated(ctx context.Context, e *event.Event) error {
         if !shouldCount(e) {
                 return nil
         }
-        if err := a.stats.IncrementChapterCommentCount(ctx, e.BookID, 1); err != nil {
-                return a.logErr("chapter_comment_count++", e, err)
+        if err := a.adjustChapterStat(ctx, e.ChapterID, func(s chapterstatistics.Repository) error {
+                return s.IncrementCommentCount(ctx, e.ChapterID, 1)
+        }); err != nil {
+                return a.logErr("chapter_statistics.comment_count++", e, err)
         }
         return a.stats.TouchLastActivity(ctx, e.BookID, e.Timestamp)
 }
 
-// handleChapterCommentDeleted decrements chapter_comment_count.
+// handleChapterCommentDeleted decrements comment_count on chapter_statistics.
 func (a *Aggregator) handleChapterCommentDeleted(ctx context.Context, e *event.Event) error {
         if !shouldCount(e) {
                 return nil
         }
-        if err := a.stats.IncrementChapterCommentCount(ctx, e.BookID, -1); err != nil {
-                return a.logErr("chapter_comment_count--", e, err)
+        if err := a.adjustChapterStat(ctx, e.ChapterID, func(s chapterstatistics.Repository) error {
+                return s.IncrementCommentCount(ctx, e.ChapterID, -1)
+        }); err != nil {
+                return a.logErr("chapter_statistics.comment_count--", e, err)
         }
         return a.stats.TouchLastActivity(ctx, e.BookID, e.Timestamp)
 }
 
-// handleChapterRead is the Phase 2 hook for chapter.read events. In
-// Phase 1 it is a no-op (we just touch last_activity_at so the book is
-// not flagged cold). Phase 2 will: increment total_chapter_reads, check
-// reading_progress for first-read + completion, increment
-// unique_reader_count, dispatch chapter.completed on 100% progress.
+// handleChapterRead increments total_chapter_reads on chapter_statistics for
+// the chapter that was read. Unique-reader detection (incrementing
+// unique_reader_count only when a (chapter, user) pair is seen for the first
+// time) requires the reading_progress table and remains a Phase 2 task.
 func (a *Aggregator) handleChapterRead(ctx context.Context, e *event.Event) error {
         if !shouldCount(e) {
                 return nil
         }
-        // Phase 1: only touch last_activity_at. Phase 2 will add the real logic
-        // (unique reader detection, progress tracking) once reading_progress
-        // wiring lands.
+        if err := a.adjustChapterStat(ctx, e.ChapterID, func(s chapterstatistics.Repository) error {
+                if err := s.IncrementTotalChapterReads(ctx, e.ChapterID, 1); err != nil {
+                        return err
+                }
+                return s.TouchLastActivity(ctx, e.ChapterID, e.Timestamp)
+        }); err != nil {
+                return a.logErr("chapter_statistics.total_chapter_reads++", e, err)
+        }
         return a.stats.TouchLastActivity(ctx, e.BookID, e.Timestamp)
 }
 
@@ -282,6 +297,18 @@ func shouldCount(e *event.Event) bool {
                 return false
         }
         return e.BotScore <= botScoreThreshold
+}
+
+// adjustChapterStat ensures a chapter_statistics row exists for chapterID
+// (creating one lazily on first engagement) and then runs fn against the repository.
+func (a *Aggregator) adjustChapterStat(ctx context.Context, chapterID string, fn func(s chapterstatistics.Repository) error) error {
+        if a == nil || a.chapterStats == nil || chapterID == "" {
+                return nil
+        }
+        if _, err := a.chapterStats.EnsureRow(ctx, chapterID); err != nil {
+                return err
+        }
+        return fn(a.chapterStats)
 }
 
 // logErr is a nil-safe helper that logs the aggregation failure and

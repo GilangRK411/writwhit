@@ -677,17 +677,13 @@ func (s *Service) toDTOBatch(ctx context.Context, books []Book) []dto.BookRespon
 
 // mergeStats applies the engagement counters from a BookStatistics row to
 // a BookResponse. Defined here (not on the model) so the dto package stays
-// free of a bookstatistics import. Phase 2 may expose additional counters
-// (BookmarkCount, UniqueReaderCount, etc.) on the wire — for Phase 1 we
-// only populate the fields that previously lived on the Book model so the
-// API contract is unchanged.
+// free of a bookstatistics import.
 func mergeStats(resp *dto.BookResponse, st *bookstatistics.BookStatistics) {
         if resp == nil || st == nil {
                 return
         }
         resp.ChapterCount = int(st.ChapterCount)
         resp.WordCount = int(st.WordCount)
-        resp.FollowerCount = int(st.FollowerCount)
         resp.LikeCount = int(st.LikeCount)
         resp.RatingCount = int(st.RatingCount)
         resp.RatingAvg = st.RatingAvg()

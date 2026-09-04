@@ -18,6 +18,7 @@ import (
 
         "go.uber.org/zap"
 
+        "github.com/writwhit/backend/main/modules/chapterstatistics"
         "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/logger"
         "github.com/writwhit/backend/main/storage"
@@ -40,19 +41,22 @@ type BookChapterCount interface {
         IncrementChapterCount(ctx context.Context, bookID string, delta int) error
 }
 
+// StatisticsFetcher reads the denormalised engagement counters for a chapter
+// (or a batch of chapters) from the chapter_statistics table.
+type StatisticsFetcher interface {
+        GetByChapterID(ctx context.Context, chapterID string) (*chapterstatistics.ChapterStatistics, error)
+        GetByChapterIDs(ctx context.Context, chapterIDs []string) (map[string]*chapterstatistics.ChapterStatistics, error)
+}
+
 // Service is the chapter-domain business-logic layer.
 type Service struct {
         repo     Repository
         books    BookAuthorResolver
         counts   BookChapterCount // optional
         logger   *zap.Logger
-
-        // likeSvc is held so Delete can cascade-cleanup likes on the deleted
-        // chapter. Injected by the wiring layer via SetLikeService.
         likeSvc ChapterLikeCleaner
-
-        // storage is the Cloudinary client for chapter cover uploads.
         storage *storage.Client
+        stats StatisticsFetcher
 }
 
 // ChapterLikeCleaner is the minimal interface chapter.Service needs from
@@ -70,6 +74,13 @@ func (s *Service) SetLikeService(lc ChapterLikeCleaner) *Service {
 // SetStorage wires the Cloudinary client for chapter cover uploads.
 func (s *Service) SetStorage(c *storage.Client) *Service {
         s.storage = c
+        return s
+}
+
+// SetStatisticsFetcher wires the chapter-statistics fetcher used to populate
+// ChapterResponse.UpvoteCount from the chapter_statistics table.
+func (s *Service) SetStatisticsFetcher(sf StatisticsFetcher) *Service {
+        s.stats = sf
         return s
 }
 
@@ -196,7 +207,26 @@ func (s *Service) GetByID(ctx context.Context, requesterID, id string) (dto.Chap
                         return dto.ChapterResponse{}, utils.ErrNotFound
                 }
         }
-        return ch.ToDTO(), nil
+        resp := ch.ToDTO()
+        s.mergeChapterStats(ctx, &resp, ch.ID)
+        return resp, nil
+}
+
+// mergeChapterStats populates resp.UpvoteCount from chapter_statistics when
+// a StatisticsFetcher is wired.
+func (s *Service) mergeChapterStats(ctx context.Context, resp *dto.ChapterResponse, chapterID string) {
+        if s.stats == nil || resp == nil || chapterID == "" {
+                return
+        }
+        st, err := s.stats.GetByChapterID(ctx, chapterID)
+        if err != nil {
+                if !errors.Is(err, utils.ErrNotFound) {
+                        s.logger.Warn("chapter.mergeChapterStats: stats lookup failed",
+                                zap.String("chapter_id", chapterID), zap.Error(err))
+                }
+                return
+        }
+        mergeStats(resp, st)
 }
 
 // ListByBook returns chapters in bookID. When requesterID is the book's
@@ -215,8 +245,27 @@ func (s *Service) ListByBook(ctx context.Context, requesterID, bookID string, pa
                 return nil, 0, err
         }
         out := make([]dto.ChapterResponse, 0, len(chapters))
+        var statsMap map[string]*chapterstatistics.ChapterStatistics
+        if s.stats != nil && len(chapters) > 0 {
+                ids := make([]string, 0, len(chapters))
+                for i := range chapters {
+                        ids = append(ids, chapters[i].ID)
+                }
+                if sm, err := s.stats.GetByChapterIDs(ctx, ids); err == nil {
+                        statsMap = sm
+                } else {
+                        s.logger.Warn("chapter.ListByBook: stats batch lookup failed",
+                                zap.String("book_id", bookID), zap.Error(err))
+                }
+        }
         for i := range chapters {
-                out = append(out, chapters[i].ToDTO())
+                resp := chapters[i].ToDTO()
+                if statsMap != nil {
+                        if st, ok := statsMap[chapters[i].ID]; ok && st != nil {
+                                mergeStats(&resp, st)
+                        }
+                }
+                out = append(out, resp)
         }
         return out, total, nil
 }
@@ -352,4 +401,14 @@ func validStatus(s string) bool {
                 return true
         }
         return false
+}
+
+// mergeStats applies the derived counters from a ChapterStatistics row to
+// a ChapterResponse.
+func mergeStats(resp *dto.ChapterResponse, st *chapterstatistics.ChapterStatistics) {
+        if resp == nil || st == nil {
+                return
+        }
+        resp.UpvoteCount = int(st.UpvoteCount)
+        resp.WordCount = int(st.WordCount)
 }

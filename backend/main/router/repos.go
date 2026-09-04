@@ -11,6 +11,7 @@ import (
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
         "github.com/writwhit/backend/main/modules/bookstatistics"
+        "github.com/writwhit/backend/main/modules/chapterstatistics"
         "github.com/writwhit/backend/main/controller/bookcharacter"
         "github.com/writwhit/backend/main/controller/booklike"
         "github.com/writwhit/backend/main/controller/bookmark"
@@ -55,6 +56,7 @@ type Repos struct {
         CommentLike       commentlike.Repository
         Checkpoint     checkpoint.Repository
         BookStats bookstatistics.Repository
+        ChapterStats chapterstatistics.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -72,37 +74,13 @@ type Handlers struct {
         Rating         *rating.Handler
         Bookmark       *bookmark.Handler
         Character      *bookcharacter.Handler
-
-        // followerSvc is held alongside the follower handler so the
-        // DELETE /users/me route can orchestrate follower cleanup after a
-        // successful account deletion (user.Service.DeleteAccount deliberately
-        // does NOT call follower.UnfollowAll to avoid an import cycle).
         followerSvc *follower.Service
-
-        // categorySvc is held so app.New can call Seed() on startup.
         categorySvc *category.Service
-
-        // adultGuard gates public entity read routes (book/chapter/arc/
-        // paragraph + their comments/counts) on the parent book's adult_mode
-        // flag and the viewer's verified age (18+).
         adultGuard *middleware.AdultContentGuard
-
-        // likeSvc is held so the wiring layer can orchestrate like cleanup on
-        // account / book deletion.
         bookLikeSvc *booklike.Service
-
-        // chapterUpvoteSvc is held so the wiring layer can orchestrate upvote
-        // cleanup on account / chapter deletion.
         chapterUpvoteSvc *chapterupvote.Service
-
-        // ratingSvc is held so the wiring layer can orchestrate rating cleanup on
-        // account / book deletion.
         ratingSvc *rating.Service
-
-        // bookmarkSvc is held so the wiring layer can orchestrate bookmark
-        // cleanup on account / book deletion.
         bookmarkSvc *bookmark.Service
-
         BookComment       *bookcomment.Handler
         ParagraphComment  *paragraphcomment.Handler
         ChapterComment    *chaptercomment.Handler
@@ -142,6 +120,7 @@ func BuildRepos(db *gorm.DB) *Repos {
                 Character:      bookcharacter.NewRepository(db),
                 Checkpoint:     checkpoint.NewRepository(db),
                 BookStats:      bookstatistics.NewRepository(db),
+                ChapterStats:   chapterstatistics.NewRepository(db),
         }
 }
 
@@ -156,7 +135,6 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         }
         log := deps.Logger
 
-        // --- Cross-domain resolver adapters ---
         bookAuthorResolver := &bookAuthorResolverAdapter{books: repos.Book}
         chapterAuthorResolver := &chapterAuthorResolverAdapter{
                 chapters: repos.Chapter,
@@ -165,13 +143,9 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         authorNameResolver := &bookAuthorNameAdapter{users: repos.User}
         userIDResolver := &userIDResolverAdapter{users: repos.User}
         bookChapterCount := &bookChapterCountAdapter{stats: repos.BookStats}
-        chapterWordCount := &chapterWordCountAdapter{chapters: repos.Chapter}
+        chapterWordCount := &chapterWordCountAdapter{stats: repos.ChapterStats}
 
-        // viewerAdult resolves 18+ eligibility from the user's birth date.
         viewerAdult := &viewerAdultPolicyAdapter{users: repos.User}
-
-        // adultEntities maps route entities (book/chapter/arc/paragraph) to
-        // their parent book's adult_mode + authorID for the route guard.
         adultEntities := &adultEntityResolverAdapter{
                 books:      repos.Book,
                 chapters:   repos.Chapter,
@@ -206,7 +180,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         bookLikeSvc := booklike.NewService(repos.BookLike, log).SetEventPublisher(deps.EventPublisher)
 
         chapterUpvoteSvc := chapterupvote.NewService(repos.ChapterUpvote, nil, log).SetAdjuster(&chapterUpvoteAdjusterAdapter{
-                chapters: repos.Chapter,
+                stats: repos.ChapterStats,
         })
 
         ratingSvc := rating.NewService(repos.Rating, log).SetEventPublisher(deps.EventPublisher)
@@ -224,7 +198,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         }).SetUserResolver(commentUserResolver)
 
         chapterCommentSvc := chaptercomment.NewService(repos.ChapterComment, nil, log).SetAdjuster(&chapterCommentCountAdjusterAdapter{
-                chapters: repos.Chapter,
+                stats: repos.ChapterStats,
         }).SetUserResolver(commentUserResolver)
 
         commentLikeSvc := commentlike.NewService(repos.CommentLike, nil, log).SetAdjuster(&commentLikeCountAdjusterAdapter{
@@ -245,7 +219,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         chapterSvc := chapter.NewService(repos.Chapter, bookAuthorResolver, bookChapterCount, log).
                 SetLikeService(chapterUpvoteSvc).
-                SetStorage(deps.Storage)
+                SetStorage(deps.Storage).
+                SetStatisticsFetcher(&chapterStatisticsFetcherAdapter{stats: repos.ChapterStats})
 
         paragraphSvc := paragraph.NewService(repos.Paragraph, chapterAuthorResolver, chapterWordCount, log).SetStorage(deps.Storage)
 
@@ -255,7 +230,6 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         followerSvc := follower.NewService(repos.Follower, repos.User, log).SetEventPublisher(deps.EventPublisher)
 
-        // Checkpoint service and handler
         chapterSnapshotter := &chapterSnapshotterAdapter{chapters: repos.Chapter}
         paragraphSnapshotter := &paragraphSnapshotterAdapter{}
 
@@ -297,7 +271,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         eventRecorder := handlers.NewRecorder(database.GetDB())
         deps.EventBus.SubscribeAll(eventRecorder.Handle)
-        eventAggregator := handlers.NewAggregator(repos.BookStats)
+        eventAggregator := handlers.NewAggregator(repos.BookStats, repos.ChapterStats)
         eventAggregator.RegisterAll(deps.EventBus)
 
         return &Handlers{

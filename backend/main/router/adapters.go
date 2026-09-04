@@ -12,6 +12,7 @@ import (
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
         "github.com/writwhit/backend/main/modules/bookstatistics"
+        "github.com/writwhit/backend/main/modules/chapterstatistics"
         "github.com/writwhit/backend/main/controller/category"
         "github.com/writwhit/backend/main/controller/chapter"
         "github.com/writwhit/backend/main/controller/checkpoint"
@@ -186,13 +187,17 @@ func (a *bookChapterCountAdapter) IncrementChapterCount(ctx context.Context, boo
         return a.stats.IncrementChapterCount(ctx, bookID, int64(delta))
 }
 
-// chapterWordCountAdapter wraps chapter.Repository.UpdateWordCount.
+// chapterWordCountAdapter wraps chapterstatistics.Repository to satisfy the
+// ChapterWordCount interface declared by paragraph.
 type chapterWordCountAdapter struct {
-        chapters chapter.Repository
+        stats chapterstatistics.Repository
 }
 
 func (a *chapterWordCountAdapter) UpdateWordCount(ctx context.Context, chapterID string, words int) error {
-        return a.chapters.UpdateWordCount(ctx, chapterID, words)
+        if _, err := a.stats.EnsureRow(ctx, chapterID); err != nil {
+                return err
+        }
+        return a.stats.UpdateWordCount(ctx, chapterID, int64(words))
 }
 
 // countsProviderAdapter composes follower.Service + book.Repository.
@@ -260,14 +265,17 @@ func (a *tagResolverAdapter) IncrementUseCount(ctx context.Context, id string, d
         return a.svc.IncrementUseCount(ctx, id, delta)
 }
 
-// chapterUpvoteAdjusterAdapter wraps chapter.Repository to satisfy
+// chapterUpvoteAdjusterAdapter wraps chapterstatistics.Repository to satisfy
 // chapterupvote.UpvoteCountAdjuster.
 type chapterUpvoteAdjusterAdapter struct {
-        chapters chapter.Repository
+        stats chapterstatistics.Repository
 }
 
 func (a *chapterUpvoteAdjusterAdapter) AdjustChapterUpvoteCount(ctx context.Context, chapterID string, delta int) error {
-        return a.chapters.IncrementLikeCount(ctx, chapterID, delta)
+        if _, err := a.stats.EnsureRow(ctx, chapterID); err != nil {
+                return err
+        }
+        return a.stats.IncrementUpvoteCount(ctx, chapterID, int64(delta))
 }
 
 // bookCommentCountAdjusterAdapter wraps bookstatistics.Repository.
@@ -289,13 +297,17 @@ func (a *paragraphCommentCountAdjusterAdapter) AdjustParagraphCommentCount(ctx c
         return a.paragraphs.IncrementCommentCount(ctx, paragraphID, delta)
 }
 
-// chapterCommentCountAdjusterAdapter wraps chapter.Repository.
+// chapterCommentCountAdjusterAdapter wraps chapterstatistics.Repository.
+// The per-chapter comment counter now lives on chapter_statistics.
 type chapterCommentCountAdjusterAdapter struct {
-        chapters chapter.Repository
+        stats chapterstatistics.Repository
 }
 
 func (a *chapterCommentCountAdjusterAdapter) AdjustChapterCommentCount(ctx context.Context, chapterID string, delta int) error {
-        return a.chapters.IncrementCommentCount(ctx, chapterID, delta)
+        if _, err := a.stats.EnsureRow(ctx, chapterID); err != nil {
+                return err
+        }
+        return a.stats.IncrementCommentCount(ctx, chapterID, int64(delta))
 }
 
 // commentLikeCountAdjusterAdapter routes like-count adjustments to the
@@ -385,14 +397,11 @@ func (a *paragraphSnapshotterAdapter) LoadAllParagraphs(ctx context.Context, cha
 func (a *paragraphSnapshotterAdapter) ReplaceAllParagraphs(ctx context.Context, chapterID string, paras []checkpoint.ParagraphData) error {
         db := database.GetDB()
         return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-                // 1. Hard-delete ALL paragraphs for this chapter (including
-                //    previously soft-deleted rows) to avoid ID conflicts.
                 if err := tx.Unscoped().
                         Where("chapter_id = ?", chapterID).
                         Delete(&paragraph.Paragraph{}).Error; err != nil {
                         return err
                 }
-                // 2. Insert paragraphs from the snapshot.
                 for _, p := range paras {
                         newP := &paragraph.Paragraph{
                                 ID:        p.ID,
@@ -425,6 +434,20 @@ func (a *statisticsFetcherAdapter) GetByBookID(ctx context.Context, bookID strin
 
 func (a *statisticsFetcherAdapter) GetByBookIDs(ctx context.Context, bookIDs []string) (map[string]*bookstatistics.BookStatistics, error) {
         return a.stats.GetByBookIDs(ctx, bookIDs)
+}
+
+// chapterStatisticsFetcherAdapter wraps chapterstatistics.Repository to
+// satisfy chapter.StatisticsFetcher.
+type chapterStatisticsFetcherAdapter struct {
+        stats chapterstatistics.Repository
+}
+
+func (a *chapterStatisticsFetcherAdapter) GetByChapterID(ctx context.Context, chapterID string) (*chapterstatistics.ChapterStatistics, error) {
+        return a.stats.GetOrCreate(ctx, chapterID)
+}
+
+func (a *chapterStatisticsFetcherAdapter) GetByChapterIDs(ctx context.Context, chapterIDs []string) (map[string]*chapterstatistics.ChapterStatistics, error) {
+        return a.stats.GetByChapterIDs(ctx, chapterIDs)
 }
 
 // commentUserResolverAdapter wraps user.Repository to satisfy the
