@@ -15,7 +15,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
     case "narration":
       // Default narrative voice — a relaxed, readable paragraph.
       return (
-        <p className="text-[17px] leading-[1.8] text-zinc-800 dark:text-zinc-200 whitespace-pre-line break-words">
+        <p className="font-paragraph text-[17px] leading-[1.8] text-zinc-800 dark:text-zinc-200 whitespace-pre-line break-words">
           {content}
         </p>
       );
@@ -24,22 +24,22 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
       // Spoken words — quoted, accent-tinted left border, slightly larger.
       return (
         <blockquote className="border-l-4 border-orange-400 dark:border-orange-500/60 pl-4 py-0.5 my-1">
-          <p className="text-[17px] leading-[1.7] text-zinc-900 dark:text-zinc-100 italic whitespace-pre-line break-words">
+          <p className="font-paragraph text-[17px] leading-[1.7] text-zinc-900 dark:text-zinc-100 whitespace-pre-line break-words">
             {content}
           </p>
         </blockquote>
       );
 
     case "action":
-      // Stage-direction-style description — italic + muted.
+      // Stage-direction-style description — muted.
       return (
-        <p className="text-[15px] leading-[1.7] text-zinc-500 dark:text-zinc-400 italic whitespace-pre-line break-words">
+        <p className="font-paragraph text-[15px] leading-[1.7] text-zinc-500 dark:text-zinc-400 whitespace-pre-line break-words">
           {content}
         </p>
       );
 
     case "scene_break":
-      // Scene transition — a centered divider. If the backend supplied a label (rare), render it centered above the rule.
+      // Scene transition.
       return (
         <div className="flex flex-col items-center gap-2 my-8 select-none">
           {content ? (
@@ -67,7 +67,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
               <span className="text-[11px] uppercase tracking-wider font-semibold text-amber-700 dark:text-amber-400">
                 Note
               </span>
-              <p className="text-sm leading-relaxed text-amber-900 dark:text-amber-200 whitespace-pre-line break-words">
+              <p className="font-paragraph text-sm leading-relaxed text-amber-900 dark:text-amber-200 whitespace-pre-line break-words">
                 {content}
               </p>
             </div>
@@ -76,6 +76,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
       );
 
     case "image":
+      // Illustration.
       if (!content) {
         return (
           <div className="flex flex-col items-center justify-center gap-2 my-4 py-10 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-500">
@@ -98,7 +99,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
 
     default:
       return (
-        <p className="text-[17px] leading-[1.8] text-zinc-800 dark:text-zinc-200 whitespace-pre-line break-words">
+        <p className="font-paragraph text-[17px] leading-[1.8] text-zinc-800 dark:text-zinc-200 whitespace-pre-line break-words">
           {content}
         </p>
       );
