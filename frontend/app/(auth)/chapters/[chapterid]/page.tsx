@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -16,11 +16,15 @@ import {
   getChapterUpvotes,
   hasUpvotedChapter,
   toggleChapterUpvote,
+  createParagraphsBulk,
+  updateParagraph,
+  createParagraphMedia,
+  updateParagraphMedia,
 } from "@/lib/api/chapter";
 import { getBook } from "@/lib/api/books";
 import { buildBookPath, buildChapterPath } from "@/lib/router";
 import { useAuthStore } from "@/stores/auth-store";
-import { ApiError, type ChapterResponse, type ChapterStatus } from "@/types/api";
+import { ApiError, type ChapterResponse, type ChapterStatus, type EditableBlock } from "@/types/api";
 import { ChapterView } from "@/components/chapter/chapter-view";
 
 const SIBLING_PAGE_SIZE = 200;
@@ -286,7 +290,6 @@ export default function ChapterPage() {
     coverUploadMutation.mutate(file);
   }
 
-  // True while any author mutation is in-flight — disables action buttons.
   const authorMutating =
     updateMutation.isPending ||
     statusMutation.isPending ||
@@ -294,7 +297,6 @@ export default function ChapterPage() {
     coverUploadMutation.isPending ||
     coverDeleteMutation.isPending;
 
-  // ── Chapter upvote ──
   const upvoteCountQuery = useQuery({
     queryKey: ["chapter-upvotes", chapterId],
     queryFn: () => getChapterUpvotes(chapterId),
@@ -330,7 +332,7 @@ export default function ChapterPage() {
       return { prevStatus };
     },
     onError: (_err, _vars, ctx) => {
-      // Rollback on failure.
+
       if (ctx?.prevStatus) {
         queryClient.setQueryData(
           ["chapter-upvoted", chapterId],
@@ -340,7 +342,6 @@ export default function ChapterPage() {
       toast.error("Failed to toggle upvote.");
     },
     onSettled: () => {
-      // Refetch both the status + count to sync with the server's truth.
       queryClient.invalidateQueries({ queryKey: ["chapter-upvoted", chapterId] });
       queryClient.invalidateQueries({ queryKey: ["chapter-upvotes", chapterId] });
     },
@@ -348,6 +349,95 @@ export default function ChapterPage() {
 
   // ── Recommendations sidebar visibility ──
   const [recommendationsVisible, setRecommendationsVisible] = useState(true);
+
+  // ── Edit Content (paragraph editor) ──
+  const [isEditingContent, setIsEditingContent] = useState(false);
+
+  // ── Save paragraphs mutation ──
+  const saveParagraphsMutation = useMutation({
+    mutationFn: async (data: {
+      title: string;
+      summary: string;
+      blocks: EditableBlock[];
+    }) => {
+      // 1. Update chapter title + summary
+      await updateChapter(chapter!.id, {
+        title: data.title,
+        summary: data.summary || null,
+      });
+
+      // 2. Collect new blocks → bulk create
+      const newBlocks = data.blocks.filter((b) => b.isNew && b.content.trim());
+      if (newBlocks.length > 0) {
+        await createParagraphsBulk(
+          chapter!.id,
+          newBlocks.map((b) => ({
+            type: b.type,
+            content: b.content,
+            order: b.order,
+          }))
+        );
+      }
+
+      // 3. Update modified existing blocks (not new, not deleted)
+      const dirtyBlocks = data.blocks.filter(
+        (b) => b.isDirty && !b.isNew && b.id && !b.isDeleted
+      );
+      for (const block of dirtyBlocks) {
+        await updateParagraph(block.id!, {
+          content: block.content,
+          type: block.type,
+          order: block.order,
+        });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["chapter-paragraphs", chapterId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["chapter", chapterId] });
+      queryClient.invalidateQueries({ queryKey: ["chapters", chapter!.book_id] });
+      toast.success("Content saved");
+      setIsEditingContent(false);
+      setIsEditingChapter(false);
+    },
+    onError: (err) => {
+      const message =
+        err instanceof ApiError
+          ? err.code === 0
+            ? "Backend not reachable."
+            : err.message
+          : err instanceof Error
+          ? err.message
+          : "Failed to save content.";
+      toast.error(message);
+    },
+  });
+
+  const handleSaveContent = useCallback(() => {
+  }, []);
+
+  const handleCancelContent = useCallback(() => {
+    setIsEditingContent(false);
+  }, []);
+
+  // ── Image upload handler ──
+  const handleImageUpload = useCallback(
+    async (
+      chapterId: string,
+      file: File,
+      order: number,
+      existingParagraphId?: string
+    ): Promise<string> => {
+      if (existingParagraphId) {
+        const res = await updateParagraphMedia(existingParagraphId, file);
+        return res.content;
+      }
+      const res = await createParagraphMedia(chapterId, file, order);
+      return res.content;
+    },
+    []
+  );
 
   // ── Create chapter from sidebar (author) ──
   const createChapterMutation = useMutation({
@@ -435,23 +525,28 @@ export default function ChapterPage() {
 
   return (
     <ChapterView
+      // Data
       chapter={chapter}
       paragraphs={paragraphs}
       book={bookQuery.data}
       prev={prev}
       next={next}
       allChapters={siblingsQuery.data?.items ?? []}
+      // Query states
       isLoading={isLoading}
       chapterError={chapterError}
       paragraphsError={paragraphsQuery.isError}
       paragraphsLoading={paragraphsQuery.isLoading}
       onRetryParagraphs={() => paragraphsQuery.refetch()}
+      // Author mode
       isAuthor={isAuthor}
+      // Upvote
       upvoted={upvoteStatusQuery.data?.upvoted ?? false}
       upvoteCount={upvoteCountQuery.data?.count}
       onUpvote={() => upvoteMutation.mutate()}
       upvoting={upvoteMutation.isPending}
       isAuthenticated={isAuthenticated}
+      // Inline edit
       isEditingChapter={isEditingChapter}
       editTitle={editTitle}
       editSummary={editSummary}
@@ -461,6 +556,7 @@ export default function ChapterPage() {
       onToggleEdit={() => setIsEditingChapter((v) => !v)}
       onSaveChapter={handleSaveChapter}
       onCancelEdit={() => setIsEditingChapter(false)}
+      // Status + delete
       onStatusChange={(s) => statusMutation.mutate(s)}
       onDelete={() => setDeleteDialogOpen(true)}
       deleteDialogOpen={deleteDialogOpen}
@@ -468,21 +564,38 @@ export default function ChapterPage() {
       onDeleteDialogChange={setDeleteDialogOpen}
       deletePending={deleteMutation.isPending}
       authorMutating={authorMutating}
+      // Cover opacity (all users)
       coverOpacity={coverOpacity}
       showCover={showCover}
       onCoverOpacityChange={setCoverOpacity}
       onToggleCover={() => setShowCover((v) => !v)}
+      // Cover upload/delete (author)
       coverFileInputRef={coverFileInputRef}
       onCoverSelect={handleCoverSelect}
       onCoverUpload={() => coverFileInputRef.current?.click()}
       coverUploadPending={coverUploadMutation.isPending}
       onCoverDelete={() => coverDeleteMutation.mutate()}
       coverDeletePending={coverDeleteMutation.isPending}
+      // Recommendations sidebar
       recommendationsVisible={recommendationsVisible}
       onRecommendationsToggle={setRecommendationsVisible}
+      // Mutation states for inline edit form disabling
       updatePending={updateMutation.isPending}
+      // Create chapter from sidebar (author)
       onCreateChapter={handleCreateChapterFromSidebar}
       createChapterPending={createChapterMutation.isPending}
+      // Edit content (paragraph editor)
+      isEditingContent={isEditingContent}
+      onToggleEditContent={() => setIsEditingContent((v) => !v)}
+      onSaveParagraphs={async (data) => {
+        await saveParagraphsMutation.mutateAsync(data);
+      }}
+      onCancelContent={handleCancelContent}
+      onSaveContent={handleSaveContent}
+      savingParagraphs={saveParagraphsMutation.isPending}
+      onImageUpload={handleImageUpload}
+      onCoverUpload={(file) => coverUploadMutation.mutate(file)}
+      coverUploadPending={coverUploadMutation.isPending}
     />
   );
 }

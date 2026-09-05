@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, useState } from "react";
+import { type RefObject, useState, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -36,8 +36,9 @@ import { BookRecommendations } from "@/components/chapter/book-recommendations";
 import { ChapterAuthorBar } from "@/components/chapter/chapter-bar";
 import { ReadingContainer } from "@/components/chapter/reading-container";
 import { ChapterCommentSection } from "@/components/chapter/chapter-comment-section";
+import { ParagraphEditor } from "@/components/chapter/paragraph-editor";
 import { ROUTES, buildBookPath, buildChapterPath } from "@/lib/router";
-import type { BookResponse, ChapterResponse, ParagraphResponse } from "@/types/api";
+import type { BookResponse, ChapterResponse, ParagraphResponse, EditableBlock } from "@/types/api";
 
 // ─── Props ──────────────────────────────────────────────────────────────
 
@@ -85,6 +86,26 @@ interface ChapterViewProps {
   onCreateChapter: (title: string) => void;
   createChapterPending: boolean;
 
+  // Edit content (paragraph editor)
+  isEditingContent: boolean;
+  onToggleEditContent: () => void;
+  onSaveParagraphs: (data: {
+    title: string;
+    summary: string;
+    blocks: EditableBlock[];
+  }) => Promise<void>;
+  onCancelContent: () => void;
+  onSaveContent: () => void;
+  savingParagraphs: boolean;
+  onImageUpload: (
+    chapterId: string,
+    file: File,
+    order: number,
+    existingParagraphId?: string
+  ) => Promise<string>;
+  onCoverUpload: (file: File) => void;
+  coverUploadPending: boolean;
+
   // Status + delete
   onStatusChange: (status: string) => void;
   onDelete: () => void;
@@ -103,8 +124,6 @@ interface ChapterViewProps {
   // Cover upload/delete (author)
   coverFileInputRef: RefObject<HTMLInputElement | null>;
   onCoverSelect: (file: File) => void;
-  onCoverUpload: () => void;
-  coverUploadPending: boolean;
   onCoverDelete: () => void;
   coverDeletePending: boolean;
 
@@ -205,6 +224,15 @@ export function ChapterView({
   updatePending,
   onCreateChapter,
   createChapterPending,
+  isEditingContent,
+  onToggleEditContent,
+  onSaveParagraphs,
+  onCancelContent,
+  onSaveContent,
+  savingParagraphs,
+  onImageUpload,
+  onCoverUpload,
+  coverUploadPending,
   onStatusChange,
   onDelete,
   deleteDialogOpen,
@@ -218,8 +246,6 @@ export function ChapterView({
   onToggleCover,
   coverFileInputRef,
   onCoverSelect,
-  onCoverUpload,
-  coverUploadPending,
   onCoverDelete,
   coverDeletePending,
   recommendationsVisible,
@@ -255,13 +281,20 @@ export function ChapterView({
   }
 
   const effectiveCoverOpacity = isEditingChapter ? 50 : coverOpacity;
+
+  // ── Content editor dirty/save refs ──
+  const contentDirtyRef = useRef(false);
+  const saveContentHandlerRef = useRef<(() => void) | null>(null);
+  const [, forceDirtyUpdate] = useState(0);
+
+  // ── Read Mode (non-author only) ──
   const [readMode, setReadMode] = useState(false);
 
   // ── Loaded state ──
   return (
     <>
       {/* Main Navbar. */}
-      {!readMode && <Navbar />}
+      {!readMode && !isEditingContent && <Navbar />}
 
       <ChapterAuthorBar
         isAuthor={isAuthor}
@@ -284,6 +317,12 @@ export function ChapterView({
         onCancelEdit={onCancelEdit}
         onStatusChange={onStatusChange}
         onDelete={onDelete}
+        isEditingContent={isEditingContent}
+        onToggleEditContent={onToggleEditContent}
+        onSaveContent={() => saveContentHandlerRef.current?.()}
+        onCancelContent={onCancelContent}
+        savingContent={savingParagraphs}
+        contentDirty={contentDirtyRef.current}
         readMode={readMode}
         onToggleReadMode={() => setReadMode((v) => !v)}
       />
@@ -303,8 +342,73 @@ export function ChapterView({
               readMode={readMode}
             />
           </div>
+        ) : isEditingContent && isAuthor ? (
+          /* ── Edit Content layout ── */
+          <>
+            {/* Chapter header — read-only (not editable in content mode) */}
+            <section className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800 bg-gradient-to-b from-zinc-50 to-white dark:from-zinc-900 dark:to-zinc-950">
+              {chapter.cover_url && showCover && (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 bg-cover bg-center transition-opacity"
+                  style={{
+                    backgroundImage: chapter.cover_url.startsWith("linear-gradient")
+                      ? chapter.cover_url
+                      : `url(${chapter.cover_url})`,
+                    opacity: effectiveCoverOpacity / 100,
+                  }}
+                />
+              )}
+              <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+                <a
+                  href={buildBookPath(chapter.book_id)}
+                  className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Back to book
+                </a>
+              </div>
+              <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+                <div className="flex items-center justify-center mb-3">
+                  <Badge
+                    variant="secondary"
+                    className="bg-orange-100 dark:bg-orange-500/15 text-orange-700 dark:text-orange-400 border-0 font-medium"
+                  >
+                    <BookOpen className="h-3 w-3" />
+                    Chapter {chapter.order}
+                  </Badge>
+                </div>
+                <h1 className="text-balance text-3xl sm:text-4xl font-bold tracking-tight text-center text-zinc-950 dark:text-zinc-50">
+                  {chapter.title}
+                </h1>
+                {chapter.summary && (
+                  <p className="mt-4 text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed text-center max-w-2xl mx-auto">
+                    {chapter.summary}
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* Paragraph Editor — full width, no sidebars */}
+            <ParagraphEditor
+              chapter={chapter}
+              paragraphs={paragraphs}
+              onSave={onSaveParagraphs}
+              onCancel={onCancelContent}
+              saving={savingParagraphs}
+              onImageUpload={onImageUpload}
+              onCoverUpload={onCoverUpload}
+              coverUploading={coverUploadPending}
+              onDirtyChange={(dirty) => {
+                contentDirtyRef.current = dirty;
+                forceDirtyUpdate((n) => n + 1);
+              }}
+              onSaveReady={(handler) => { saveContentHandlerRef.current = handler; }}
+            />
+          </>
         ) : (
-          /* ── Normal layout ──. */
+          /* ── Normal layout ──
+             Cover header + Back-to-Book + 3-column grid with sidebars. */
           <>
             {/* Chapter header — cover backdrop + Back-to-Book + title/summary */}
             <section className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800 bg-gradient-to-b from-zinc-50 to-white dark:from-zinc-900 dark:to-zinc-950">
@@ -504,8 +608,10 @@ export function ChapterView({
           </>
         )}
 
-        {/* ── Chapter Comment Section ──. */}
-        {!readMode && <ChapterCommentSection chapterId={chapter.id} />}
+        {/* ── Chapter Comment Section ── */}
+        {!readMode && !isEditingContent && (
+          <ChapterCommentSection chapterId={chapter.id} />
+        )}
       </main>
 
       {/* Delete chapter confirmation */}

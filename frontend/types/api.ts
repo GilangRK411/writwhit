@@ -96,6 +96,28 @@ export interface ParagraphResponse {
   updated_at?: string;
 }
 
+export interface CreateParagraphRequest {
+  type: ParagraphType;
+  content: string;
+  order: number;
+}
+
+export interface UpdateParagraphRequest {
+  content?: string;
+  type?: ParagraphType | string;
+  order?: number;
+}
+
+export interface EditableBlock {
+  id?: string;             
+  type: ParagraphType;
+  content: string;
+  order: number;
+  isDirty: boolean;        
+  isNew: boolean;         
+  isDeleted: boolean;       
+}
+
 export interface BookCharacterResponse {
   id: string;
   book_id: string;

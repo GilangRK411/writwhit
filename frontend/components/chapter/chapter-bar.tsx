@@ -15,6 +15,7 @@ import {
   BookOpen,
   Moon,
   Sun,
+  FileText,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
@@ -52,6 +53,12 @@ interface ChapterAuthorBarProps {
   onCancelEdit?: () => void;
   onStatusChange?: (status: ChapterStatus | string) => void;
   onDelete?: () => void;
+  isEditingContent?: boolean;
+  onToggleEditContent?: () => void;
+  onSaveContent?: () => void;
+  onCancelContent?: () => void;
+  savingContent?: boolean;
+  contentDirty?: boolean;
   readMode?: boolean;
   onToggleReadMode?: () => void;
 }
@@ -77,6 +84,12 @@ export function ChapterAuthorBar({
   onCancelEdit,
   onStatusChange,
   onDelete,
+  isEditingContent = false,
+  onToggleEditContent,
+  onSaveContent,
+  onCancelContent,
+  savingContent = false,
+  contentDirty = false,
   readMode = false,
   onToggleReadMode,
 }: ChapterAuthorBarProps) {
@@ -93,9 +106,10 @@ export function ChapterAuthorBar({
       : "Published"; // default + "published"
 
   return (
-    <div className={`sticky z-40 bg-zinc-950 text-white border-b border-zinc-800 ${readMode ? "top-0" : "top-16"}`}>
+    <div className={`sticky z-40 bg-zinc-950 text-white border-b border-zinc-800 ${readMode || isEditingContent ? "top-0" : "top-16"}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-3">
-        {/* Left side — reader actions (available to ALL users) */}
+        {/* Left side — reader actions (hidden in content edit mode) */}
+        {!isEditingContent && (
         <div className="flex items-center gap-1">
           {/* Upvote — toggle endpoint POST /chapters/:id/upvote. */}
           {isAuthenticated ? (
@@ -219,11 +233,54 @@ export function ChapterAuthorBar({
             </DropdownMenu>
           )}
         </div>
+        )}
 
-        {/* Right side — author-only actions */}
-        {isAuthor && (
+        {/* ── Content edit mode: Save/Cancel in navbar ── */}
+        {isAuthor && isEditingContent ? (
           <div className="flex items-center gap-1.5">
-            {/* Edit Chapter / Save / Cancel — mirrors the book-hero pattern. */}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-zinc-300 hover:text-rose-400 hover:bg-rose-500/10 gap-1.5"
+              onClick={onCancelContent}
+              disabled={savingContent}
+              title="Cancel content edit"
+            >
+              <X className="h-4 w-4" />
+              <span className="text-xs hidden sm:inline">Cancel</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 gap-1.5"
+              onClick={onSaveContent}
+              disabled={!contentDirty || savingContent}
+              title="Save all content"
+            >
+              {savingContent ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              <span className="text-xs hidden sm:inline">Save</span>
+            </Button>
+            {/* Exit Content toggle */}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 gap-1.5"
+              onClick={onToggleEditContent}
+              disabled={savingContent}
+              title="Exit Content Edit"
+              aria-pressed={isEditingContent}
+            >
+              <FileText className="h-4 w-4" />
+              <span className="text-xs hidden sm:inline">Exit Content</span>
+            </Button>
+          </div>
+        ) : isAuthor ? (
+          /* ── Normal author actions ── */
+          <div className="flex items-center gap-1.5">
             {isEditing ? (
               <>
                 <Button
@@ -231,8 +288,8 @@ export function ChapterAuthorBar({
                   variant="ghost"
                   className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 gap-1.5"
                   onClick={onSaveChapter}
-                  disabled={!isDirty || mutating}
-                  title="Save changes"
+                  disabled={!isDirty || mutating || isEditingContent}
+                  title={isEditingContent ? "Exit content edit first" : "Save changes"}
                 >
                   {mutating ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -246,8 +303,8 @@ export function ChapterAuthorBar({
                   variant="ghost"
                   className="text-zinc-300 hover:text-rose-400 hover:bg-rose-500/10 gap-1.5"
                   onClick={onCancelEdit}
-                  disabled={mutating}
-                  title="Cancel edit"
+                  disabled={mutating || isEditingContent}
+                  title={isEditingContent ? "Exit content edit first" : "Cancel edit"}
                 >
                   <X className="h-4 w-4" />
                   <span className="text-xs hidden sm:inline">Cancel</span>
@@ -267,41 +324,65 @@ export function ChapterAuthorBar({
               </Button>
             )}
 
-            {/* Status dropdown — Draft / Published / Archived */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-zinc-300 hover:text-white hover:bg-zinc-800 gap-1.5"
-                  disabled={mutating || isEditing}
-                  title="Chapter status"
-                >
-                  <span className="text-xs">{statusLabel}</span>
-                  <ChevronDown className="h-3 w-3" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-40">
-                <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider">
-                  Status
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuRadioGroup
-                  value={String(status ?? "published")}
-                  onValueChange={(v) => onStatusChange?.(v)}
-                >
-                  <DropdownMenuRadioItem value="published">
-                    Published
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="draft">
-                    Draft
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="archived">
-                    Archived
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {/* When editing: show "Edit Content" toggle (replaces Status dropdown).
+                When NOT editing: show Status dropdown. */}
+            {isEditing ? (
+              /* Edit Content toggle. */
+              <Button
+                size="sm"
+                variant="ghost"
+                className={`gap-1.5 transition-colors ${
+                  isEditingContent
+                    ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
+                    : "text-zinc-300 hover:text-white hover:bg-zinc-800"
+                }`}
+                onClick={onToggleEditContent}
+                disabled={mutating}
+                title={isEditingContent ? "Exit Content Edit" : "Edit Content"}
+                aria-pressed={isEditingContent}
+              >
+                <FileText className="h-4 w-4" />
+                <span className="text-xs hidden sm:inline">
+                  {isEditingContent ? "Exit Content" : "Edit Content"}
+                </span>
+              </Button>
+            ) : (
+              /* Status dropdown — only visible when NOT editing */
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-zinc-300 hover:text-white hover:bg-zinc-800 gap-1.5"
+                    disabled={mutating}
+                    title="Chapter status"
+                  >
+                    <span className="text-xs">{statusLabel}</span>
+                    <ChevronDown className="h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40">
+                  <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider">
+                    Status
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuRadioGroup
+                    value={String(status ?? "published")}
+                    onValueChange={(v) => onStatusChange?.(v)}
+                  >
+                    <DropdownMenuRadioItem value="published">
+                      Published
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="draft">
+                      Draft
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="archived">
+                      Archived
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
             {/* Delete → opens confirmation (parent-managed) */}
             <Button
@@ -320,9 +401,9 @@ export function ChapterAuthorBar({
               )}
             </Button>
           </div>
-        )}
+        ) : null}
 
-        {/* Right side. */}
+        {/* Right side — Read Mode toggle + Theme toggle (non-author only). */}
         {!isAuthor && (
           <div className="flex items-center gap-1">
             {/* Theme toggle — shown ONLY when Read Mode is active */}

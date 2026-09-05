@@ -10,6 +10,9 @@ import type {
   UpdateChapterRequest,
   PaginatedResponse,
   ParagraphResponse,
+  ParagraphType,
+  CreateParagraphRequest,
+  UpdateParagraphRequest,
   ChapterCommentResponse,
   CreateChapterCommentRequest,
 } from "@/types/api";
@@ -153,10 +156,98 @@ export async function createChapterComment(
   return apiPost<ChapterCommentResponse>(`/chapters/${chapterId}/comments`, body);
 }
 
-
 export async function deleteChapterComment(
   chapterId: string,
   commentId: string
 ): Promise<void> {
   return apiDelete<void>(`/chapters/${chapterId}/comments/${commentId}`);
+}
+
+export async function createParagraph(
+  chapterId: string,
+  body: CreateParagraphRequest
+): Promise<ParagraphResponse> {
+  return apiPost<ParagraphResponse>(`/chapters/${chapterId}/paragraphs`, body);
+}
+
+export async function createParagraphsBulk(
+  chapterId: string,
+  items: CreateParagraphRequest[]
+): Promise<ParagraphResponse[]> {
+  return apiPost<ParagraphResponse[]>(`/chapters/${chapterId}/paragraphs/bulk`, {
+    items,
+  });
+}
+
+export async function updateParagraph(
+  paragraphId: string,
+  body: UpdateParagraphRequest
+): Promise<ParagraphResponse> {
+  return apiPatch<ParagraphResponse>(`/paragraphs/${paragraphId}`, body);
+}
+
+export async function createParagraphMedia(
+  chapterId: string,
+  file: File,
+  order: number
+): Promise<ParagraphResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("order", String(order));
+
+  const csrf = await ensureCsrfToken();
+  const url = buildApiUrl(`/chapters/${chapterId}/paragraphs/media`);
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = useAuthStore.getState().accessToken;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Media upload failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+
+  const body = await res.json().catch(() => null);
+  if (body && body.data && body.data.id) return body.data as ParagraphResponse;
+  if (body && body.id) return body as ParagraphResponse;
+  throw new Error("Media upload succeeded but response shape was unexpected");
+}
+
+export async function updateParagraphMedia(
+  paragraphId: string,
+  file: File
+): Promise<ParagraphResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const csrf = await ensureCsrfToken();
+  const url = buildApiUrl(`/paragraphs/${paragraphId}/media`);
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = useAuthStore.getState().accessToken;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+
+  const res = await fetch(url, {
+    method: "PATCH",
+    headers,
+    credentials: "include",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Media update failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+
+  const body = await res.json().catch(() => null);
+  if (body && body.data && body.data.id) return body.data as ParagraphResponse;
+  if (body && body.id) return body as ParagraphResponse;
+  throw new Error("Media update succeeded but response shape was unexpected");
 }
