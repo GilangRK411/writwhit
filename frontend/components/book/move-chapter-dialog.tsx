@@ -87,11 +87,9 @@ export function MoveChapterDialog({
     if (!chapter) return;
     setSubmitting(true);
     try {
-      // Translate the sentinel back to the empty string the backend expects.
       const targetArcId =
         selectedArc === REMOVE_FROM_ARC ? "" : selectedArc;
       await updateChapter(chapter.id, { arc_id: targetArcId });
-      // Invalidate both chapters + arcs (arc.chapter_count may change).
       await queryClient.invalidateQueries({ queryKey: ["chapters", bookId] });
       await queryClient.invalidateQueries({ queryKey: ["arcs", bookId] });
       toast.success("Chapter moved successfully");

@@ -93,6 +93,7 @@ interface ChapterViewProps {
     blocks: EditableBlock[];
   }) => Promise<void>;
   onCancelContent: () => void;
+  onExitContent: () => void;
   onSaveContent: () => void;
   savingParagraphs: boolean;
   onImageUpload: (
@@ -227,6 +228,7 @@ export function ChapterView({
   onToggleEditContent,
   onSaveParagraphs,
   onCancelContent,
+  onExitContent,
   onSaveContent,
   savingParagraphs,
   onImageUpload,
@@ -252,6 +254,7 @@ export function ChapterView({
   onRecommendationsToggle,
 }: ChapterViewProps) {
   const saveContentHandlerRef = useRef<(() => void) | null>(null);
+  const cancelAutosaveRef = useRef<(() => void) | null>(null);
   const [contentDirty, setContentDirty] = useState(false);
   const [readMode, setReadMode] = useState(false);
 
@@ -317,11 +320,21 @@ export function ChapterView({
         isEditingContent={isEditingContent}
         onToggleEditContent={onToggleEditContent}
         onSaveContent={() => saveContentHandlerRef.current?.()}
-        onCancelContent={onCancelContent}
+        onCancelContent={() => {
+          cancelAutosaveRef.current?.();
+          onCancelContent();
+        }}
+        onExitContent={() => {
+          cancelAutosaveRef.current?.();
+          onExitContent();
+        }}
         savingContent={savingParagraphs}
         contentDirty={contentDirty}
         readMode={readMode}
         onToggleReadMode={() => setReadMode((v) => !v)}
+        chapterOrder={chapter.order}
+        wordCount={chapter.word_count ?? 0}
+        chapterId={chapter.id}
       />
 
       <main className="flex-1 bg-white dark:bg-zinc-950">
@@ -355,8 +368,10 @@ export function ChapterView({
               setContentDirty(dirty);
             }}
             onSaveReady={(handler) => { saveContentHandlerRef.current = handler; }}
+            onCancelReady={(cancel) => { cancelAutosaveRef.current = cancel; }}
           />
         ) : (
+          /* ── Normal layout ── */
           <>
             {/* Chapter header — cover backdrop + Back-to-Book + title/summary */}
             <section className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800 bg-gradient-to-b from-zinc-50 to-white dark:from-zinc-900 dark:to-zinc-950">
@@ -530,7 +545,7 @@ export function ChapterView({
                 )}
               </div>
 
-              {/* Main content */}
+              {/* Main content. */}
               <div className="w-full">
                 <ReadingContainer
                   chapter={chapter}

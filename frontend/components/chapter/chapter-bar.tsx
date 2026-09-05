@@ -32,7 +32,7 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import type { ChapterStatus } from "@/types/api";
-import { ROUTES, buildChapterPath } from "@/lib/router";
+import { ROUTES } from "@/lib/router";
 
 interface ChapterAuthorBarProps {
   isAuthor: boolean;
@@ -66,6 +66,7 @@ interface ChapterAuthorBarProps {
   chapterOrder?: number;
   wordCount?: number;
   chapterId?: string;
+  onExitContent?: () => void;
 }
 
 export function ChapterAuthorBar({
@@ -100,6 +101,7 @@ export function ChapterAuthorBar({
   chapterOrder,
   wordCount,
   chapterId,
+  onExitContent,
 }: ChapterAuthorBarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -121,14 +123,15 @@ export function ChapterAuthorBar({
           <>
             {/* Left side — back icon + chapter info (vertical) */}
             <div className="flex items-center gap-3 min-w-0">
-              <a
-                href={chapterId ? buildChapterPath(chapterId) : ROUTES.HOME}
+              <button
+                type="button"
+                onClick={onExitContent}
                 className="flex items-center justify-center h-9 w-9 rounded-md text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors shrink-0"
                 title="Back to chapter"
                 aria-label="Back to chapter"
               >
                 <ArrowLeft className="h-5 w-5" />
-              </a>
+              </button>
               <div className="flex flex-col leading-tight min-w-0">
                 <span className="text-sm font-semibold text-white truncate">
                   Chapter {chapterOrder ?? "—"}

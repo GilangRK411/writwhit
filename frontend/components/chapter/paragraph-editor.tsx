@@ -12,6 +12,10 @@ import type {
   ChapterResponse,
 } from "@/types/api";
 import { ApiError } from "@/types/api";
+import {
+  readChapterEditDraft,
+  patchChapterEditDraft,
+} from "@/lib/chapter-edit-storage";
 
 interface ParagraphEditorProps {
   chapter: ChapterResponse;
@@ -33,6 +37,7 @@ interface ParagraphEditorProps {
   coverUploading: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSaveReady?: (handler: () => void) => void;
+  onCancelReady?: (cancel: () => void) => void;
 }
 
 function toEditableBlocks(paragraphs: ParagraphResponse[]): EditableBlock[] {
@@ -61,15 +66,56 @@ export function ParagraphEditor({
   coverUploading,
   onDirtyChange,
   onSaveReady,
+  onCancelReady,
 }: ParagraphEditorProps) {
-  const [title, setTitle] = useState(chapter.title ?? "");
-  const [summary, setSummary] = useState(chapter.summary ?? "");
-  const [blocks, setBlocks] = useState<EditableBlock[]>(() =>
-    toEditableBlocks(paragraphs)
+  const draft = useMemo(
+    () => readChapterEditDraft(chapter.id),
+    [chapter.id]
   );
+  const restored = draft?.mode === "content";
+
+  const [title, setTitle] = useState(
+    restored && draft?.contentTitle != null
+      ? draft.contentTitle
+      : chapter.title ?? ""
+  );
+  const [summary, setSummary] = useState(
+    restored && draft?.contentSummary != null
+      ? draft.contentSummary
+      : chapter.summary ?? ""
+  );
+  const [blocks, setBlocks] = useState<EditableBlock[]>(() => {
+    if (restored && draft?.contentBlocks) {
+      return draft.contentBlocks;
+    }
+    return toEditableBlocks(paragraphs);
+  });
   const [imageUploading, setImageUploading] = useState(false);
   const coverFileRef = useRef<HTMLInputElement>(null);
   const newBlockFocusRef = useRef<number | null>(null);
+
+  // ── Autosave: debounce writes to localStorage.
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelledRef = useRef(false);
+  useEffect(() => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+    }
+    autosaveTimerRef.current = setTimeout(() => {
+      if (cancelledRef.current) return;
+      patchChapterEditDraft(chapter.id, {
+        mode: "content",
+        contentTitle: title,
+        contentSummary: summary,
+        contentBlocks: blocks,
+      });
+    }, 500);
+    return () => {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+      }
+    };
+  }, [chapter.id, title, summary, blocks]);
 
   // ── Update handlers ──
   const handleContentChange = useCallback((key: string, content: string) => {
@@ -204,6 +250,14 @@ export function ParagraphEditor({
     };
     onSaveReady?.(handler);
   }, [blocks, title, summary, onSave, onSaveReady]);
+  useEffect(() => {
+    onCancelReady?.(() => {
+      cancelledRef.current = true;
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+      }
+    });
+  }, [onCancelReady]);
 
   // ── Auto-focus new block after render ──
   return (

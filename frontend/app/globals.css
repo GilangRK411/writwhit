@@ -2,12 +2,6 @@
 @plugin "tailwindcss-animate";
 
 @custom-variant dark (&:is(.dark *));
-
-/* Override Tailwind v4's default hover/group-hover variants so they do NOT
-   get wrapped in `@media (hover: hover)`. That wrapper breaks hover effects in
-   headless browsers (and any device that reports hover: none). Real users on
-   desktop browsers still get hover as expected; touch devices already behave
-   correctly because :hover is sticky-on-tap there regardless. */
 @custom-variant hover (&:hover);
 @custom-variant group-hover (&:is(.group:hover *));
 @custom-variant focus-visible (&:focus-visible);
@@ -62,7 +56,6 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  /* WritWhit orange accent — oklch approximation of #ea580c */
   --primary: oklch(0.65 0.21 41);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
@@ -97,7 +90,6 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  /* Orange stays the same in dark mode for visual consistency */
   --primary: oklch(0.65 0.21 41);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.269 0 0);
@@ -133,8 +125,6 @@
     @apply bg-background text-foreground;
   }
 
-  /* Subtle SVG noise overlay for warmth — sits behind all content, never
-     intercepts pointer events. Stays in both light and dark mode. */
   body::before {
     content: "";
     position: fixed;
@@ -147,12 +137,10 @@
 }
 
 @layer utilities {
-  /* Balanced text wrapping for headings */
   .text-balance {
     text-wrap: balance;
   }
 
-  /* Hide scrollbars on horizontal scroll containers (filter chips etc.) */
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -161,7 +149,6 @@
     display: none;
   }
 
-  /* Quick grid background — light grid lines for decorative sections */
   .bg-grid-pattern {
     background-image:
       linear-gradient(to right, rgba(0, 0, 0, 0.04) 1px, transparent 1px),

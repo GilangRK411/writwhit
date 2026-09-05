@@ -26,6 +26,11 @@ import { buildBookPath, buildChapterPath } from "@/lib/router";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError, type ChapterResponse, type ChapterStatus, type EditableBlock } from "@/types/api";
 import { ChapterView } from "@/components/chapter/chapter-view";
+import {
+  readChapterEditDraft,
+  patchChapterEditDraft,
+  clearChapterEditDraft,
+} from "@/lib/chapter-edit-storage";
 
 const SIBLING_PAGE_SIZE = 200;
 
@@ -130,11 +135,42 @@ export default function ChapterPage() {
   const [editSummary, setEditSummary] = useState("");
   const queryClient = useQueryClient();
 
+  const restoredRef = useRef<string | null>(null);
   useEffect(() => {
-    if (isEditingChapter && chapter) {
-      setEditTitle(chapter.title ?? "");
-      setEditSummary(chapter.summary ?? "");
+    if (!chapter?.id) return;
+    if (restoredRef.current === chapter.id) return;
+    restoredRef.current = chapter.id;
+    const draft = readChapterEditDraft(chapter.id);
+    if (!draft) return;
+    if (draft.mode === "chapter") {
+      setIsEditingChapter(true);
+      setEditTitle(draft.editTitle ?? chapter.title ?? "");
+      setEditSummary(draft.editSummary ?? chapter.summary ?? "");
     }
+  }, [chapter?.id, chapter?.title, chapter?.summary]);
+
+  useEffect(() => {
+    if (!chapter?.id) return;
+    if (!isEditingChapter) return;
+    patchChapterEditDraft(chapter.id, {
+      mode: "chapter",
+      editTitle,
+      editSummary,
+    });
+  }, [chapter?.id, isEditingChapter, editTitle, editSummary]);
+
+  const manualToggleRef = useRef(false);
+  const handleToggleEditChapter = useCallback(() => {
+    manualToggleRef.current = true;
+    setIsEditingChapter((v) => !v);
+  }, []);
+  useEffect(() => {
+    if (!isEditingChapter) return;
+    if (!manualToggleRef.current) return;
+    if (!chapter) return;
+    setEditTitle(chapter.title ?? "");
+    setEditSummary(chapter.summary ?? "");
+    manualToggleRef.current = false;
   }, [isEditingChapter, chapter]);
 
   // ── Cover backdrop opacity (localStorage-backed, all users) ──
@@ -176,16 +212,17 @@ export default function ChapterPage() {
       summary?: string | null;
     }) => updateChapter(chapter!.id, payload),
     onSuccess: () => {
+      clearChapterEditDraft(chapter!.id);
       queryClient.invalidateQueries({ queryKey: ["chapter", chapter!.id] });
       queryClient.invalidateQueries({ queryKey: ["chapters", chapter!.book_id] });
       toast.success("Chapter updated");
-      setIsEditingChapter(false);
+      window.location.reload();
     },
     onError: (err) => {
       const message =
         err instanceof ApiError
           ? err.code === 0
-            ? "Server not reachable, try again later."
+            ? "Backend not reachable. Make sure your Go backend is running."
             : err.message
           : "Failed to update chapter.";
       toast.error(message);
@@ -199,6 +236,7 @@ export default function ChapterPage() {
     if (editSummary !== (chapter.summary ?? "")) payload.summary = editSummary || null;
     if (Object.keys(payload).length === 0) {
       toast.info("No changes to save");
+      clearChapterEditDraft(chapter.id);
       setIsEditingChapter(false);
       return;
     }
@@ -297,6 +335,7 @@ export default function ChapterPage() {
     coverUploadMutation.isPending ||
     coverDeleteMutation.isPending;
 
+  // ── Chapter upvote (available to all authenticated users) ──
   const upvoteCountQuery = useQuery({
     queryKey: ["chapter-upvotes", chapterId],
     queryFn: () => getChapterUpvotes(chapterId),
@@ -352,6 +391,16 @@ export default function ChapterPage() {
 
   // ── Edit Content (paragraph editor) ──
   const [isEditingContent, setIsEditingContent] = useState(false);
+  const contentRestoredRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chapter?.id) return;
+    if (contentRestoredRef.current === chapter.id) return;
+    contentRestoredRef.current = chapter.id;
+    const draft = readChapterEditDraft(chapter.id);
+    if (draft?.mode === "content") {
+      setIsEditingContent(true);
+    }
+  }, [chapter?.id]);
 
   // ── Save paragraphs mutation ──
   const saveParagraphsMutation = useMutation({
@@ -392,14 +441,14 @@ export default function ChapterPage() {
       }
     },
     onSuccess: () => {
+      clearChapterEditDraft(chapter!.id);
       queryClient.invalidateQueries({
         queryKey: ["chapter-paragraphs", chapterId],
       });
       queryClient.invalidateQueries({ queryKey: ["chapter", chapterId] });
       queryClient.invalidateQueries({ queryKey: ["chapters", chapter!.book_id] });
       toast.success("Content saved");
-      setIsEditingContent(false);
-      setIsEditingChapter(false);
+      window.location.reload();
     },
     onError: (err) => {
       const message =
@@ -414,12 +463,17 @@ export default function ChapterPage() {
     },
   });
 
+  // ── Content dirty tracking + save handler ──
   const handleSaveContent = useCallback(() => {
   }, []);
 
   const handleCancelContent = useCallback(() => {
+    if (chapter?.id) {
+      clearChapterEditDraft(chapter.id);
+    }
     setIsEditingContent(false);
-  }, []);
+    setIsEditingChapter(false);
+  }, [chapter?.id]);
 
   // ── Image upload handler ──
   const handleImageUpload = useCallback(
@@ -553,9 +607,12 @@ export default function ChapterPage() {
       isDirty={isDirty}
       onEditTitleChange={setEditTitle}
       onEditSummaryChange={setEditSummary}
-      onToggleEdit={() => setIsEditingChapter((v) => !v)}
+      onToggleEdit={handleToggleEditChapter}
       onSaveChapter={handleSaveChapter}
-      onCancelEdit={() => setIsEditingChapter(false)}
+      onCancelEdit={() => {
+        if (chapter?.id) clearChapterEditDraft(chapter.id);
+        setIsEditingChapter(false);
+      }}
       // Status + delete
       onStatusChange={(s) => statusMutation.mutate(s)}
       onDelete={() => setDeleteDialogOpen(true)}
@@ -586,16 +643,21 @@ export default function ChapterPage() {
       createChapterPending={createChapterMutation.isPending}
       // Edit content (paragraph editor)
       isEditingContent={isEditingContent}
-      onToggleEditContent={() => setIsEditingContent((v) => !v)}
+      onToggleEditContent={() => {
+        if (chapter?.id && !isEditingContent) {
+          clearChapterEditDraft(chapter.id);
+        }
+        setIsEditingContent((v) => !v);
+      }}
       onSaveParagraphs={async (data) => {
         await saveParagraphsMutation.mutateAsync(data);
       }}
       onCancelContent={handleCancelContent}
+      onExitContent={handleCancelContent}
       onSaveContent={handleSaveContent}
       savingParagraphs={saveParagraphsMutation.isPending}
       onImageUpload={handleImageUpload}
-      onCoverUpload={(file) => coverUploadMutation.mutate(file)}
-      coverUploadPending={coverUploadMutation.isPending}
+      onCoverUploadFile={(file) => coverUploadMutation.mutate(file)}
     />
   );
 }

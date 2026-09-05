@@ -153,7 +153,7 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
         className="hover:-translate-y-0.5 transition-all"
         onClick={() =>
           toast.info(`${label} is coming soon`, {
-            description: "We're still wiring up the engagement backend. Check back shortly.",
+            description: "We're still wiring up the engagement system. Check back shortly.",
           })
         }
       >
