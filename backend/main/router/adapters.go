@@ -188,7 +188,9 @@ func (a *bookChapterCountAdapter) IncrementChapterCount(ctx context.Context, boo
 }
 
 // wordCountRecomputerAdapter recomputes the denormalised word_count on
-// chapter_statistics AND book_statistics after any paragraph mutation.
+// chapter_statistics AND book_statistics after any paragraph mutation. It
+// satisfies both paragraph.WordCountRecomputer and checkpoint.WordCountRecomputer
+// (structurally identical interfaces).
 //
 // RecomputeForChapter:
 //  1. Sum word_count across all non-deleted paragraphs in chapterID.
@@ -299,7 +301,7 @@ func (a *tagResolverAdapter) IncrementUseCount(ctx context.Context, id string, d
         return a.svc.IncrementUseCount(ctx, id, delta)
 }
 
-// chapterUpvoteAdjusterAdapter wraps chapterstatistics.Repository to satisfy
+// chapterUpvoteAdjusterAdapter wraps chapterstatistics.Repository to satisfy chapterupvote.UpvoteCountAdjuster. 
 type chapterUpvoteAdjusterAdapter struct {
         stats chapterstatistics.Repository
 }
@@ -435,14 +437,15 @@ func (a *paragraphSnapshotterAdapter) ReplaceAllParagraphs(ctx context.Context, 
                         return err
                 }
                 for _, p := range paras {
+                        sanitisedContent := utils.SanitizeHTML(p.Content)
                         newP := &paragraph.Paragraph{
                                 ID:        p.ID,
                                 ChapterID: chapterID,
-                                Content:   p.Content,
+                                Content:   sanitisedContent,
                                 MediaURL:  p.MediaURL,
                                 Type:      p.Type,
                                 Order:     p.Order,
-                                WordCount: p.WordCount,
+                                WordCount: utils.CountWords(sanitisedContent),
                         }
                         if err := tx.Create(newP).Error; err != nil {
                                 return err
@@ -469,7 +472,9 @@ func (a *statisticsFetcherAdapter) GetByBookIDs(ctx context.Context, bookIDs []s
 }
 
 // chapterStatisticsFetcherAdapter wraps chapterstatistics.Repository to
-// satisfy chapter.StatisticsFetcher.
+// satisfy chapter.StatisticsFetcher. GetByChapterID uses GetOrCreate so a
+// missing statistics row (chapter with no engagement yet) returns a zero-
+// value row instead of ErrNotFound — callers merge without a nil check.
 type chapterStatisticsFetcherAdapter struct {
         stats chapterstatistics.Repository
 }
@@ -509,6 +514,8 @@ func (a *commentUserResolverAdapter) GetByID(ctx context.Context, userID string)
         }, nil
 }
 
+// Compile-time guards: the adapter satisfies the UserResolver interface
+// declared by every comment service.
 var (
         _ bookcomment.UserResolver      = (*commentUserResolverAdapter)(nil)
         _ chaptercomment.UserResolver   = (*commentUserResolverAdapter)(nil)

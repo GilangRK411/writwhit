@@ -13,7 +13,6 @@ import (
         "errors"
         "io"
         "net/http"
-        "strings"
 
         "go.uber.org/zap"
 
@@ -32,6 +31,10 @@ type ChapterAuthorResolver interface {
 
 // WordCountRecomputer recomputes the denormalised word_count on
 // chapter_statistics AND book_statistics after any paragraph mutation.
+// The recomputation queries the paragraphs table for the true SUM so the
+// counters stay consistent even when paragraphs are created / updated /
+// deleted / bulk-inserted / checkpoint-restored. When nil, the counters are
+// not refreshed (the paragraph row itself still carries its own word_count).
 type WordCountRecomputer interface {
         RecomputeForChapter(ctx context.Context, chapterID string) error
 }
@@ -74,7 +77,6 @@ func (s *Service) CreateMediaParagraph(ctx context.Context, authorID, chapterID 
         if err := s.checkAuthor(ctx, chapterID, authorID); err != nil {
                 return dto.ParagraphResponse{}, err
         }
-        // Create the paragraph row first so we have a stable ID for the public ID.
         p := &Paragraph{
                 ChapterID: chapterID,
                 Content:   "",
@@ -86,7 +88,6 @@ func (s *Service) CreateMediaParagraph(ctx context.Context, authorID, chapterID 
         if err := s.repo.Create(ctx, p); err != nil {
                 return dto.ParagraphResponse{}, err
         }
-        // Upload to Cloudinary; rollback the paragraph row if upload fails.
         url, err := s.storage.Upload(ctx, reader, storage.ParagraphMediaPublicID(p.ID))
         if err != nil {
                 _ = s.repo.Delete(ctx, p.ID)
@@ -138,10 +139,10 @@ func (s *Service) Create(ctx context.Context, authorID string, req dto.CreatePar
         }
         p := &Paragraph{
                 ChapterID: req.ChapterID,
-                Content:   req.Content,
+                Content:   utils.SanitizeHTML(req.Content),
                 Type:      validOrDefaultType(req.Type),
                 Order:     req.Order,
-                WordCount: countWords(req.Content),
+                WordCount: countWords(utils.SanitizeHTML(req.Content)),
         }
         if err := s.repo.Create(ctx, p); err != nil {
                 return dto.ParagraphResponse{}, err
@@ -167,15 +168,13 @@ func (s *Service) BulkCreate(ctx context.Context, authorID, chapterID string, re
         }
         ps := make([]*Paragraph, 0, len(reqs))
         for _, req := range reqs {
-                // Override ChapterID with the path param to keep the request body
-                // minimal (client doesn't have to repeat the chapter id).
                 req.ChapterID = chapterID
                 ps = append(ps, &Paragraph{
                         ChapterID: chapterID,
-                        Content:   req.Content,
+                        Content:   utils.SanitizeHTML(req.Content),
                         Type:      validOrDefaultType(req.Type),
                         Order:     req.Order,
-                        WordCount: countWords(req.Content),
+                        WordCount: countWords(utils.SanitizeHTML(req.Content)),
                 })
         }
         if err := s.repo.CreateBatch(ctx, ps); err != nil {
@@ -230,7 +229,7 @@ func (s *Service) Update(ctx context.Context, authorID, id string, req dto.Updat
                 return dto.ParagraphResponse{}, err
         }
         if req.Content != nil {
-                p.Content = *req.Content
+                p.Content = utils.SanitizeHTML(*req.Content)
                 p.WordCount = countWords(p.Content)
         }
         if req.Order != nil {
@@ -308,11 +307,11 @@ func (s *Service) chapterAuthorID(ctx context.Context, chapterID string) (string
         return authorID, nil
 }
 
-// countWords returns the word count for content. Splits on whitespace
-// (multiple consecutive spaces / tabs / newlines collapse) so empty content
-// returns 0 and a content with only whitespace also returns 0.
+// countWords returns the word count of the VISIBLE TEXT in the given HTML
+// content. The HTML is parsed via golang.org/x/net/html; tags + attributes
+// are not counted as words, and HTML entities are decoded before counting.
 func countWords(content string) int {
-        return len(strings.Fields(content))
+        return utils.CountWords(content)
 }
 
 // validOrDefaultType validates a paragraph type and falls back to
