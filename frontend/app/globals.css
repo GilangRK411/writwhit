@@ -173,4 +173,14 @@
       linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   }
+
+  [contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: rgb(212 212 216);
+    pointer-events: none;
+    cursor: text;
+  }
+  .dark [contenteditable][data-placeholder]:empty::before {
+    color: rgb(82 82 91);
+  }
 }

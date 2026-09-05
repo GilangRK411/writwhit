@@ -51,108 +51,53 @@ const TYPE_LABELS: Record<ParagraphType, string> = {
 // ─── Floating Mini Text Editor ──────────────────────────────────────────
 
 function MiniTextEditor({
-  target,
   onFormat,
 }: {
-  target: HTMLTextAreaElement | null;
   onFormat: (cmd: string, value?: string) => void;
 }) {
   const [textColor, setTextColor] = useState("#000000");
 
-  const exec = useCallback(
-    (cmd: string, value?: string) => {
-      onFormat(cmd, value);
-    },
-    [onFormat]
+  const btn = (icon: React.ReactNode, cmd: string, value: string | undefined, title: string) => (
+    <button
+      type="button"
+      onMouseDown={(e) => { e.preventDefault(); onFormat(cmd, value); }}
+      className="flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
+      title={title}
+    >
+      {icon}
+    </button>
   );
-
-  if (!target) return null;
 
   return (
     <div
       className="absolute -top-10 left-1/2 -translate-x-1/2 z-50 flex items-center gap-0.5 rounded-lg bg-zinc-900 dark:bg-zinc-800 px-1.5 py-1 shadow-xl ring-1 ring-zinc-700"
       style={{ pointerEvents: "auto" }}
     >
-      {/* Bold */}
-      <button
-        type="button"
-        onMouseDown={(e) => { e.preventDefault(); exec("bold"); }}
-        className="flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
-        title="Bold"
-      >
-        <Bold className="h-3.5 w-3.5" />
-      </button>
-      {/* Italic */}
-      <button
-        type="button"
-        onMouseDown={(e) => { e.preventDefault(); exec("italic"); }}
-        className="flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
-        title="Italic"
-      >
-        <Italic className="h-3.5 w-3.5" />
-      </button>
-      {/* Underline */}
-      <button
-        type="button"
-        onMouseDown={(e) => { e.preventDefault(); exec("underline"); }}
-        className="flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
-        title="Underline"
-      >
-        <Underline className="h-3.5 w-3.5" />
-      </button>
-
-      {/* Separator */}
+      {btn(<Bold className="h-3.5 w-3.5" />, "bold", undefined, "Bold")}
+      {btn(<Italic className="h-3.5 w-3.5" />, "italic", undefined, "Italic")}
+      {btn(<Underline className="h-3.5 w-3.5" />, "underline", undefined, "Underline")}
       <span className="w-px h-5 bg-zinc-700 mx-0.5" />
-
-      {/* Align left */}
-      <button
-        type="button"
-        onMouseDown={(e) => { e.preventDefault(); exec("align", "left"); }}
-        className="flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
-        title="Align left"
-      >
-        <AlignLeft className="h-3.5 w-3.5" />
-      </button>
-      {/* Align center */}
-      <button
-        type="button"
-        onMouseDown={(e) => { e.preventDefault(); exec("align", "center"); }}
-        className="flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
-        title="Align center"
-      >
-        <AlignCenter className="h-3.5 w-3.5" />
-      </button>
-      {/* Align right */}
-      <button
-        type="button"
-        onMouseDown={(e) => { e.preventDefault(); exec("align", "right"); }}
-        className="flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
-        title="Align right"
-      >
-        <AlignRight className="h-3.5 w-3.5" />
-      </button>
-
-      {/* Separator */}
+      {btn(<AlignLeft className="h-3.5 w-3.5" />, "justifyLeft", undefined, "Align left")}
+      {btn(<AlignCenter className="h-3.5 w-3.5" />, "justifyCenter", undefined, "Align center")}
+      {btn(<AlignRight className="h-3.5 w-3.5" />, "justifyRight", undefined, "Align right")}
       <span className="w-px h-5 bg-zinc-700 mx-0.5" />
-
-      {/* Text color */}
       <label
-        className="flex items-center gap-1 cursor-pointer w-7 h-7 rounded hover:bg-zinc-700 transition-colors justify-center"
+        className="relative flex items-center justify-center w-7 h-7 rounded cursor-pointer hover:bg-zinc-700 transition-colors"
         title="Text color"
       >
         <span className="text-zinc-300 text-xs font-semibold">A</span>
+        <span
+          className="absolute bottom-1 left-1/2 -translate-x-1/2 w-3 h-0.5 rounded-full pointer-events-none"
+          style={{ backgroundColor: textColor }}
+        />
         <input
           type="color"
           value={textColor}
           onChange={(e) => {
             setTextColor(e.target.value);
-            exec("color", e.target.value);
+            onFormat("foreColor", e.target.value);
           }}
-          className="absolute opacity-0 w-7 h-7 cursor-pointer"
-        />
-        <span
-          className="absolute bottom-1 left-1/2 -translate-x-1/2 w-3 h-0.5 rounded-full"
-          style={{ backgroundColor: textColor }}
+          className="absolute inset-0 opacity-0 cursor-pointer"
         />
       </label>
     </div>
@@ -174,18 +119,56 @@ export function ParagraphBlock({
   imageUploading,
   blockKey,
 }: ParagraphBlockProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editableRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isFocused, setIsFocused] = useState(false);
 
-  // ── Enter handler: create new block at end, focus it ──
+  // ── Set initial HTML content on mount (and when block.id changes) ──
+  useEffect(() => {
+    if (editableRef.current && block.content !== editableRef.current.innerHTML) {
+      editableRef.current.innerHTML = block.content || "";
+    }
+  }, [block.id]);
+
+  // ── Auto-focus new blocks ──
+  useEffect(() => {
+    if (block.isNew && block.content === "" && editableRef.current) {
+      editableRef.current.focus();
+    }
+  }, [block.isNew, block.content]);
+
+  // ── Auto-grow: adjust height on input ──
+  const autoGrow = useCallback(() => {
+    const el = editableRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+
+  // ── Handle input: sync HTML to parent state ──
+  const handleInput = useCallback(() => {
+    autoGrow();
+    if (editableRef.current) {
+      onContentChange(blockKey, editableRef.current.innerHTML);
+    }
+  }, [blockKey, onContentChange, autoGrow]);
+
+  // ── Handle keydown: Enter = new block, Shift+Enter = newline ──
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+        return;
+      }
+
       if (e.key === "Enter" && !e.shiftKey) {
-        const textarea = e.currentTarget;
-        const cursorPos = textarea.selectionStart;
-        const textLength = textarea.value.length;
-        if (cursorPos === textLength) {
+        const sel = window.getSelection();
+        if (!sel) return;
+        const range = sel.getRangeAt(0);
+        const atEnd = range.endContainer === editableRef.current?.lastChild
+          || (range.endOffset === editableRef.current?.textContent?.length
+            && range.endContainer.nodeType === Node.TEXT_NODE);
+
+        if (atEnd) {
           e.preventDefault();
           onEnterAtEnd(index);
         }
@@ -194,13 +177,14 @@ export function ParagraphBlock({
     [index, onEnterAtEnd]
   );
 
-  // ── Focus next block after Enter creates a new one ──
-  useEffect(() => {
-    // If this is a newly added block (empty content + focused), auto-focus.
-    if (block.isNew && block.content === "" && textareaRef.current) {
-      textareaRef.current.focus();
+  // ── Format handler: uses document.execCommand for rich text ──
+  const handleFormat = useCallback((cmd: string, value?: string) => {
+    editableRef.current?.focus();
+    document.execCommand(cmd, false, value);
+    if (editableRef.current) {
+      onContentChange(blockKey, editableRef.current.innerHTML);
     }
-  }, [block.isNew, block.content]);
+  }, [blockKey, onContentChange]);
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -211,53 +195,15 @@ export function ParagraphBlock({
     [index, onImageUpload]
   );
 
-  // ── Format handler: wraps selected text with HTML tags ──
-  const handleFormat = useCallback(
-    (cmd: string, value?: string) => {
-      const textarea = textareaRef.current;
-      if (!textarea) return;
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-      const selectedText = textarea.value.substring(start, end);
-      if (!selectedText) return;
-
-      let wrapped = selectedText;
-      switch (cmd) {
-        case "bold":
-          wrapped = `<strong>${selectedText}</strong>`;
-          break;
-        case "italic":
-          wrapped = `<em>${selectedText}</em>`;
-          break;
-        case "underline":
-          wrapped = `<u>${selectedText}</u>`;
-          break;
-        case "color":
-          wrapped = `<span style="color:${value}">${selectedText}</span>`;
-          break;
-        case "align":
-          wrapped = `<div style="text-align:${value}">${selectedText}</div>`;
-          break;
-      }
-
-      const newContent =
-        textarea.value.substring(0, start) + wrapped + textarea.value.substring(end);
-      onContentChange(blockKey, newContent);
-
-      // Restore cursor position after re-render
-      requestAnimationFrame(() => {
-        textarea.focus();
-        textarea.setSelectionRange(start + wrapped.length, start + wrapped.length);
-      });
-    },
-    [blockKey, onContentChange]
-  );
-
   const isImage = block.type === "image";
+
+  useEffect(() => {
+    autoGrow();
+  }, [autoGrow]);
 
   return (
     <div className="flex items-start gap-2 group relative">
-      {/* Left controls: type dropdown + order */}
+      {/* Left controls */}
       <div className="flex flex-col items-center gap-1 shrink-0 w-20 pt-1">
         <Select
           value={block.type}
@@ -281,12 +227,8 @@ export function ParagraphBlock({
 
       {/* Content area */}
       <div className="flex-1 min-w-0 relative">
-        {/* Floating mini editor — only on focused text blocks */}
         {isFocused && !isImage && (
-          <MiniTextEditor
-            target={textareaRef.current}
-            onFormat={handleFormat}
-          />
+          <MiniTextEditor onFormat={handleFormat} />
         )}
 
         {isImage ? (
@@ -320,22 +262,23 @@ export function ParagraphBlock({
             <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelect} className="hidden" aria-hidden />
           </div>
         ) : (
-          /* Textarea — borderless, underline only, larger */
-          <textarea
-            ref={textareaRef}
-            value={block.content}
-            onChange={(e) => onContentChange(blockKey, e.target.value)}
+          /* ContentEditable div. */
+          <div
+            ref={editableRef}
+            contentEditable
+            suppressContentEditableWarning
+            onInput={handleInput}
             onKeyDown={handleKeyDown}
-            onFocus={() => setIsFocused(true)}
+            onFocus={() => { setIsFocused(true); autoGrow(); }}
             onBlur={() => setIsFocused(false)}
-            rows={block.type === "scene_break" ? 1 : 4}
-            placeholder={`Write ${block.type}...`}
-            className="font-paragraph w-full resize-none text-base leading-[1.8] bg-transparent outline-none border-0 border-b border-transparent focus:border-zinc-300 dark:focus:border-zinc-600 transition-colors py-2 px-1 text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-300 dark:placeholder:text-zinc-600"
+            data-placeholder={`Write ${block.type}...`}
+            className="font-paragraph w-full min-h-[1.75rem] text-base leading-[1.8] bg-transparent outline-none border-0 border-b border-transparent focus:border-zinc-300 dark:focus:border-zinc-600 transition-colors py-2 px-1 text-zinc-800 dark:text-zinc-200 overflow-hidden"
+            style={{ wordBreak: "break-word" }}
           />
         )}
       </div>
 
-      {/* Right controls: move up/down */}
+      {/* Right controls */}
       <div className="flex flex-col gap-0.5 shrink-0 pt-1 opacity-0 group-hover:opacity-100 transition-opacity">
         <Button
           size="icon"

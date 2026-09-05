@@ -4,8 +4,6 @@ import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { Loader2, Check, X, Plus, AlertCircle, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { ParagraphBlock } from "@/components/chapter/paragraph-block";
 import type {
   EditableBlock,
@@ -211,19 +209,21 @@ export function ParagraphEditor({
   return (
     <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-6">
       {/* ── Cover image ── */}
-      <div className="relative">
+      <div className="relative flex justify-center">
         {chapter.cover_url ? (
-          <div className="relative rounded-xl overflow-hidden aspect-[3/1] max-h-48">
+          <div className="relative rounded-xl overflow-hidden aspect-[3/1] max-h-48 w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={chapter.cover_url}
               alt="Chapter cover"
               className="w-full h-full object-cover"
             />
+            {/* Bottom-center gradient overlay for button legibility */}
+            <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/50 to-transparent pointer-events-none" />
             <Button
               size="sm"
               variant="outline"
-              className="absolute top-2 right-2 h-7 text-xs bg-white/80 dark:bg-zinc-900/80 backdrop-blur-sm"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 h-8 px-3 text-xs bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-white/40 dark:border-zinc-700/60 text-zinc-800 dark:text-zinc-100 hover:bg-white dark:hover:bg-zinc-800 gap-1.5 shadow-md"
               onClick={() => coverFileRef.current?.click()}
               disabled={coverUploading}
             >
@@ -252,21 +252,22 @@ export function ParagraphEditor({
         />
       </div>
 
-      {/* ── Title (editable) ── */}
-      <Input
+      {/* Title (editable). */}
+      <input
+        type="text"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Chapter title"
-        className="text-2xl sm:text-3xl font-bold tracking-tight h-auto py-2 text-center border-0 border-b border-zinc-200 dark:border-zinc-800 rounded-none focus-visible:ring-0 focus-visible:border-orange-400 bg-transparent"
+        className="text-balance text-3xl sm:text-4xl font-bold tracking-tight text-center text-zinc-950 dark:text-zinc-50 w-full bg-transparent border-0 border-b border-zinc-200 dark:border-zinc-800 rounded-none focus:outline-none focus:border-orange-400 px-0 pt-1 pb-2 transition-colors"
       />
 
-      {/* ── Summary (editable) ── */}
-      <Textarea
+      {/* Summary (editable). */}
+      <textarea
         value={summary}
         onChange={(e) => setSummary(e.target.value)}
         placeholder="Chapter summary (optional)"
-        rows={2}
-        className="resize-none text-base text-zinc-600 dark:text-zinc-400 text-center border-0 border-b border-zinc-200 dark:border-zinc-800 rounded-none focus-visible:ring-0 focus-visible:border-orange-400 bg-transparent"
+        rows={1}
+        className="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed text-center max-w-2xl mx-auto w-full bg-transparent border-0 border-b border-zinc-200 dark:border-zinc-800 rounded-none focus:outline-none focus:border-orange-400 px-0 pt-1 pb-2 field-sizing-content resize-none transition-colors"
       />
 
       {/* ── Divider ── */}

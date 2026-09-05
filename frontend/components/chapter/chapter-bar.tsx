@@ -16,6 +16,8 @@ import {
   Moon,
   Sun,
   FileText,
+  ArrowLeft,
+  Settings,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
@@ -30,7 +32,7 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import type { ChapterStatus } from "@/types/api";
-import { ROUTES } from "@/lib/router";
+import { ROUTES, buildChapterPath } from "@/lib/router";
 
 interface ChapterAuthorBarProps {
   isAuthor: boolean;
@@ -61,6 +63,9 @@ interface ChapterAuthorBarProps {
   contentDirty?: boolean;
   readMode?: boolean;
   onToggleReadMode?: () => void;
+  chapterOrder?: number;
+  wordCount?: number;
+  chapterId?: string;
 }
 
 export function ChapterAuthorBar({
@@ -92,6 +97,9 @@ export function ChapterAuthorBar({
   contentDirty = false,
   readMode = false,
   onToggleReadMode,
+  chapterOrder,
+  wordCount,
+  chapterId,
 }: ChapterAuthorBarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -107,11 +115,91 @@ export function ChapterAuthorBar({
 
   return (
     <div className={`sticky z-40 bg-zinc-950 text-white border-b border-zinc-800 ${readMode || isEditingContent ? "top-0" : "top-16"}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-3">
+      <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 ${isEditingContent ? "h-16" : "h-12"}`}>
+        {/* ── Edit Content mode navbar ── */}
+        {isAuthor && isEditingContent ? (
+          <>
+            {/* Left side — back icon + chapter info (vertical) */}
+            <div className="flex items-center gap-3 min-w-0">
+              <a
+                href={chapterId ? buildChapterPath(chapterId) : ROUTES.HOME}
+                className="flex items-center justify-center h-9 w-9 rounded-md text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors shrink-0"
+                title="Back to chapter"
+                aria-label="Back to chapter"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </a>
+              <div className="flex flex-col leading-tight min-w-0">
+                <span className="text-sm font-semibold text-white truncate">
+                  Chapter {chapterOrder ?? "—"}
+                </span>
+                <span className="text-xs text-zinc-400 tabular-nums truncate">
+                  {typeof wordCount === "number" && wordCount >= 0
+                    ? `${wordCount.toLocaleString()} words`
+                    : "—"}
+                </span>
+              </div>
+            </div>
+
+            {/* Right side — Cancel + Save + Settings */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-zinc-300 hover:text-rose-400 hover:bg-rose-500/10 gap-1.5 h-9"
+                onClick={onCancelContent}
+                disabled={savingContent}
+                title="Cancel content edit"
+              >
+                <X className="h-4 w-4" />
+                <span className="text-xs hidden sm:inline">Cancel</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 gap-1.5 h-9"
+                onClick={onSaveContent}
+                disabled={!contentDirty || savingContent}
+                title="Save all content"
+              >
+                {savingContent ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Check className="h-4 w-4" />
+                )}
+                <span className="text-xs hidden sm:inline">Save</span>
+              </Button>
+              {/* Settings dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-zinc-300 hover:text-white hover:bg-zinc-800 h-9 w-9 p-0"
+                    title="Settings"
+                    aria-label="Settings"
+                  >
+                    <Settings className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider">
+                    Settings
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <div className="px-3 py-6 text-center">
+                    <p className="text-xs text-zinc-400">No settings yet</p>
+                  </div>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </>
+        ) : (
+        <>
         {/* Left side — reader actions (hidden in content edit mode) */}
         {!isEditingContent && (
         <div className="flex items-center gap-1">
-          {/* Upvote — toggle endpoint POST /chapters/:id/upvote. */}
+          {/* Upvote. */}
           {isAuthenticated ? (
             <Button
               size="sm"
@@ -157,7 +245,7 @@ export function ChapterAuthorBar({
             <Bookmark className="h-4 w-4" />
           </Button>
 
-          {/* Cover Opacity dropdown — available to ALL users. */}
+          {/* Cover Opacity dropdown */}
           {hasCover && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -235,50 +323,8 @@ export function ChapterAuthorBar({
         </div>
         )}
 
-        {/* ── Content edit mode: Save/Cancel in navbar ── */}
-        {isAuthor && isEditingContent ? (
-          <div className="flex items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-zinc-300 hover:text-rose-400 hover:bg-rose-500/10 gap-1.5"
-              onClick={onCancelContent}
-              disabled={savingContent}
-              title="Cancel content edit"
-            >
-              <X className="h-4 w-4" />
-              <span className="text-xs hidden sm:inline">Cancel</span>
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 gap-1.5"
-              onClick={onSaveContent}
-              disabled={!contentDirty || savingContent}
-              title="Save all content"
-            >
-              {savingContent ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4" />
-              )}
-              <span className="text-xs hidden sm:inline">Save</span>
-            </Button>
-            {/* Exit Content toggle */}
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 gap-1.5"
-              onClick={onToggleEditContent}
-              disabled={savingContent}
-              title="Exit Content Edit"
-              aria-pressed={isEditingContent}
-            >
-              <FileText className="h-4 w-4" />
-              <span className="text-xs hidden sm:inline">Exit Content</span>
-            </Button>
-          </div>
-        ) : isAuthor ? (
+        {/* Normal author actions (hidden when isEditingContent */}
+        {isAuthor ? (
           /* ── Normal author actions ── */
           <div className="flex items-center gap-1.5">
             {isEditing ? (
@@ -402,9 +448,11 @@ export function ChapterAuthorBar({
             </Button>
           </div>
         ) : null}
+        </>
+        )}
 
-        {/* Right side — Read Mode toggle + Theme toggle (non-author only). */}
-        {!isAuthor && (
+        {/* Right side. */}
+        {!isAuthor && !isEditingContent && (
           <div className="flex items-center gap-1">
             {/* Theme toggle — shown ONLY when Read Mode is active */}
             {readMode && (
