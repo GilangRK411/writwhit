@@ -144,7 +144,7 @@ export function ChapterAuthorBar({
               </div>
             </div>
 
-            {/* Right side — Cancel + Save + Settings */}
+            {/* Right side — Cancel + Save + Theme + Settings */}
             <div className="flex items-center gap-1.5 shrink-0">
               <Button
                 size="sm"
@@ -172,6 +172,26 @@ export function ChapterAuthorBar({
                 )}
                 <span className="text-xs hidden sm:inline">Save</span>
               </Button>
+              {/* Theme toggle — Light/Dark. */}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-zinc-300 hover:text-white hover:bg-zinc-800 h-9 w-9 p-0"
+                onClick={() => setTheme(isDark ? "light" : "dark")}
+                title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                aria-label="Toggle theme"
+              >
+                {mounted ? (
+                  isDark ? (
+                    <Sun className="h-4 w-4" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )
+                ) : (
+                  <Moon className="h-4 w-4 opacity-0" />
+                )}
+              </Button>
+
               {/* Settings dropdown */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
