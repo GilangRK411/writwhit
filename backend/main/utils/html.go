@@ -24,6 +24,7 @@
 package utils
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -37,11 +38,18 @@ var sanitizer *bluemonday.Policy
 
 func init() {
 	p := bluemonday.UGCPolicy()
-	p.AllowAttrs("style").OnElements(
-		"span", "p", "div", "b", "i", "u", "strong", "em",
-		"h1", "h2", "h3", "h4", "h5", "h6",
-		"blockquote", "pre", "code",
-	)
+
+	p.AllowStyles("text-align").
+		MatchingEnum("left", "center", "right", "justify").
+		OnElements("p", "div", "h1", "h2", "h3", "h4", "h5", "h6")
+
+	p.AllowStyles("color").
+		Matching(regexp.MustCompile(`(?i)^#([0-9a-f]{3}|[0-9a-f]{6})$|^rgb\([0-9]+,\s*[0-9]+,\s*[0-9]+\)$|^[a-z]+$`)).
+		OnElements(
+			"span", "p", "div", "b", "i", "u", "strong", "em",
+			"h1", "h2", "h3", "h4", "h5", "h6",
+			"blockquote", "pre", "code",
+		)
 	sanitizer = p
 }
 
