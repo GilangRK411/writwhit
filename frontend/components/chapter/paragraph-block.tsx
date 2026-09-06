@@ -23,6 +23,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { CustomColorPicker } from "@/components/chapter/custom-color-picker";
 import type { EditableBlock as EditableBlockType, ParagraphType } from "@/types/api";
 
 interface ParagraphBlockProps {
@@ -48,15 +54,185 @@ const TYPE_LABELS: Record<ParagraphType, string> = {
   image: "Image",
 };
 
-// ─── Floating Mini Text Editor ──────────────────────────────────────────
+// ─── Text Color Picker ───────────────────────────────────────────────────
 
+const TEXT_COLOR_STORAGE_KEY = "writwhit-recent-text-colors";
+const MAX_RECENT_COLORS = 8;
+
+/** Curated, readable color palette. */
+const CURATED_COLORS: { name: string; value: string }[] = [
+  { name: "Black", value: "#1a1a1a" },
+  { name: "Gray", value: "#737373" },
+  { name: "Red", value: "#dc2626" },
+  { name: "Orange", value: "#ea580c" },
+  { name: "Yellow", value: "#ca8a04" },
+  { name: "Green", value: "#16a34a" },
+  { name: "Teal", value: "#0d9488" },
+  { name: "Blue", value: "#2563eb" },
+  { name: "Purple", value: "#9333ea" },
+  { name: "Pink", value: "#db2777" },
+  { name: "Brown", value: "#92400e" },
+  { name: "White", value: "#ffffff" },
+];
+
+function loadRecentColors(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(TEXT_COLOR_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((c): c is string => typeof c === "string" && c.length > 0)
+      .slice(0, MAX_RECENT_COLORS);
+  } catch {
+    return [];
+  }
+}
+
+function persistRecentColor(color: string): string[] {
+  if (typeof window === "undefined") return loadRecentColors();
+  const current = loadRecentColors();
+  const normalized = color.trim().toLowerCase();
+  const next = [
+    color,
+    ...current.filter((c) => c.toLowerCase() !== normalized),
+  ].slice(0, MAX_RECENT_COLORS);
+  try {
+    window.localStorage.setItem(TEXT_COLOR_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+  }
+  return next;
+}
+
+function TextColorPopover({
+  onApply,
+}: {
+  onApply: (color: string, range: Range | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [customInput, setCustomInput] = useState("#ea580c");
+  const savedRange = useRef<Range | null>(null);
+
+  useEffect(() => {
+    if (open) setRecent(loadRecentColors());
+  }, [open]);
+
+  const captureSelection = useCallback(() => {
+    const sel =
+      typeof window !== "undefined" ? window.getSelection() : null;
+    if (sel && sel.rangeCount > 0) {
+      savedRange.current = sel.getRangeAt(0).cloneRange();
+    }
+  }, []);
+
+  const applyColor = useCallback(
+    (color: string) => {
+      onApply(color, savedRange.current);
+      setRecent(persistRecentColor(color));
+      setOpen(false);
+    },
+    [onApply]
+  );
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            captureSelection();
+          }}
+          className="relative flex items-center justify-center w-7 h-7 rounded text-zinc-300 hover:text-white hover:bg-zinc-700 transition-colors"
+          title="Text color"
+          aria-label="Text color"
+        >
+          <span className="text-xs font-semibold">A</span>
+          <span
+            className="absolute bottom-1 left-1/2 -translate-x-1/2 w-3 h-0.5 rounded-full pointer-events-none"
+            style={{ backgroundColor: customInput }}
+          />
+        </button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        side="bottom"
+        align="center"
+        sideOffset={6}
+        className="w-64 p-3 rounded-lg"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        <div className="flex flex-col gap-3">
+          {/* ── Curated colors ── */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Colors
+            </span>
+            <div className="grid grid-cols-6 gap-1.5">
+              {CURATED_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  title={c.name}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyColor(c.value)}
+                  className="h-6 w-6 rounded-md border border-zinc-200 dark:border-zinc-700 hover:scale-110 hover:ring-2 hover:ring-zinc-400 transition-transform"
+                  style={{ backgroundColor: c.value }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* ── Custom color picker (fully custom HSV picker) ── */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Custom
+            </span>
+            <CustomColorPicker
+              color={customInput}
+              onChange={(hex) => setCustomInput(hex)}
+              onCommit={(hex) => applyColor(hex)}
+            />
+          </div>
+
+          {/* ── Recent colors ── */}
+          {recent.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Recent
+              </span>
+              <div className="grid grid-cols-8 gap-1.5">
+                {recent.map((c, i) => (
+                  <button
+                    key={`${c}-${i}`}
+                    type="button"
+                    title={c}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyColor(c)}
+                    className="h-5 w-5 rounded-md border border-zinc-200 dark:border-zinc-700 hover:scale-110 transition-transform"
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// ─── Floating Mini Text Editor ──────────────────────────────────────────
 function MiniTextEditor({
   onFormat,
+  onApplyColor,
 }: {
   onFormat: (cmd: string, value?: string) => void;
+  onApplyColor: (color: string, range: Range | null) => void;
 }) {
-  const [textColor, setTextColor] = useState("#000000");
-
   const btn = (icon: React.ReactNode, cmd: string, value: string | undefined, title: string) => (
     <button
       type="button"
@@ -81,25 +257,7 @@ function MiniTextEditor({
       {btn(<AlignCenter className="h-3.5 w-3.5" />, "justifyCenter", undefined, "Align center")}
       {btn(<AlignRight className="h-3.5 w-3.5" />, "justifyRight", undefined, "Align right")}
       <span className="w-px h-5 bg-zinc-700 mx-0.5" />
-      <label
-        className="relative flex items-center justify-center w-7 h-7 rounded cursor-pointer hover:bg-zinc-700 transition-colors"
-        title="Text color"
-      >
-        <span className="text-zinc-300 text-xs font-semibold">A</span>
-        <span
-          className="absolute bottom-1 left-1/2 -translate-x-1/2 w-3 h-0.5 rounded-full pointer-events-none"
-          style={{ backgroundColor: textColor }}
-        />
-        <input
-          type="color"
-          value={textColor}
-          onChange={(e) => {
-            setTextColor(e.target.value);
-            onFormat("foreColor", e.target.value);
-          }}
-          className="absolute inset-0 opacity-0 cursor-pointer"
-        />
-      </label>
+      <TextColorPopover onApply={onApplyColor} />
     </div>
   );
 }
@@ -186,6 +344,31 @@ export function ParagraphBlock({
     }
   }, [blockKey, onContentChange]);
 
+  // ── Apply text color: focus → restore selection → execCommand ──
+  const applyTextColor = useCallback(
+    (color: string, range: Range | null) => {
+      const el = editableRef.current;
+      if (!el) {
+        document.execCommand("foreColor", false, color);
+        return;
+      }
+      el.focus();
+      const sel =
+        typeof window !== "undefined" ? window.getSelection() : null;
+      if (range && sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      try {
+        document.execCommand("styleWithCSS", false, "true");
+      } catch {
+      }
+      document.execCommand("foreColor", false, color);
+      onContentChange(blockKey, el.innerHTML);
+    },
+    [blockKey, onContentChange]
+  );
+
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -228,7 +411,10 @@ export function ParagraphBlock({
       {/* Content area */}
       <div className="flex-1 min-w-0 relative">
         {isFocused && !isImage && (
-          <MiniTextEditor onFormat={handleFormat} />
+          <MiniTextEditor
+            onFormat={handleFormat}
+            onApplyColor={applyTextColor}
+          />
         )}
 
         {isImage ? (
