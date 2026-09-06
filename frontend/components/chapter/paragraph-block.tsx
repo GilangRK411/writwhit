@@ -483,11 +483,17 @@ export function ParagraphBlock({
         )}
 
         {isImage ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 items-center">
             {block.content ? (
-              <div className="relative rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-800 max-w-md">
+              <div className="relative rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-800 w-full max-w-md mx-auto">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={block.content} alt="Paragraph image" className="w-full h-auto" />
+                {/* Pending-upload badge. */}
+                {block.content.startsWith("blob:") && (
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-300/50 dark:border-amber-600/50">
+                    Preview — uploads on Save
+                  </span>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
@@ -504,7 +510,7 @@ export function ParagraphBlock({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={imageUploading}
-                className="flex flex-col items-center justify-center gap-2 w-full py-8 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 hover:text-orange-500 hover:border-orange-300 transition-colors"
+                className="flex flex-col items-center justify-center gap-2 w-full max-w-md py-8 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 hover:text-orange-500 hover:border-orange-300 transition-colors"
               >
                 {imageUploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <ImageIcon className="h-6 w-6" />}
                 <span className="text-xs">Upload image</span>

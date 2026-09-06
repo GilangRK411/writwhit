@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
-import { Loader2, Check, X, Plus, AlertCircle, Upload } from "lucide-react";
+import { Loader2, Check, X, Plus, AlertCircle, Upload, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ParagraphBlock } from "@/components/chapter/paragraph-block";
@@ -35,9 +35,12 @@ interface ParagraphEditorProps {
   ) => Promise<string>;
   onCoverUpload: (file: File) => void;
   coverUploading: boolean;
+  onCoverDelete?: () => void;
+  coverDeleting?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSaveReady?: (handler: () => void) => void;
   onCancelReady?: (cancel: () => void) => void;
+  onWordCountChange?: (count: number) => void;
 }
 
 function toEditableBlocks(paragraphs: ParagraphResponse[]): EditableBlock[] {
@@ -64,9 +67,12 @@ export function ParagraphEditor({
   onImageUpload,
   onCoverUpload,
   coverUploading,
+  onCoverDelete,
+  coverDeleting,
   onDirtyChange,
   onSaveReady,
   onCancelReady,
+  onWordCountChange,
 }: ParagraphEditorProps) {
   const draft = useMemo(
     () => readChapterEditDraft(chapter.id),
@@ -93,6 +99,26 @@ export function ParagraphEditor({
   const [imageUploading, setImageUploading] = useState(false);
   const coverFileRef = useRef<HTMLInputElement>(null);
   const newBlockFocusRef = useRef<number | null>(null);
+
+  // ── Live word count ──
+  const liveWordCount = useMemo(() => {
+    return blocks.reduce((sum, b) => {
+      if (b.isDeleted) return sum;
+      if (b.type === "image") return sum;
+      const text = b.content
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")  
+        .replace(/&[a-z]+;/gi, " ")
+        .trim();
+      if (!text) return sum;
+      const words = text.split(/\s+/).filter(Boolean);
+      return sum + words.length;
+    }, 0);
+  }, [blocks]);
+
+  useEffect(() => {
+    onWordCountChange?.(liveWordCount);
+  }, [liveWordCount, onWordCountChange]);
 
   // ── Autosave: debounce writes to localStorage.
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -133,6 +159,12 @@ export function ParagraphEditor({
       prev.map((b) => {
         const blockKey = b.id ?? `temp-${prev.indexOf(b) + 1}`;
         if (blockKey !== key) return b;
+        if (type === "image" && b.type !== "image") {
+          return { ...b, type, content: "", isDirty: true };
+        }
+        if (type !== "image" && b.type === "image") {
+          return { ...b, type, content: "", isDirty: true };
+        }
         return { ...b, type, isDirty: true };
       })
     );
@@ -195,28 +227,21 @@ export function ParagraphEditor({
   }, [addNewBlock, blocks.length]);
 
   // ── Image upload ──
+  const pendingImageFiles = useRef<Map<string, { file: File; previewUrl: string }>>(new Map());
+
   const handleImageUpload = useCallback(
     async (index: number, file: File) => {
-      setImageUploading(true);
-      try {
-        const imageUrl = await onImageUpload(
-          chapter.id,
-          file,
-          blocks[index].order,
-          blocks[index].id
-        );
-        const blockKey = blocks[index].id ?? `temp-${index + 1}`;
-        handleContentChange(blockKey, imageUrl);
-        handleTypeChange(blockKey, "image");
-        toast.success("Image uploaded");
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to upload image.";
-        toast.error(message);
-      } finally {
-        setImageUploading(false);
+      const blockKey = blocks[index].id ?? `temp-${index + 1}`;
+      const prevPending = pendingImageFiles.current.get(blockKey);
+      if (prevPending) {
+        URL.revokeObjectURL(prevPending.previewUrl);
       }
+      const previewUrl = URL.createObjectURL(file);
+      pendingImageFiles.current.set(blockKey, { file, previewUrl });
+      handleContentChange(blockKey, previewUrl);
+      handleTypeChange(blockKey, "image");
     },
-    [chapter.id, blocks, onImageUpload, handleContentChange, handleTypeChange]
+    [blocks, handleContentChange, handleTypeChange]
   );
 
   // ── Cover upload ──
@@ -231,9 +256,48 @@ export function ParagraphEditor({
 
   // ── Save ──
   const handleSave = useCallback(async () => {
-    const finalBlocks = blocks.map((b, i) => ({ ...b, order: i + 1 }));
+    let finalBlocks = blocks.map((b, i) => ({ ...b, order: i + 1 }));
+
+    // Upload any pending image files (blocks whose content is a blob: URL).
+    const uploadPromises: Promise<void>[] = [];
+    for (let i = 0; i < finalBlocks.length; i++) {
+      const block = finalBlocks[i];
+      const blockKey = block.id ?? `temp-${i + 1}`;
+      const pending = pendingImageFiles.current.get(blockKey);
+      if (pending && block.type === "image") {
+        uploadPromises.push(
+          (async () => {
+            try {
+              const imageUrl = await onImageUpload(
+                chapter.id,
+                pending.file,
+                block.order,
+                block.id
+              );
+              URL.revokeObjectURL(pending.previewUrl);
+              finalBlocks[i] = { ...block, content: imageUrl };
+              pendingImageFiles.current.delete(blockKey);
+            } catch (err) {
+              const message = err instanceof Error ? err.message : "Failed to upload image.";
+              toast.error(message);
+              throw err;
+            }
+          })()
+        );
+      }
+    }
+
+    if (uploadPromises.length > 0) {
+      setImageUploading(true);
+      try {
+        await Promise.all(uploadPromises);
+      } finally {
+        setImageUploading(false);
+      }
+    }
+
     await onSave({ title: title.trim(), summary: summary.trim(), blocks: finalBlocks });
-  }, [blocks, title, summary, onSave]);
+  }, [blocks, title, summary, onSave, chapter.id, onImageUpload]);
 
   // ── Dirty check ──
   const titleChanged = title !== (chapter.title ?? "");
@@ -244,18 +308,18 @@ export function ParagraphEditor({
     onDirtyChange?.(hasDirty);
   }, [hasDirty, onDirtyChange]);
   useEffect(() => {
-    const handler = () => {
-      const finalBlocks = blocks.map((b, i) => ({ ...b, order: i + 1 }));
-      onSave({ title: title.trim(), summary: summary.trim(), blocks: finalBlocks });
-    };
-    onSaveReady?.(handler);
-  }, [blocks, title, summary, onSave, onSaveReady]);
+    onSaveReady?.(handleSave);
+  }, [handleSave, onSaveReady]);
   useEffect(() => {
     onCancelReady?.(() => {
       cancelledRef.current = true;
       if (autosaveTimerRef.current) {
         clearTimeout(autosaveTimerRef.current);
       }
+      pendingImageFiles.current.forEach((pending) => {
+        URL.revokeObjectURL(pending.previewUrl);
+      });
+      pendingImageFiles.current.clear();
     });
   }, [onCancelReady]);
 
@@ -265,25 +329,38 @@ export function ParagraphEditor({
       {/* ── Cover image ── */}
       <div className="relative flex justify-center">
         {chapter.cover_url ? (
-          <div className="relative rounded-xl overflow-hidden aspect-[3/1] max-h-48 w-full">
+          <div className="group relative rounded-xl overflow-hidden aspect-[3/1] max-h-48 w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={chapter.cover_url}
               alt="Chapter cover"
               className="w-full h-full object-cover"
             />
-            {/* Bottom-center gradient overlay for button legibility */}
-            <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/50 to-transparent pointer-events-none" />
-            <Button
-              size="sm"
-              variant="outline"
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 h-8 px-3 text-xs bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-white/40 dark:border-zinc-700/60 text-zinc-800 dark:text-zinc-100 hover:bg-white dark:hover:bg-zinc-800 gap-1.5 shadow-md"
-              onClick={() => coverFileRef.current?.click()}
-              disabled={coverUploading}
-            >
-              {coverUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
-              Replace Cover
-            </Button>
+            {/* Dark overlay on hover for button legibility */}
+            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+            {/* Centered button stack — appears on hover */}
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 px-3 text-xs bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-white/40 dark:border-zinc-700/60 text-zinc-800 dark:text-zinc-100 hover:bg-white dark:hover:bg-zinc-800 gap-1.5 shadow-md"
+                onClick={() => coverFileRef.current?.click()}
+                disabled={coverUploading || coverDeleting}
+              >
+                {coverUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                Replace Cover
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 px-3 text-xs bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-rose-300/60 dark:border-rose-700/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-400 dark:hover:border-rose-600 gap-1.5 shadow-md"
+                onClick={() => onCoverDelete?.()}
+                disabled={coverUploading || coverDeleting}
+              >
+                {coverDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                Remove Cover
+              </Button>
+            </div>
           </div>
         ) : (
           <button
@@ -351,7 +428,7 @@ export function ParagraphEditor({
         <div className="flex flex-col gap-2">
           {blocks.map((block, index) => (
             <ParagraphBlock
-              key={block.id ?? `temp-${index + 1}`}
+              key={`${block.type}-${block.id ?? `temp-${index + 1}`}`}
               block={block}
               index={index}
               totalBlocks={blocks.length}

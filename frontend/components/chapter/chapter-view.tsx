@@ -133,7 +133,6 @@ interface ChapterViewProps {
 }
 
 // ─── Skeleton + Error (presentational sub-components) ──────────────────
-
 function ChapterViewSkeleton() {
   return (
     <>
@@ -257,6 +256,7 @@ export function ChapterView({
   const cancelAutosaveRef = useRef<(() => void) | null>(null);
   const [contentDirty, setContentDirty] = useState(false);
   const [readMode, setReadMode] = useState(false);
+  const [liveWordCount, setLiveWordCount] = useState(0);
 
   // ── Loading state ──
   if (isLoading) {
@@ -333,7 +333,7 @@ export function ChapterView({
         readMode={readMode}
         onToggleReadMode={() => setReadMode((v) => !v)}
         chapterOrder={chapter.order}
-        wordCount={chapter.word_count ?? 0}
+        wordCount={isEditingContent ? liveWordCount : (chapter.word_count ?? 0)}
         chapterId={chapter.id}
       />
 
@@ -364,11 +364,14 @@ export function ChapterView({
             onImageUpload={onImageUpload}
             onCoverUpload={onCoverUploadFile}
             coverUploading={coverUploadPending}
+            onCoverDelete={onCoverDelete}
+            coverDeleting={coverDeletePending}
             onDirtyChange={(dirty) => {
               setContentDirty(dirty);
             }}
             onSaveReady={(handler) => { saveContentHandlerRef.current = handler; }}
             onCancelReady={(cancel) => { cancelAutosaveRef.current = cancel; }}
+            onWordCountChange={setLiveWordCount}
           />
         ) : (
           /* ── Normal layout ── */
