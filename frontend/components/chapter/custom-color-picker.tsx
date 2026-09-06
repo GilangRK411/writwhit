@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
 
 // ─── Color math utilities (hex ↔ rgb ↔ hsv) ──────────────────────────────
+
 interface RGB { r: number; g: number; b: number; }
 interface HSV { h: number; s: number; v: number; }
 
@@ -65,17 +67,68 @@ function hsvToRgb(h: number, s: number, v: number): RGB {
   return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
 }
 
+// ─── Saved color slots ────────────────────
+export const NUM_SAVED_SLOTS = 6;
+export const DEFAULT_SAVED_COLORS: string[] = Array(NUM_SAVED_SLOTS).fill("#ffffff");
+
+// ─── Saved Slots UI component ─────────────────────────────────────────────
+interface SavedSlotsProps {
+  slots: string[];
+  selectedIndex: number | null;
+  onSelect: (index: number) => void;
+  onApply: (index: number) => void;
+}
+
+export function SavedSlots({
+  slots,
+  selectedIndex,
+  onSelect,
+  onApply,
+}: SavedSlotsProps) {
+  return (
+    <div className="flex flex-col gap-1.5 mt-1">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        Saved
+      </span>
+      <div className="grid grid-cols-6 gap-1.5">
+        {slots.map((c, i) => {
+          const isSelected = i === selectedIndex;
+          return (
+            <button
+              key={i}
+              type="button"
+              title={`${c}${isSelected ? " (selected)" : " — click to select, double-click to apply"}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onSelect(i)}
+              onDoubleClick={() => onApply(i)}
+              className={`h-6 w-6 rounded-md border transition-transform hover:scale-110 ${
+                isSelected
+                  ? "border-emerald-500 ring-2 ring-emerald-500/40"
+                  : "border-zinc-200 dark:border-zinc-700 hover:ring-2 hover:ring-zinc-400"
+              }`}
+              style={{ backgroundColor: c }}
+              aria-label={`Saved color slot ${i + 1}: ${c}${isSelected ? " (selected)" : ""}`}
+              aria-pressed={isSelected}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── Custom Color Picker (HSV) ────────────────────────────────────────────
+
 interface CustomColorPickerProps {
   color: string;
   onChange: (hex: string) => void;
-  onCommit: (hex: string) => void;
+  onApply: (hex: string) => void;
 }
 
 export function CustomColorPicker({
   color,
   onChange,
-  onCommit,
+  onApply,
 }: CustomColorPickerProps) {
   const initial = hexToRgb(color) ?? { r: 234, g: 88, b: 12 };
   const [hsv, setHsv] = useState<HSV>(() =>
@@ -92,16 +145,15 @@ export function CustomColorPicker({
       setHexInput(color);
     }
   }, [color]);
-  const emit = useCallback(
-    (next: HSV, commit: boolean) => {
+  const update = useCallback(
+    (next: HSV) => {
       const { r, g, b } = hsvToRgb(next.h, next.s, next.v);
       const hex = rgbToHex(r, g, b);
       setHsv(next);
       setHexInput(hex);
       onChange(hex);
-      if (commit) onCommit(hex);
     },
-    [onChange, onCommit]
+    [onChange]
   );
 
   // ── SV (saturation/value) panel ──
@@ -123,19 +175,19 @@ export function CustomColorPicker({
     e.preventDefault();
     dragging.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
-    emit(computeSv(e.clientX, e.clientY), false);
+    update(computeSv(e.clientX, e.clientY));
   };
   const onSvPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
     e.preventDefault();
-    emit(computeSv(e.clientX, e.clientY), false);
+    update(computeSv(e.clientX, e.clientY));
   };
   const onSvPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
     e.preventDefault();
     dragging.current = false;
     e.currentTarget.releasePointerCapture(e.pointerId);
-    emit(computeSv(e.clientX, e.clientY), true);
+    update(computeSv(e.clientX, e.clientY));
   };
 
   // ── Hue slider ──
@@ -156,19 +208,19 @@ export function CustomColorPicker({
     e.preventDefault();
     dragging.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
-    emit(computeHue(e.clientX), false);
+    update(computeHue(e.clientX));
   };
   const onHuePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
     e.preventDefault();
-    emit(computeHue(e.clientX), false);
+    update(computeHue(e.clientX));
   };
   const onHuePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
     e.preventDefault();
     dragging.current = false;
     e.currentTarget.releasePointerCapture(e.pointerId);
-    emit(computeHue(e.clientX), true);
+    update(computeHue(e.clientX));
   };
 
   // ── HEX text input ──
@@ -177,7 +229,7 @@ export function CustomColorPicker({
       e.preventDefault();
       const rgb = hexToRgb(hexInput);
       if (rgb) {
-        emit(rgbToHsv(rgb.r, rgb.g, rgb.b), true);
+        update(rgbToHsv(rgb.r, rgb.g, rgb.b));
       }
     }
   };
@@ -242,7 +294,7 @@ export function CustomColorPicker({
         />
       </div>
 
-      {/* HEX input + live preview swatch */}
+      {/* HEX input + live preview swatch + Apply (✓) button */}
       <div className="flex items-center gap-2">
         <div
           className="h-8 w-8 shrink-0 rounded-md border border-zinc-200 dark:border-zinc-700"
@@ -262,6 +314,17 @@ export function CustomColorPicker({
           spellCheck={false}
           autoComplete="off"
         />
+        {/* Apply. */}
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onApply(currentHex)}
+          className="flex items-center justify-center h-8 w-8 shrink-0 rounded-md bg-emerald-500 text-white hover:bg-emerald-600 transition-colors"
+          title="Apply & save to selected slot"
+          aria-label="Apply color"
+        >
+          <Check className="h-4 w-4" />
+        </button>
       </div>
     </div>
   );

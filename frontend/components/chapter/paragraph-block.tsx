@@ -28,7 +28,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { CustomColorPicker } from "@/components/chapter/custom-color-picker";
+import {
+  CustomColorPicker,
+  SavedSlots,
+  DEFAULT_SAVED_COLORS,
+  NUM_SAVED_SLOTS,
+} from "@/components/chapter/custom-color-picker";
 import type { EditableBlock as EditableBlockType, ParagraphType } from "@/types/api";
 
 interface ParagraphBlockProps {
@@ -55,11 +60,10 @@ const TYPE_LABELS: Record<ParagraphType, string> = {
 };
 
 // ─── Text Color Picker ───────────────────────────────────────────────────
-
 const TEXT_COLOR_STORAGE_KEY = "writwhit-recent-text-colors";
 const MAX_RECENT_COLORS = 8;
+const SAVED_TEXT_COLOR_STORAGE_KEY = "writwhit-saved-text-colors";
 
-/** Curated, readable color palette. */
 const CURATED_COLORS: { name: string; value: string }[] = [
   { name: "Black", value: "#1a1a1a" },
   { name: "Gray", value: "#737373" },
@@ -105,6 +109,38 @@ function persistRecentColor(color: string): string[] {
   return next;
 }
 
+function loadSavedSlots(): string[] {
+  if (typeof window === "undefined") return [...DEFAULT_SAVED_COLORS];
+  try {
+    const raw = window.localStorage.getItem(SAVED_TEXT_COLOR_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_SAVED_COLORS];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_SAVED_COLORS];
+    const slots = [...DEFAULT_SAVED_COLORS];
+    for (let i = 0; i < Math.min(parsed.length, NUM_SAVED_SLOTS); i++) {
+      const v = parsed[i];
+      if (typeof v === "string" && v.length > 0) slots[i] = v;
+    }
+    return slots;
+  } catch {
+    return [...DEFAULT_SAVED_COLORS];
+  }
+}
+
+function persistSavedSlot(index: number, color: string): string[] {
+  const current = loadSavedSlots();
+  if (index < 0 || index >= NUM_SAVED_SLOTS) return current;
+  const next = [...current];
+  next[index] = color;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(SAVED_TEXT_COLOR_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+    }
+  }
+  return next;
+}
+
 function TextColorPopover({
   onApply,
 }: {
@@ -112,11 +148,16 @@ function TextColorPopover({
 }) {
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string[]>(() => [...DEFAULT_SAVED_COLORS]);
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [customInput, setCustomInput] = useState("#ea580c");
   const savedRange = useRef<Range | null>(null);
 
   useEffect(() => {
-    if (open) setRecent(loadRecentColors());
+    if (open) {
+      setRecent(loadRecentColors());
+      setSaved(loadSavedSlots());
+    }
   }, [open]);
 
   const captureSelection = useCallback(() => {
@@ -135,6 +176,18 @@ function TextColorPopover({
     },
     [onApply]
   );
+  const saveToSelectedSlot = useCallback((color: string) => {
+    const slotIndex = selectedSlot ?? 0;
+    setSaved(persistSavedSlot(slotIndex, color));
+  }, [selectedSlot]);
+  const handleSelectSlot = useCallback((index: number) => {
+    setSelectedSlot(index);
+    setCustomInput(saved[index] ?? "#ffffff");
+  }, [saved]);
+  const handleApplySlot = useCallback((index: number) => {
+    const color = saved[index];
+    if (color) applyColor(color);
+  }, [saved, applyColor]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -142,6 +195,7 @@ function TextColorPopover({
         <button
           type="button"
           onMouseDown={(e) => {
+            // Prevent the contentEditable from losing focus/selection.
             e.preventDefault();
             captureSelection();
           }}
@@ -194,7 +248,18 @@ function TextColorPopover({
             <CustomColorPicker
               color={customInput}
               onChange={(hex) => setCustomInput(hex)}
-              onCommit={(hex) => applyColor(hex)}
+              onApply={(hex) => {
+                applyColor(hex);
+                saveToSelectedSlot(hex);
+              }}
+            />
+
+            {/* Saved Color Slots. */}
+            <SavedSlots
+              slots={saved}
+              selectedIndex={selectedSlot}
+              onSelect={handleSelectSlot}
+              onApply={handleApplySlot}
             />
           </div>
 
