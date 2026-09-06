@@ -77,3 +77,57 @@ export function clearChapterEditDraft(chapterId: string): void {
   } catch {
   }
 }
+
+// ── Session-level edit-mode tracking (sessionStorage) ──
+function exitedKey(chapterId: string): string {
+  return `chapter-exited-${chapterId}`;
+}
+
+/** Mark a chapter as explicitly exited (Cancel/Exit button clicked). */
+export function markChapterExited(chapterId: string): void {
+  if (!chapterId) return;
+  try {
+    sessionStorage.setItem(exitedKey(chapterId), "1");
+  } catch {
+  }
+}
+
+/** Check if the user explicitly exited Edit mode for this chapter. */
+export function isChapterExited(chapterId: string): boolean {
+  if (!chapterId) return false;
+  try {
+    return sessionStorage.getItem(exitedKey(chapterId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Clear the exited flag (called when the user manually re-enters Edit mode). */
+export function unmarkChapterExited(chapterId: string): void {
+  if (!chapterId) return;
+  try {
+    sessionStorage.removeItem(exitedKey(chapterId));
+  } catch {
+  }
+}
+
+/** Convert a File to a base64 data URL. Resolves to null on failure. */
+export function fileToDataUrl(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Convert a base64 data URL back to a File. Returns null on failure. */
+export async function dataUrlToFile(dataUrl: string, filename: string): Promise<File | null> {
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    return new File([blob], filename, { type: blob.type });
+  } catch {
+    return null;
+  }
+}

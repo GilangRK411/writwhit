@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
-import { Loader2, Check, X, Plus, AlertCircle, Upload, Trash2 } from "lucide-react";
+import { Check, X, Plus, AlertCircle, Upload, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ParagraphBlock } from "@/components/chapter/paragraph-block";
@@ -15,6 +15,8 @@ import { ApiError } from "@/types/api";
 import {
   readChapterEditDraft,
   patchChapterEditDraft,
+  fileToDataUrl,
+  dataUrlToFile,
 } from "@/lib/chapter-edit-storage";
 
 interface ParagraphEditorProps {
@@ -33,10 +35,9 @@ interface ParagraphEditorProps {
     order: number,
     existingParagraphId?: string
   ) => Promise<string>;
-  onCoverUpload: (file: File) => void;
-  coverUploading: boolean;
-  onCoverDelete?: () => void;
-  coverDeleting?: boolean;
+  onCoverUpload?: (file: File) => Promise<void>;
+  onCoverDeleteFile?: () => Promise<void>;
+  onDeleteParagraph?: (paragraphId: string) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
   onSaveReady?: (handler: () => void) => void;
   onCancelReady?: (cancel: () => void) => void;
@@ -66,9 +67,8 @@ export function ParagraphEditor({
   saving,
   onImageUpload,
   onCoverUpload,
-  coverUploading,
-  onCoverDelete,
-  coverDeleting,
+  onCoverDeleteFile,
+  onDeleteParagraph,
   onDirtyChange,
   onSaveReady,
   onCancelReady,
@@ -100,6 +100,12 @@ export function ParagraphEditor({
   const coverFileRef = useRef<HTMLInputElement>(null);
   const newBlockFocusRef = useRef<number | null>(null);
 
+  // ── Deferred cover operations ──
+  const [localCoverUrl, setLocalCoverUrl] = useState<string | null>(null);
+  const pendingCoverFile = useRef<File | null>(null);
+  const [coverDeleteMarked, setCoverDeleteMarked] = useState(false);
+  const coverUrl = coverDeleteMarked ? null : (localCoverUrl ?? chapter.cover_url);
+
   // ── Live word count ──
   const liveWordCount = useMemo(() => {
     return blocks.reduce((sum, b) => {
@@ -129,8 +135,10 @@ export function ParagraphEditor({
     }
     autosaveTimerRef.current = setTimeout(() => {
       if (cancelledRef.current) return;
+      const existing = readChapterEditDraft(chapter.id);
+      const hasChapterDraft = existing?.mode === "chapter" && existing?.editTitle != null;
       patchChapterEditDraft(chapter.id, {
-        mode: "content",
+        mode: hasChapterDraft ? existing!.mode : "content",
         contentTitle: title,
         contentSummary: summary,
         contentBlocks: blocks,
@@ -227,54 +235,128 @@ export function ParagraphEditor({
   }, [addNewBlock, blocks.length]);
 
   // ── Image upload ──
-  const pendingImageFiles = useRef<Map<string, { file: File; previewUrl: string }>>(new Map());
+  const pendingImageFiles = useRef<Map<string, File>>(new Map());
+  const PENDING_IMAGE_KEY = `chapter-pending-images-${chapter.id}`;
+  const imageRestored = useRef(false);
+  useEffect(() => {
+    if (imageRestored.current) return;
+    imageRestored.current = true;
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(PENDING_IMAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      Object.entries(parsed).forEach(([blockKey, dataUrl]) => {
+        dataUrlToFile(dataUrl, `${blockKey}.png`).then((file) => {
+          if (file) pendingImageFiles.current.set(blockKey, file);
+        });
+      });
+    } catch {
+    }
+  }, [PENDING_IMAGE_KEY]);
+
+  // ── Persist pending image blockKeys to localStorage ──
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const pending: Record<string, string> = {};
+      pendingImageFiles.current.forEach((file, blockKey) => {
+        const block = blocks.find((b, i) =>
+          (b.id ?? `temp-${i + 1}`) === blockKey
+        );
+        if (block && block.content.startsWith("data:")) {
+          pending[blockKey] = block.content;
+        }
+      });
+      if (Object.keys(pending).length > 0) {
+        window.localStorage.setItem(PENDING_IMAGE_KEY, JSON.stringify(pending));
+      } else {
+        window.localStorage.removeItem(PENDING_IMAGE_KEY);
+      }
+    } catch {
+    }
+  }, [blocks]);
 
   const handleImageUpload = useCallback(
     async (index: number, file: File) => {
       const blockKey = blocks[index].id ?? `temp-${index + 1}`;
-      const prevPending = pendingImageFiles.current.get(blockKey);
-      if (prevPending) {
-        URL.revokeObjectURL(prevPending.previewUrl);
+      const dataUrl = await fileToDataUrl(file);
+      if (!dataUrl) {
+        toast.error("Failed to read image file.");
+        return;
       }
-      const previewUrl = URL.createObjectURL(file);
-      pendingImageFiles.current.set(blockKey, { file, previewUrl });
-      handleContentChange(blockKey, previewUrl);
+      pendingImageFiles.current.set(blockKey, file);
+      handleContentChange(blockKey, dataUrl);
       handleTypeChange(blockKey, "image");
     },
     [blocks, handleContentChange, handleTypeChange]
   );
 
-  // ── Cover upload ──
-  const handleCoverSelect = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) onCoverUpload(file);
-      e.target.value = "";
+  // ── Image delete ──
+  const handleImageDelete = useCallback(
+    (index: number) => {
+      const block = blocks[index];
+      if (!block) return;
+      const blockKey = block.id ?? `temp-${index + 1}`;
+      pendingImageFiles.current.delete(blockKey);
+      setBlocks((prev) =>
+        prev.map((b, i) =>
+          i === index ? { ...b, content: "", isDirty: true } : b
+        )
+      );
     },
-    [onCoverUpload]
+    [blocks]
   );
 
-  // ── Save ──
+  // ── Cover upload ──
+  const handleCoverSelect = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) {
+        e.target.value = "";
+        return;
+      }
+      const dataUrl = await fileToDataUrl(file);
+      if (!dataUrl) {
+        toast.error("Failed to read cover file.");
+        e.target.value = "";
+        return;
+      }
+      pendingCoverFile.current = file;
+      setCoverDeleteMarked(false);
+      setLocalCoverUrl(dataUrl);
+      e.target.value = "";
+    },
+    []
+  );
+
+  // ── Cover delete (DEFERRED — mark only, delete on Publish) ──
+  const handleCoverDeleteClick = useCallback(() => {
+    pendingCoverFile.current = null;
+    setCoverDeleteMarked(true);
+    setLocalCoverUrl(null);
+  }, []);
+
+  // ── Publish ──
   const handleSave = useCallback(async () => {
     let finalBlocks = blocks.map((b, i) => ({ ...b, order: i + 1 }));
 
-    // Upload any pending image files (blocks whose content is a blob: URL).
+    // 1. Upload any pending image files (blocks whose content is a data URL AND have a pending File in pendingImageFiles).
     const uploadPromises: Promise<void>[] = [];
     for (let i = 0; i < finalBlocks.length; i++) {
       const block = finalBlocks[i];
       const blockKey = block.id ?? `temp-${i + 1}`;
-      const pending = pendingImageFiles.current.get(blockKey);
-      if (pending && block.type === "image") {
+      const pendingFile = pendingImageFiles.current.get(blockKey);
+      if (pendingFile && block.type === "image") {
         uploadPromises.push(
           (async () => {
             try {
               const imageUrl = await onImageUpload(
                 chapter.id,
-                pending.file,
+                pendingFile,
                 block.order,
                 block.id
               );
-              URL.revokeObjectURL(pending.previewUrl);
               finalBlocks[i] = { ...block, content: imageUrl };
               pendingImageFiles.current.delete(blockKey);
             } catch (err) {
@@ -296,8 +378,54 @@ export function ParagraphEditor({
       }
     }
 
+    // 2. Delete paragraphs marked for deletion (existing paragraphs only).
+    const deletedBlocks = finalBlocks.filter(
+      (b) => b.isDeleted && b.id && !b.isNew
+    );
+    if (deletedBlocks.length > 0 && onDeleteParagraph) {
+      await Promise.all(
+        deletedBlocks.map((b) =>
+          onDeleteParagraph(b.id!).catch((err) => {
+            const message = err instanceof Error ? err.message : "Failed to delete paragraph.";
+            toast.error(message);
+            throw err;
+          })
+        )
+      );
+    }
+
+    // 3. Upload pending cover file (if any).
+    if (pendingCoverFile.current && onCoverUpload) {
+      try {
+        await onCoverUpload(pendingCoverFile.current);
+        pendingCoverFile.current = null;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to upload cover.";
+        toast.error(message);
+        throw err;
+      }
+    }
+    // 4. Delete cover (if marked).
+    else if (coverDeleteMarked && onCoverDeleteFile) {
+      try {
+        await onCoverDeleteFile();
+        setCoverDeleteMarked(false);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to delete cover.";
+        toast.error(message);
+        throw err;
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(PENDING_IMAGE_KEY);
+      } catch {
+      }
+    }
+
     await onSave({ title: title.trim(), summary: summary.trim(), blocks: finalBlocks });
-  }, [blocks, title, summary, onSave, chapter.id, onImageUpload]);
+  }, [blocks, title, summary, onSave, chapter.id, onImageUpload, onDeleteParagraph, onCoverUpload, onCoverDeleteFile, coverDeleteMarked, PENDING_IMAGE_KEY]);
 
   // ── Dirty check ──
   const titleChanged = title !== (chapter.title ?? "");
@@ -316,9 +444,6 @@ export function ParagraphEditor({
       if (autosaveTimerRef.current) {
         clearTimeout(autosaveTimerRef.current);
       }
-      pendingImageFiles.current.forEach((pending) => {
-        URL.revokeObjectURL(pending.previewUrl);
-      });
       pendingImageFiles.current.clear();
     });
   }, [onCancelReady]);
@@ -328,11 +453,11 @@ export function ParagraphEditor({
     <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-6">
       {/* ── Cover image ── */}
       <div className="relative flex justify-center">
-        {chapter.cover_url ? (
+        {coverUrl ? (
           <div className="group relative rounded-xl overflow-hidden aspect-[3/1] max-h-48 w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={chapter.cover_url}
+              src={coverUrl}
               alt="Chapter cover"
               className="w-full h-full object-cover"
             />
@@ -345,19 +470,19 @@ export function ParagraphEditor({
                 variant="outline"
                 className="h-8 px-3 text-xs bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-white/40 dark:border-zinc-700/60 text-zinc-800 dark:text-zinc-100 hover:bg-white dark:hover:bg-zinc-800 gap-1.5 shadow-md"
                 onClick={() => coverFileRef.current?.click()}
-                disabled={coverUploading || coverDeleting}
+                disabled={saving}
               >
-                {coverUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                <Upload className="h-3 w-3" />
                 Replace Cover
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 className="h-8 px-3 text-xs bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-rose-300/60 dark:border-rose-700/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-400 dark:hover:border-rose-600 gap-1.5 shadow-md"
-                onClick={() => onCoverDelete?.()}
-                disabled={coverUploading || coverDeleting}
+                onClick={handleCoverDeleteClick}
+                disabled={saving}
               >
-                {coverDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                <Trash2 className="h-3 w-3" />
                 Remove Cover
               </Button>
             </div>
@@ -366,10 +491,10 @@ export function ParagraphEditor({
           <button
             type="button"
             onClick={() => coverFileRef.current?.click()}
-            disabled={coverUploading}
+            disabled={saving}
             className="flex items-center justify-center gap-2 w-full h-32 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 hover:text-orange-500 hover:border-orange-300 transition-colors"
           >
-            {coverUploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+            <Upload className="h-5 w-5" />
             <span className="text-sm">Upload cover image</span>
           </button>
         )}
@@ -409,7 +534,7 @@ export function ParagraphEditor({
       </div>
 
       {/* ── Paragraph blocks ── */}
-      {blocks.length === 0 ? (
+      {blocks.filter((b) => !b.isDeleted).length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
           <AlertCircle className="h-8 w-8 text-orange-500" />
           <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
@@ -426,7 +551,9 @@ export function ParagraphEditor({
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          {blocks.map((block, index) => (
+          {blocks.filter((b) => !b.isDeleted).map((block) => {
+            const index = blocks.indexOf(block);
+            return (
             <ParagraphBlock
               key={`${block.type}-${block.id ?? `temp-${index + 1}`}`}
               block={block}
@@ -438,15 +565,17 @@ export function ParagraphEditor({
               onMoveDown={handleMoveDown}
               onEnterAtEnd={handleEnterAtEnd}
               onImageUpload={handleImageUpload}
+              onImageDelete={handleImageDelete}
               imageUploading={imageUploading}
               blockKey={block.id ?? `temp-${index + 1}`}
             />
-          ))}
+            );
+          })}
         </div>
       )}
 
       {/* ── Add paragraph button ── */}
-      {blocks.length > 0 && (
+      {blocks.filter((b) => !b.isDeleted).length > 0 && (
         <Button
           variant="ghost"
           size="sm"
@@ -458,10 +587,10 @@ export function ParagraphEditor({
         </Button>
       )}
 
-      {/* Dirty indicator (Save/Cancel are in navbar, but show status here) */}
+      {/* Dirty indicator (Publish/Cancel are in navbar, but show status here) */}
       {hasDirty && (
         <p className="text-xs text-amber-500 text-center">
-          Unsaved changes — use Save in the top bar
+          Unsaved changes — use Publish in the top bar
         </p>
       )}
     </div>

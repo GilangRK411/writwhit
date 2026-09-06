@@ -163,14 +163,14 @@ export function ChapterAuthorBar({
                 className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 gap-1.5 h-9"
                 onClick={onSaveContent}
                 disabled={!contentDirty || savingContent}
-                title="Save all content"
+                title="Publish all content"
               >
                 {savingContent ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Check className="h-4 w-4" />
                 )}
-                <span className="text-xs hidden sm:inline">Save</span>
+                <span className="text-xs hidden sm:inline">Publish</span>
               </Button>
               {/* Theme toggle — Light/Dark. */}
               <Button

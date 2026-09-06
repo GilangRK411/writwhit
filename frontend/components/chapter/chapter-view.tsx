@@ -102,7 +102,9 @@ interface ChapterViewProps {
     order: number,
     existingParagraphId?: string
   ) => Promise<string>;
-  onCoverUploadFile: (file: File) => void;
+  onCoverUploadFile: (file: File) => Promise<void>;
+  onCoverDeleteFile: () => Promise<void>;
+  onDeleteParagraph: (paragraphId: string) => Promise<void>;
 
   // Status + delete
   onStatusChange: (status: string) => void;
@@ -232,6 +234,8 @@ export function ChapterView({
   savingParagraphs,
   onImageUpload,
   onCoverUploadFile,
+  onCoverDeleteFile,
+  onDeleteParagraph,
   onStatusChange,
   onDelete,
   deleteDialogOpen,
@@ -363,9 +367,8 @@ export function ChapterView({
             saving={savingParagraphs}
             onImageUpload={onImageUpload}
             onCoverUpload={onCoverUploadFile}
-            coverUploading={coverUploadPending}
-            onCoverDelete={onCoverDelete}
-            coverDeleting={coverDeletePending}
+            onCoverDeleteFile={onCoverDeleteFile}
+            onDeleteParagraph={onDeleteParagraph}
             onDirtyChange={(dirty) => {
               setContentDirty(dirty);
             }}

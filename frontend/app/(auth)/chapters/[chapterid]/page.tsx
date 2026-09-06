@@ -18,6 +18,7 @@ import {
   toggleChapterUpvote,
   createParagraphsBulk,
   updateParagraph,
+  deleteParagraph,
   createParagraphMedia,
   updateParagraphMedia,
 } from "@/lib/api/chapter";
@@ -30,6 +31,9 @@ import {
   readChapterEditDraft,
   patchChapterEditDraft,
   clearChapterEditDraft,
+  markChapterExited,
+  isChapterExited,
+  unmarkChapterExited,
 } from "@/lib/chapter-edit-storage";
 
 const SIBLING_PAGE_SIZE = 200;
@@ -140,6 +144,7 @@ export default function ChapterPage() {
     if (!chapter?.id) return;
     if (restoredRef.current === chapter.id) return;
     restoredRef.current = chapter.id;
+    if (isChapterExited(chapter.id)) return;
     const draft = readChapterEditDraft(chapter.id);
     if (!draft) return;
     if (draft.mode === "chapter") {
@@ -152,8 +157,10 @@ export default function ChapterPage() {
   useEffect(() => {
     if (!chapter?.id) return;
     if (!isEditingChapter) return;
+    const existing = readChapterEditDraft(chapter.id);
+    const hasContentDraft = existing?.mode === "content" && existing?.contentBlocks;
     patchChapterEditDraft(chapter.id, {
-      mode: "chapter",
+      mode: hasContentDraft ? existing!.mode : "chapter",
       editTitle,
       editSummary,
     });
@@ -162,8 +169,9 @@ export default function ChapterPage() {
   const manualToggleRef = useRef(false);
   const handleToggleEditChapter = useCallback(() => {
     manualToggleRef.current = true;
+    if (chapter?.id) unmarkChapterExited(chapter.id);
     setIsEditingChapter((v) => !v);
-  }, []);
+  }, [chapter?.id]);
   useEffect(() => {
     if (!isEditingChapter) return;
     if (!manualToggleRef.current) return;
@@ -213,6 +221,7 @@ export default function ChapterPage() {
     }) => updateChapter(chapter!.id, payload),
     onSuccess: () => {
       clearChapterEditDraft(chapter!.id);
+      unmarkChapterExited(chapter!.id);
       queryClient.invalidateQueries({ queryKey: ["chapter", chapter!.id] });
       queryClient.invalidateQueries({ queryKey: ["chapters", chapter!.book_id] });
       toast.success("Chapter updated");
@@ -236,7 +245,7 @@ export default function ChapterPage() {
     if (editSummary !== (chapter.summary ?? "")) payload.summary = editSummary || null;
     if (Object.keys(payload).length === 0) {
       toast.info("No changes to save");
-      clearChapterEditDraft(chapter.id);
+      markChapterExited(chapter.id);
       setIsEditingChapter(false);
       return;
     }
@@ -396,6 +405,7 @@ export default function ChapterPage() {
     if (!chapter?.id) return;
     if (contentRestoredRef.current === chapter.id) return;
     contentRestoredRef.current = chapter.id;
+    if (isChapterExited(chapter.id)) return;
     const draft = readChapterEditDraft(chapter.id);
     if (draft?.mode === "content") {
       setIsEditingContent(true);
@@ -439,15 +449,24 @@ export default function ChapterPage() {
           order: block.order,
         });
       }
+
+      // 4. Delete blocks marked for deletion (existing paragraphs only)
+      const deletedBlocks = data.blocks.filter(
+        (b) => b.isDeleted && b.id && !b.isNew
+      );
+      for (const block of deletedBlocks) {
+        await deleteParagraph(block.id!);
+      }
     },
     onSuccess: () => {
       clearChapterEditDraft(chapter!.id);
+      unmarkChapterExited(chapter!.id);
       queryClient.invalidateQueries({
         queryKey: ["chapter-paragraphs", chapterId],
       });
       queryClient.invalidateQueries({ queryKey: ["chapter", chapterId] });
       queryClient.invalidateQueries({ queryKey: ["chapters", chapter!.book_id] });
-      toast.success("Content saved");
+      toast.success("Content published");
       window.location.reload();
     },
     onError: (err) => {
@@ -468,9 +487,7 @@ export default function ChapterPage() {
   }, []);
 
   const handleCancelContent = useCallback(() => {
-    if (chapter?.id) {
-      clearChapterEditDraft(chapter.id);
-    }
+    if (chapter?.id) markChapterExited(chapter.id);
     setIsEditingContent(false);
     setIsEditingChapter(false);
   }, [chapter?.id]);
@@ -610,7 +627,7 @@ export default function ChapterPage() {
       onToggleEdit={handleToggleEditChapter}
       onSaveChapter={handleSaveChapter}
       onCancelEdit={() => {
-        if (chapter?.id) clearChapterEditDraft(chapter.id);
+        if (chapter?.id) markChapterExited(chapter.id);
         setIsEditingChapter(false);
       }}
       // Status + delete
@@ -644,9 +661,7 @@ export default function ChapterPage() {
       // Edit content (paragraph editor)
       isEditingContent={isEditingContent}
       onToggleEditContent={() => {
-        if (chapter?.id && !isEditingContent) {
-          clearChapterEditDraft(chapter.id);
-        }
+        if (chapter?.id) unmarkChapterExited(chapter.id);
         setIsEditingContent((v) => !v);
       }}
       onSaveParagraphs={async (data) => {
@@ -657,7 +672,9 @@ export default function ChapterPage() {
       onSaveContent={handleSaveContent}
       savingParagraphs={saveParagraphsMutation.isPending}
       onImageUpload={handleImageUpload}
-      onCoverUploadFile={(file) => coverUploadMutation.mutate(file)}
+      onCoverUploadFile={(file) => coverUploadMutation.mutateAsync(file)}
+      onCoverDeleteFile={() => coverDeleteMutation.mutateAsync()}
+      onDeleteParagraph={async (id) => { await deleteParagraph(id); }}
     />
   );
 }

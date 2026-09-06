@@ -186,6 +186,10 @@ export async function updateParagraph(
   return apiPatch<ParagraphResponse>(`/paragraphs/${paragraphId}`, body);
 }
 
+export async function deleteParagraph(paragraphId: string): Promise<void> {
+  return apiDelete<void>(`/paragraphs/${paragraphId}`);
+}
+
 export async function createParagraphMedia(
   chapterId: string,
   file: File,

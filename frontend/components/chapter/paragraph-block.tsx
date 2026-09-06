@@ -14,6 +14,7 @@ import {
   Loader2,
   ImageIcon,
   Upload,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +47,7 @@ interface ParagraphBlockProps {
   onMoveDown: (index: number) => void;
   onEnterAtEnd: (index: number) => void;
   onImageUpload: (index: number, file: File) => void;
+  onImageDelete: (index: number) => void;
   imageUploading: boolean;
   blockKey: string;
 }
@@ -195,7 +197,6 @@ function TextColorPopover({
         <button
           type="button"
           onMouseDown={(e) => {
-            // Prevent the contentEditable from losing focus/selection.
             e.preventDefault();
             captureSelection();
           }}
@@ -328,7 +329,6 @@ function MiniTextEditor({
 }
 
 // ─── Paragraph Block ────────────────────────────────────────────────────
-
 export function ParagraphBlock({
   block,
   index,
@@ -339,6 +339,7 @@ export function ParagraphBlock({
   onMoveDown,
   onEnterAtEnd,
   onImageUpload,
+  onImageDelete,
   imageUploading,
   blockKey,
 }: ParagraphBlockProps) {
@@ -488,22 +489,31 @@ export function ParagraphBlock({
               <div className="relative rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-800 w-full max-w-md mx-auto">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={block.content} alt="Paragraph image" className="w-full h-auto" />
-                {/* Pending-upload badge. */}
-                {block.content.startsWith("blob:") && (
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-300/50 dark:border-amber-600/50">
-                    Preview — uploads on Save
-                  </span>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="absolute top-2 right-2 h-7 text-xs"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={imageUploading}
-                >
-                  {imageUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
-                  Replace
-                </Button>
+                {/* Action buttons — top-right row: Replace (left) + X (right). */}
+                <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={imageUploading}
+                  >
+                    {imageUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                    Replace
+                  </Button>
+                  {/* Delete image button. */}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 w-7 p-0 text-xs border-rose-300/60 dark:border-rose-700/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-400 dark:hover:border-rose-600"
+                    onClick={() => onImageDelete(index)}
+                    disabled={imageUploading}
+                    title="Remove image"
+                    aria-label="Remove image"
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
             ) : (
               <button
