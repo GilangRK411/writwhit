@@ -11,6 +11,7 @@ import (
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
         "github.com/writwhit/backend/main/modules/bookstatistics"
+        "github.com/writwhit/backend/main/modules/authtoken"
         "github.com/writwhit/backend/main/modules/chapterstatistics"
         "github.com/writwhit/backend/main/controller/bookcharacter"
         "github.com/writwhit/backend/main/controller/booklike"
@@ -57,6 +58,7 @@ type Repos struct {
         Checkpoint     checkpoint.Repository
         BookStats bookstatistics.Repository
         ChapterStats chapterstatistics.Repository
+        AuthToken authtoken.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -121,6 +123,7 @@ func BuildRepos(db *gorm.DB) *Repos {
                 Checkpoint:     checkpoint.NewRepository(db),
                 BookStats:      bookstatistics.NewRepository(db),
                 ChapterStats:   chapterstatistics.NewRepository(db),
+                AuthToken:       authtoken.NewRepository(db),
         }
 }
 
@@ -135,6 +138,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         }
         log := deps.Logger
 
+        // --- Cross-domain resolver adapters ---
         bookAuthorResolver := &bookAuthorResolverAdapter{books: repos.Book}
         chapterAuthorResolver := &chapterAuthorResolverAdapter{
                 chapters: repos.Chapter,
@@ -150,7 +154,10 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 bookStats:    repos.BookStats,
         }
 
+        // viewerAdult resolves 18+ eligibility from the user's birth date.
         viewerAdult := &viewerAdultPolicyAdapter{users: repos.User}
+
+        // adultEntities maps route entities.
         adultEntities := &adultEntityResolverAdapter{
                 books:      repos.Book,
                 chapters:   repos.Chapter,
@@ -174,7 +181,15 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 session.SameSiteFromString(deps.Cfg.Session.SameSite),
                 deps.Cfg.Session.MaxAge,
         ).SetFailedLoginTracker(deps.FailedLoginTracker).
-                SetStorage(deps.Storage)
+                SetStorage(deps.Storage).
+                SetAuthTokenRepo(repos.AuthToken).
+                SetMailer(deps.Mailer).
+                SetAuthConfig(
+                        deps.Cfg.Auth.AppBaseURL,
+                        deps.Cfg.Auth.EmailVerifyTokenTTL,
+                        deps.Cfg.Auth.PasswordResetTokenTTL,
+                        deps.Cfg.Auth.ResendCooldown,
+                )
 
         categorySvc := category.NewService(repos.Category, log)
         tagSvc := tag.NewService(repos.Tag, log)
@@ -235,6 +250,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         followerSvc := follower.NewService(repos.Follower, repos.User, log).SetEventPublisher(deps.EventPublisher)
 
+        // Checkpoint service and handler
         chapterSnapshotter := &chapterSnapshotterAdapter{chapters: repos.Chapter}
         paragraphSnapshotter := &paragraphSnapshotterAdapter{}
 

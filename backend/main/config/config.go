@@ -42,6 +42,8 @@ type Config struct {
         CORS      CORSConfig
         Security  SecurityConfig
         Cloudinary CloudinaryConfig
+        Mail      MailConfig
+        Auth      AuthConfig
 }
 
 // CSRFConfig governs the CSRF double-submit token cookie lifetime. The cookie
@@ -49,9 +51,6 @@ type Config struct {
 // the CSRF_AGE env var (Go time.ParseDuration syntax, e.g. "168h" = 7 days).
 // When unset, Default() falls back to 168h.
 type CSRFConfig struct {
-        // Age bounds how long an issued CSRF token remains valid. Must be > 0;
-        // a non-positive value is rejected by the middleware and falls back to
-        // the compile-time default (168h).
         Age time.Duration
 }
 
@@ -68,11 +67,7 @@ type ServerConfig struct {
 // The connection is assembled from the discrete fields
 // (Host, Port, Database, Username, Password, SSLMode) via BuildDSN().
 type DatabaseConfig struct {
-        // Driver selects the gorm dialector. Accepted values:
-        //   "pgsql" | "postgres" → PostgreSQL
         Driver string
-
-        // --- PostgreSQL-specific ---
         Host     string
         Port     int
         Database string
@@ -80,13 +75,7 @@ type DatabaseConfig struct {
         Password string
         SSLMode  string
         TimeZone string
-
-        // DSN is an optional raw connection string.
-        // Also used as a fall-back raw DSN when set explicitly via
-        // DATABASE_URL or WRITWHIT_DB_DSN. When non-empty, it overrides BuildDSN().
         DSN string
-
-        // --- Connection pool tuning ---
         MaxOpenConns int
         MaxIdleConns int
         MaxLifetime  time.Duration
@@ -128,21 +117,14 @@ type JWTConfig struct {
         AccessTokenTTL  time.Duration
         RefreshTokenTTL time.Duration
         Issuer          string
-
-        // ACWSecret signs the anti-bot ACW token (HMAC-SHA256). Falls back to Secret.
         ACWSecret string
-        // CNDSecret signs the anti-bot CND challenge token (HS256 JWT). Falls back to Secret.
         CNDSecret string
-        // CSRFSecret signs the double-submit CSRF token (HMAC-SHA256). Falls back to Secret.
         CSRFSecret string
 }
 
 // SessionConfig governs refresh-token cookie attributes.
 type SessionConfig struct {
         CookieName string
-        // RefreshCookieName is the name of the httpOnly cookie that carries the
-        // refresh token. It is distinct from CookieName (which carries the session
-        // ID) so the two concerns stay separable.
         RefreshCookieName string
         MaxAge            time.Duration
         Secure            bool
@@ -165,6 +147,31 @@ type CloudinaryConfig struct {
         APIKey       string
         APISecret    string
         FolderPrefix string // prepended to every public ID, e.g. "writwhit"
+}
+
+// MailConfig governs outbound email (verification + password-reset emails).
+// When Enabled is false (the default), the wiring layer constructs a noop
+// mailer that logs emails to stdout / files so the dev flow works without SMTP.
+type MailConfig struct {
+        Enabled bool
+        Host string
+        Port int
+        Username string
+        Password string
+        FromAddress string
+        FromName string
+        SkipTLS bool
+        NoopOutDir string
+}
+
+// AuthConfig governs the one-shot auth tokens (email verification + password
+// reset) stored in the auth_tokens table.
+type AuthConfig struct {
+        EmailVerifyTokenTTL time.Duration
+        PasswordResetTokenTTL time.Duration
+        AppBaseURL string
+        ResendCooldown time.Duration
+        SweeperInterval time.Duration
 }
 
 // SecurityConfig toggles security middleware features.
@@ -277,6 +284,20 @@ func Default() *Config {
                 },
                 Cloudinary: CloudinaryConfig{
                         FolderPrefix: "writwhit",
+                },
+                Mail: MailConfig{
+                        Enabled: false,
+                        Port:   587,
+                        FromName: "writwhit",
+                        FromAddress: "no-reply@writwhit.local",
+                        NoopOutDir: "/tmp/writwhit-mails",
+                },
+                Auth: AuthConfig{
+                        EmailVerifyTokenTTL:  24 * time.Hour,
+                        PasswordResetTokenTTL: 1 * time.Hour,
+                        AppBaseURL:           "http://localhost:3000",
+                        ResendCooldown:       60 * time.Second,
+                        SweeperInterval:      10 * time.Minute,
                 },
         }
 }
@@ -675,6 +696,66 @@ func loadFrom(envPath string) (*Config, error) {
                 cfg.Cloudinary.FolderPrefix = v
         }
 
+        // --- Mail ---
+        if v := os.Getenv("MAIL_ENABLED"); v != "" {
+                if b, err := strconv.ParseBool(v); err == nil {
+                        cfg.Mail.Enabled = b
+                }
+        }
+        if v := os.Getenv("MAIL_HOST"); v != "" {
+                cfg.Mail.Host = v
+        }
+        if v := os.Getenv("MAIL_PORT"); v != "" {
+                if p, err := strconv.Atoi(v); err == nil {
+                        cfg.Mail.Port = p
+                }
+        }
+        if v := os.Getenv("MAIL_USERNAME"); v != "" {
+                cfg.Mail.Username = v
+        }
+        if v := os.Getenv("MAIL_PASSWORD"); v != "" {
+                cfg.Mail.Password = v
+        }
+        if v := os.Getenv("MAIL_FROM_ADDRESS"); v != "" {
+                cfg.Mail.FromAddress = v
+        }
+        if v := os.Getenv("MAIL_FROM_NAME"); v != "" {
+                cfg.Mail.FromName = v
+        }
+        if v := os.Getenv("MAIL_SKIP_TLS"); v != "" {
+                if b, err := strconv.ParseBool(v); err == nil {
+                        cfg.Mail.SkipTLS = b
+                }
+        }
+        if v := os.Getenv("MAIL_NOOP_OUT_DIR"); v != "" {
+                cfg.Mail.NoopOutDir = v
+        }
+
+        // --- Auth tokens ---
+        if d, err := time.ParseDuration(os.Getenv("AUTH_EMAIL_VERIFY_TTL")); err == nil {
+                if d > 0 {
+                        cfg.Auth.EmailVerifyTokenTTL = d
+                }
+        }
+        if d, err := time.ParseDuration(os.Getenv("AUTH_PASSWORD_RESET_TTL")); err == nil {
+                if d > 0 {
+                        cfg.Auth.PasswordResetTokenTTL = d
+                }
+        }
+        if v := os.Getenv("APP_BASE_URL"); v != "" {
+                cfg.Auth.AppBaseURL = v
+        }
+        if d, err := time.ParseDuration(os.Getenv("AUTH_RESEND_COOLDOWN")); err == nil {
+                if d > 0 {
+                        cfg.Auth.ResendCooldown = d
+                }
+        }
+        if d, err := time.ParseDuration(os.Getenv("AUTH_SWEEPER_INTERVAL")); err == nil {
+                if d > 0 {
+                        cfg.Auth.SweeperInterval = d
+                }
+        }
+
         // --- App environment ---
         env := os.Getenv("APP_ENV")
         if env == "" {
@@ -699,6 +780,23 @@ func loadFrom(envPath string) (*Config, error) {
                 }
                 if cfg.CSRF.Age <= 0 {
                         return nil, fmt.Errorf("CSRF_AGE must be a positive duration in production")
+                }
+                if cfg.Mail.Enabled {
+                        if cfg.Mail.Host == "" {
+                                return nil, fmt.Errorf("MAIL_HOST must be set when MAIL_ENABLED=true in production")
+                        }
+                        if cfg.Mail.Port <= 0 {
+                                return nil, fmt.Errorf("MAIL_PORT must be set when MAIL_ENABLED=true in production")
+                        }
+                        if cfg.Mail.FromAddress == "" {
+                                return nil, fmt.Errorf("MAIL_FROM_ADDRESS must be set when MAIL_ENABLED=true in production")
+                        }
+                        if cfg.Mail.SkipTLS {
+                                return nil, fmt.Errorf("MAIL_SKIP_TLS=true is forbidden in production")
+                        }
+                }
+                if cfg.Auth.AppBaseURL == "" {
+                        return nil, fmt.Errorf("APP_BASE_URL must be set in production (used for email links)")
                 }
         }
 

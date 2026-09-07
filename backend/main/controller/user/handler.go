@@ -26,10 +26,7 @@ import (
 
 // CountsProvider optionally enriches UserProfileResponse with follower /
 // following / book counts. The handler accepts one (settable via
-// WithCountsProvider) but works without it — when nil, counts default to
-// zero. The wiring layer supplies a concrete implementation that calls into
-// the follower + book services, keeping the user package free of a
-// cross-domain import.
+// WithCountsProvider) but works without it — when nil, counts default to zero. 
 type CountsProvider interface {
         CountsFor(ctx context.Context, userID string) (followers, following, books int, err error)
 }
@@ -54,11 +51,9 @@ func NewHandler(svc *Service, log *zap.Logger) *Handler {
 // computing a fingerprint from the request headers via the configured
 // Extractor. Returns "" if neither source yields a fingerprint.        
 func (h *Handler) resolveFingerprint(c *gin.Context) string {
-    // 1. Prioritas: header X-Fingerprint dari client (jika ada)
     if fp := c.GetHeader("X-Fingerprint"); fp != "" {
         return fp
     }
-    // 2. Fallback: compute dari headers via Extractor (sama kayak yang guard pakai)
     if h.fpExtractor != nil {
         if fp, err := h.fpExtractor.FromHeaders(c.Request.Header); err == nil && fp != nil {
             return fp.Hash
@@ -131,8 +126,6 @@ func (h *Handler) Refresh(c *gin.Context) {
         var req dto.RefreshRequest
         _ = c.ShouldBindJSON(&req)
         if req.RefreshToken == "" {
-                // The refresh cookie is set by issueAuth and carries the refresh
-                // token value (NOT the session ID, which lives in writwhit_session).
                 if ck, err := c.Cookie("writwhit_refresh"); err == nil {
                         req.RefreshToken = ck
                 }
@@ -146,8 +139,6 @@ func (h *Handler) Refresh(c *gin.Context) {
                 utils.Error(c, err)
                 return
         }
-        // Update the refresh cookie with the rotated token so the client's
-        // stored cookie stays valid for the next refresh.
         h.svc.SetRefreshCookie(c.Writer, resp.RefreshToken)
         utils.OK(c, resp)
 }
@@ -343,23 +334,23 @@ func (h *Handler) DeleteCoverProfile(c *gin.Context) {
 
 // ChangeEmail handles POST /users/me/email. Requires auth + current password.
 func (h *Handler) ChangeEmail(c *gin.Context) {
-	var req dto.ChangeEmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
-		return
-	}
-	resp, err := h.svc.ChangeEmail(
-		c.Request.Context(),
-		middleware.UserID(c),
-		req.CurrentPassword,
-		req.NewEmail,
-		req.ConfirmEmail,
-	)
-	if err != nil {
-		utils.Error(c, err)
-		return
-	}
-	utils.OK(c, resp)
+        var req dto.ChangeEmailRequest
+        if err := c.ShouldBindJSON(&req); err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
+                return
+        }
+        resp, err := h.svc.ChangeEmail(
+                c.Request.Context(),
+                middleware.UserID(c),
+                req.CurrentPassword,
+                req.NewEmail,
+                req.ConfirmEmail,
+        )
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, resp)
 }
 
 // extractBearer pulls the bearer token out of the Authorization header.
@@ -394,4 +385,62 @@ func parsePaging(c *gin.Context) (int, int) {
                 pageSize = 100
         }
         return page, pageSize
+}
+
+// --- Email verification + password reset handlers ---
+
+// SendVerification handles POST /auth/send-verification. Requires auth. Sends
+// a fresh email-verification link to the authenticated user's email address.
+func (h *Handler) SendVerification(c *gin.Context) {
+        if err := h.svc.RequestEmailVerification(c.Request.Context(), middleware.UserID(c)); err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, gin.H{"sent": true})
+}
+
+// VerifyEmail handles POST /auth/verify-email. Public (the user clicks the email link). Body: {"token": "..."}.
+func (h *Handler) VerifyEmail(c *gin.Context) {
+        var req dto.VerifyEmailRequest
+        if err := c.ShouldBindJSON(&req); err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
+                return
+        }
+        if err := h.svc.ConfirmEmailVerification(c.Request.Context(), req.Token); err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, dto.VerifyEmailResponse{Verified: true})
+}
+
+// ForgotPassword handles POST /auth/forgot-password. Public. Always returns
+// 200 (anti-enumeration) regardless of whether the email exists.
+func (h *Handler) ForgotPassword(c *gin.Context) {
+        var req dto.ForgotPasswordRequest
+        if err := c.ShouldBindJSON(&req); err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
+                return
+        }
+        if err := h.svc.RequestPasswordReset(c.Request.Context(), req.Email); err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, dto.ForgotPasswordResponse{
+                Sent:    true,
+                Message: "if the email is registered and verified, a reset link has been sent",
+        })
+}
+
+// ResetPassword handles POST /auth/reset-password. Public. Body: {"token": "...", "new_password": "..."}.
+func (h *Handler) ResetPassword(c *gin.Context) {
+        var req dto.ResetPasswordRequest
+        if err := c.ShouldBindJSON(&req); err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
+                return
+        }
+        if err := h.svc.ResetPassword(c.Request.Context(), req.Token, req.NewPassword); err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, dto.ResetPasswordResponse{Reset: true})
 }

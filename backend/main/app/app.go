@@ -30,6 +30,7 @@ import (
         "github.com/writwhit/backend/main/config"
         "github.com/writwhit/backend/main/database"
         "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/modules/authtoken"
         "github.com/writwhit/backend/main/router"
         "go.uber.org/zap"
 
@@ -54,6 +55,7 @@ import (
         _ "github.com/writwhit/backend/main/controller/paragraphcomment"
         _ "github.com/writwhit/backend/main/controller/bookcharacter"
         _ "github.com/writwhit/backend/main/controller/checkpoint"
+        _ "github.com/writwhit/backend/main/modules/authtoken"
 )
 
 // sessionSweeperInterval is how often the session store's background goroutine
@@ -172,6 +174,12 @@ func New(cfg *config.Config) (*App, error) {
         if deps.VelocityTracker != nil {
                 deps.VelocityTracker.StartSweeper(sweeperCtx, 2*time.Minute)
         }
+        // Auth-token sweeper: periodically deletes expired auth_tokens rows.
+        authTokenInterval := cfg.Auth.SweeperInterval
+        if authTokenInterval <= 0 {
+                authTokenInterval = 10 * time.Minute
+        }
+        go startAuthTokenSweeper(sweeperCtx, repos.AuthToken, authTokenInterval, log)
 
         a := &App{
                 cfg:           cfg,
@@ -258,4 +266,29 @@ func (a *App) Router() *gin.Engine {
 // isProduction reports whether the runtime is configured for production.
 func isProduction(_ *config.Config) bool {
         return os.Getenv("WRITWHIT_ENV") == "production"
+}
+
+// startAuthTokenSweeper periodically deletes expired auth_tokens rows. Runs
+// until ctx is cancelled. Failures are logged, not fatal — a missed sweep
+// just means rows linger a little longer until the next tick.
+func startAuthTokenSweeper(ctx context.Context, repo authtoken.Repository, interval time.Duration, log *zap.Logger) {
+        ticker := time.NewTicker(interval)
+        defer ticker.Stop()
+        for {
+                select {
+                case <-ctx.Done():
+                        return
+                case <-ticker.C:
+                        n, err := repo.DeleteExpired(ctx, time.Now().UTC())
+                        if err != nil {
+                                if log != nil {
+                                        log.Warn("auth-token sweeper: delete expired failed", zap.Error(err))
+                                }
+                                continue
+                        }
+                        if n > 0 && log != nil {
+                                log.Info("auth-token sweeper: deleted expired rows", zap.Int64("count", n))
+                        }
+                }
+        }
 }

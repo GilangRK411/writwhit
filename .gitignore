@@ -2,6 +2,8 @@
 # Golang (backend/)
 # ========================
 /backend/.env
+/backend/data
+/backend/tmp
 
 # ========================
 # Next.js (frontend/)

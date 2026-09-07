@@ -20,6 +20,7 @@ import (
 
         "github.com/writwhit/backend/main/config"
         "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/mailer"
         "github.com/writwhit/backend/main/middleware"
         "github.com/writwhit/backend/main/security/anti_bot"
         "github.com/writwhit/backend/main/security/fingerprint"
@@ -60,6 +61,7 @@ type Deps struct {
         FailedLoginTracker *middleware.FailedLoginTracker
         VelocityTracker *risk.VelocityTracker
         Storage *storage.Client
+        Mailer  mailer.Mailer
         EventBus *event.Bus
         EventPublisher *event.Publisher
 }
@@ -168,6 +170,32 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
         eventBus := event.NewBus(32)
         eventPublisher := event.NewPublisher(eventBus)
 
+        // 14. Mailer (SMTP in production, noop in dev).
+        var mailerClient mailer.Mailer
+        if cfg.Mail.Enabled {
+                mailerClient = mailer.NewSMTP(mailer.SMTPConfig{
+                        Host:        cfg.Mail.Host,
+                        Port:        cfg.Mail.Port,
+                        Username:    cfg.Mail.Username,
+                        Password:    cfg.Mail.Password,
+                        FromAddress: cfg.Mail.FromAddress,
+                        FromName:    cfg.Mail.FromName,
+                        SkipTLS:     cfg.Mail.SkipTLS,
+                })
+                logger.Info("smtp mailer enabled",
+                        zap.String("host", cfg.Mail.Host),
+                        zap.Int("port", cfg.Mail.Port),
+                        zap.String("from", cfg.Mail.FromAddress),
+                )
+        } else {
+                mailerClient = mailer.NewNoop(mailer.NoopConfig{OutDir: cfg.Mail.NoopOutDir})
+                noopMsg := "noop mailer enabled (MAIL_ENABLED=false) — emails logged to stdout"
+                if cfg.Mail.NoopOutDir != "" {
+                        noopMsg += " + " + cfg.Mail.NoopOutDir
+                }
+                logger.Info(noopMsg)
+        }
+
         return &Deps{
                 Cfg:                 cfg,
                 Logger:              logger.L,
@@ -191,6 +219,7 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
                 FailedLoginTracker:  failedLoginTracker,
                 VelocityTracker:     velocityTracker,
                 Storage:             storageClient,
+                Mailer:              mailerClient,
                 EventBus:            eventBus,
                 EventPublisher:      eventPublisher,
         }, nil

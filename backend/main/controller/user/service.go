@@ -10,7 +10,10 @@ package user
 
 import (
         "context"
+        cryptoRand "crypto/rand"
+        "encoding/base64"
         "errors"
+        "fmt"
         "io"
         "net/http"
         "strconv"
@@ -21,6 +24,8 @@ import (
 
         "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/mailer"
+        "github.com/writwhit/backend/main/modules/authtoken"
         "github.com/writwhit/backend/main/security/session"
         "github.com/writwhit/backend/main/security/token"
         "github.com/writwhit/backend/main/storage"
@@ -43,18 +48,19 @@ type Service struct {
         sessionMgr       *session.Manager
         sessionStore     *session.Store
         logger           *zap.Logger
-        // Refresh-token cookie attributes (Fix #10: separate from session cookie).
         refreshCookieName string
         refreshSecure     bool
         refreshHttpOnly   bool
         refreshSameSite   http.SameSite
         refreshMaxAge     int
-        // failedLoginTracker records failed auth attempts per IP for brute-force
-        // detection by the risk scorer. May be nil (no-op).
         failedLoginTracker FailedLoginTracker
-        // storage is the Cloudinary client for avatar uploads. May be nil when
-        // Cloudinary is not configured; upload methods return 503 in that case.
         storage *storage.Client
+        authTokenRepo authtoken.Repository
+        mailer mailer.Mailer
+        appBaseURL string
+        emailVerifyTTL  time.Duration
+        passwordResetTTL time.Duration
+        resendCooldown time.Duration
 }
 
 // FailedLoginTracker is the minimal interface user.Service needs from
@@ -127,6 +133,27 @@ func (s *Service) SetFailedLoginTracker(t FailedLoginTracker) *Service {
 // SetStorage wires the Cloudinary client for avatar uploads.
 func (s *Service) SetStorage(c *storage.Client) *Service {
         s.storage = c
+        return s
+}
+
+// SetAuthTokenRepo wires the auth-token repository for verification + password-reset flows. 
+func (s *Service) SetAuthTokenRepo(r authtoken.Repository) *Service {
+        s.authTokenRepo = r
+        return s
+}
+
+// SetMailer wires the email mailer for verification + reset dispatch.
+func (s *Service) SetMailer(m mailer.Mailer) *Service {
+        s.mailer = m
+        return s
+}
+
+// SetAuthConfig wires the auth-token TTLs + app base URL + resend cooldown.
+func (s *Service) SetAuthConfig(appBaseURL string, emailVerifyTTL, passwordResetTTL, resendCooldown time.Duration) *Service {
+        s.appBaseURL = appBaseURL
+        s.emailVerifyTTL = emailVerifyTTL
+        s.passwordResetTTL = passwordResetTTL
+        s.resendCooldown = resendCooldown
         return s
 }
 
@@ -270,6 +297,7 @@ func (s *Service) Register(
         if err := s.repo.Create(ctx, user); err != nil {
                 return dto.AuthResponse{}, err
         }
+        s.dispatchVerificationEmail(ctx, user)
 
         return s.issueAuth(ctx, user, w, r, ip, ua, fp)
 }
@@ -505,9 +533,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req dto.Upda
         return user.ToDTO(), nil
 }
 
-// VerifyEmail marks the user's email as verified. This is intended to be
-// called from a verification-link flow (the link itself is issued out of
-// band — TODO for a future task).
+// VerifyEmail marks the user's email as verified directly by userID (no token consumed).
 func (s *Service) VerifyEmail(ctx context.Context, userID string) error {
         user, err := s.repo.FindByID(ctx, userID)
         if err != nil {
@@ -650,7 +676,7 @@ func (s *Service) issueAuth(
         // login. The issued token is currently not surfaced in AuthResponse
         // (clients fetch user info via /users/me); the wiring layer may add
         // an "id_token" field to AuthResponse later without breaking clients.
-        if _, err := s.idTokenMgr.Issue(user.ID, user.Username, user.Email, user.DisplayName, user.Role, sd.ID); err != nil {
+        if _, err := s.idTokenMgr.Issue(user.ID, user.Username, user.Email, user.DisplayName, user.Role, sd.ID, user.EmailVerified); err != nil {
                 s.logger.Warn("issueAuth: failed to issue id token", zap.Error(err))
         }
 
@@ -695,4 +721,236 @@ func (s *Service) clearRefreshCookie(w http.ResponseWriter) {
                 HttpOnly: s.refreshHttpOnly,
                 SameSite: s.refreshSameSite,
         })
+}
+
+// --- Email verification + password reset ---
+//
+// These four methods implement the one-shot token flows backed by the
+// auth_tokens table (modules/authtoken). The tokens are stored as sha256
+// hashes so a DB leak does not expose usable tokens; the plaintext exists
+// only in the email link.
+//
+// Per the product decision: email verification is NOT required to log in or
+// use the platform — it is a prerequisite ONLY for the forgot-password
+// flow. A user with an unverified email cannot request a password reset
+// (there is no proof the email belongs to them).
+
+// RequestEmailVerification issues a fresh email-verification token + sends
+// the verification email. Auth-gated (the caller is the logged-in user
+// asking for a resend). Rate-limited via resendCooldown.
+func (s *Service) RequestEmailVerification(ctx context.Context, userID string) error {
+        if s.authTokenRepo == nil {
+                return utils.New(http.StatusServiceUnavailable, "email verification not configured")
+        }
+        user, err := s.repo.FindByID(ctx, userID)
+        if err != nil {
+                return err
+        }
+        if user.EmailVerified {
+                return utils.New(http.StatusBadRequest, "email already verified")
+        }
+        if s.resendCooldown > 0 {
+                since := time.Now().UTC().Add(-s.resendCooldown)
+                if n, err := s.authTokenRepo.CountRecentForUser(ctx, userID, authtoken.PurposeEmailVerify, since); err == nil && n > 0 {
+                        return utils.New(http.StatusTooManyRequests, "please wait before requesting another verification email")
+                }
+        }
+        return s.dispatchVerificationEmail(ctx, user)
+}
+
+// ConfirmEmailVerification consumes a one-shot token + marks the user's
+// email as verified. The token is single-use: it is marked consumed on
+// success so a replay returns NotFound.
+func (s *Service) ConfirmEmailVerification(ctx context.Context, token string) error {
+        if s.authTokenRepo == nil {
+                return utils.New(http.StatusServiceUnavailable, "email verification not configured")
+        }
+        tokenHash := utils.HashAPIKey(token) 
+        at, err := s.authTokenRepo.FindByTokenHash(ctx, tokenHash, authtoken.PurposeEmailVerify)
+        if err != nil {
+                return utils.ErrNotFound
+        }
+        user, err := s.repo.FindByID(ctx, at.UserID)
+        if err != nil {
+                return utils.ErrNotFound
+        }
+        user.EmailVerified = true
+        if err := s.repo.Update(ctx, user); err != nil {
+                return err
+        }
+        if err := s.authTokenRepo.MarkConsumed(ctx, at.ID); err != nil {
+                s.logger.Warn("ConfirmEmailVerification: mark consumed failed",
+                        zap.String("token_id", at.ID), zap.Error(err))
+        }
+        return nil
+}
+
+// RequestPasswordReset issues a password-reset token + sends the reset email.
+// Public (unauthenticated). Anti-enumeration: returns nil even when the email
+// is not registered OR the user's email is not verified.
+func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+        if s.authTokenRepo == nil {
+                return utils.New(http.StatusServiceUnavailable, "password reset not configured")
+        }
+        normalised := strings.ToLower(strings.TrimSpace(email))
+        user, err := s.repo.FindByEmail(ctx, normalised)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        return nil
+                }
+                return err
+        }
+        if !user.EmailVerified {
+                return nil 
+        }
+        return s.dispatchPasswordResetEmail(ctx, user)
+}
+
+// ResetPassword consumes a one-shot token + sets a new password. The token
+// is single-use. After the password is changed, every session + refresh
+// token for the user is revoked (mirrors ChangePassword's posture).
+func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
+        if s.authTokenRepo == nil {
+                return utils.New(http.StatusServiceUnavailable, "password reset not configured")
+        }
+        tokenHash := utils.HashAPIKey(token)
+        at, err := s.authTokenRepo.FindByTokenHash(ctx, tokenHash, authtoken.PurposePasswordReset)
+        if err != nil {
+                return utils.ErrNotFound
+        }
+        user, err := s.repo.FindByID(ctx, at.UserID)
+        if err != nil {
+                return utils.ErrNotFound
+        }
+        hash, err := utils.HashPassword(newPassword)
+        if err != nil {
+                return utils.Wrap(err, http.StatusInternalServerError, "hash password")
+        }
+        user.PasswordHash = hash
+        if err := s.repo.Update(ctx, user); err != nil {
+                return err
+        }
+        if err := s.authTokenRepo.MarkConsumed(ctx, at.ID); err != nil {
+                s.logger.Warn("ResetPassword: mark consumed failed",
+                        zap.String("token_id", at.ID), zap.Error(err))
+        }
+        if s.sessionMgr != nil {
+                _ = s.sessionMgr.DestroyAllForUser(user.ID)
+        }
+        if s.refreshMgr != nil {
+                _ = s.refreshMgr.RevokeAllForUser(ctx, user.ID)
+        }
+        return nil
+}
+
+// dispatchVerificationEmail issues a fresh email-verify token + sends the
+// email via the mailer (in a goroutine so the caller is not blocked on
+// SMTP). Failures are logged, not returned.
+func (s *Service) dispatchVerificationEmail(ctx context.Context, user *User) error {
+        if s.authTokenRepo == nil || s.mailer == nil {
+                return nil
+        }
+        ttl := s.emailVerifyTTL
+        if ttl <= 0 {
+                ttl = 24 * time.Hour
+        }
+        token, tokenHash, err := s.generateToken()
+        if err != nil {
+                return err
+        }
+        at := &authtoken.AuthToken{
+                UserID:    user.ID,
+                TokenHash: tokenHash,
+                Purpose:   authtoken.PurposeEmailVerify,
+                ExpiresAt: time.Now().UTC().Add(ttl),
+        }
+        if err := s.authTokenRepo.Create(ctx, at); err != nil {
+                return err
+        }
+        link := s.buildLink("/verify-email", token)
+        data := mailer.VerifyEmailData{
+                DisplayName: user.DisplayName,
+                Link:        link,
+                TTLHours:    int(ttl.Hours()),
+        }
+        htmlBody, textBody := mailer.RenderVerifyEmail(data)
+        msg := mailer.Message{
+                To:      user.Email,
+                Subject: "Verify your email address",
+                HTML:    htmlBody,
+                Text:    textBody,
+        }
+        go func() {
+                if err := s.mailer.Send(msg); err != nil {
+                        s.logger.Warn("dispatchVerificationEmail: send failed",
+                                zap.String("user_id", user.ID), zap.Error(err))
+                }
+        }()
+        return nil
+}
+
+// dispatchPasswordResetEmail issues a fresh password-reset token + sends the
+// email via the mailer (in a goroutine).
+func (s *Service) dispatchPasswordResetEmail(ctx context.Context, user *User) error {
+        if s.authTokenRepo == nil || s.mailer == nil {
+                return nil
+        }
+        ttl := s.passwordResetTTL
+        if ttl <= 0 {
+                ttl = time.Hour
+        }
+        token, tokenHash, err := s.generateToken()
+        if err != nil {
+                return err
+        }
+        at := &authtoken.AuthToken{
+                UserID:    user.ID,
+                TokenHash: tokenHash,
+                Purpose:   authtoken.PurposePasswordReset,
+                ExpiresAt: time.Now().UTC().Add(ttl),
+        }
+        if err := s.authTokenRepo.Create(ctx, at); err != nil {
+                return err
+        }
+        link := s.buildLink("/reset-password", token)
+        data := mailer.ResetPasswordData{
+                DisplayName: user.DisplayName,
+                Link:        link,
+                TTLMinutes:  int(ttl.Minutes()),
+        }
+        htmlBody, textBody := mailer.RenderResetPassword(data)
+        msg := mailer.Message{
+                To:      user.Email,
+                Subject: "Reset your password",
+                HTML:    htmlBody,
+                Text:    textBody,
+        }
+        go func() {
+                if err := s.mailer.Send(msg); err != nil {
+                        s.logger.Warn("dispatchPasswordResetEmail: send failed",
+                                zap.String("user_id", user.ID), zap.Error(err))
+                }
+        }()
+        return nil
+}
+
+// generateToken returns a plaintext token + its sha256 hash. The plaintext
+// is returned to the caller so it can be embedded in the email link.
+func (s *Service) generateToken() (plaintext, hash string, err error) {
+        b := make([]byte, 32)
+        if _, err := cryptoRand.Read(b); err != nil {
+                return "", "", utils.Wrap(err, http.StatusInternalServerError, "generate token")
+        }
+        plaintext = base64.RawURLEncoding.EncodeToString(b)
+        hash = utils.HashAPIKey(plaintext)
+        return plaintext, hash, nil
+}
+
+// buildLink constructs {appBaseURL}/{path}?token={plaintext}.
+func (s *Service) buildLink(path, token string) string {
+        base := s.appBaseURL
+        if base == "" {
+                base = "http://localhost:3000"
+        }
+        return fmt.Sprintf("%s%s?token=%s", base, path, token)
 }

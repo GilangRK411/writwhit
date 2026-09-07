@@ -15,8 +15,7 @@ import (
 
 // RegisterRoutes installs the application's HTTP routes on r. Public routes
 // are registered directly on the engine; authenticated routes are registered
-// in an auth-gated group that runs RequireAuth → SessionGuard before the
-// handler.
+// in an auth-gated group that runs RequireAuth → SessionGuard before the handler.
 func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers) error {
         if r == nil || deps == nil || handlers == nil {
                 return fmt.Errorf("router: nil arg to RegisterRoutes")
@@ -32,6 +31,11 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.POST("/api/v1/auth/register", handlers.User.Register)
         r.POST("/api/v1/auth/login", handlers.User.Login)
         r.POST("/api/v1/auth/refresh", handlers.User.Refresh)
+
+        // Auth — email verification + password reset (public flows).
+        r.POST("/api/v1/auth/verify-email", handlers.User.VerifyEmail)
+        r.POST("/api/v1/auth/forgot-password", handlers.User.ForgotPassword)
+        r.POST("/api/v1/auth/reset-password", handlers.User.ResetPassword)
 
         // Books (public reads).
         r.GET("/api/v1/books", deps.AuthMiddleware.OptionalAuth(), handlers.Book.ListPublic)
@@ -95,8 +99,9 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.Use(deps.AuthMiddleware.RequireAuth())
         authGrp.Use(deps.SessionGuard.Enforce())
 
-        // Auth (logout).
+        // Auth (logout + Email Verification).
         authGrp.POST("/api/v1/auth/logout", handlers.User.Logout)
+        authGrp.POST("/api/v1/auth/send-verification", handlers.User.SendVerification)
 
         // Users (self-management).
         authGrp.GET("/api/v1/users/me", handlers.User.GetProfile)
