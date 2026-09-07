@@ -92,7 +92,12 @@ func NewDeps(cfg *config.Config) (*Deps, error) {
         validator := token.NewValidator(accessMgr, refreshMgr, idMgr)
 
         // 3. Session manager.
-        sessionPolicy := session.DefaultPolicy()
+        sessionPolicy := &session.Policy{
+                MaxSessionsPerUser:        cfg.Session.MaxSessionsPerUser,
+                RequireFingerprintBinding: cfg.Session.RequireFingerprintBinding,
+                IdleTimeout:               cfg.Session.IdleTimeout,
+                AbsoluteTimeout:           cfg.Session.AbsoluteTimeout,
+        }
         sessionMgr := session.NewManager(cfg, store).WithPolicy(sessionPolicy)
 
         // 4. Fingerprint extractor + validator.

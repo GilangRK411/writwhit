@@ -77,7 +77,6 @@ func (g *SessionGuard) run(soft bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		sid := SessionID(c)
 		if sid == "" {
-			// RequireAuth was not run or the token carried no session id.
 			utils.Error(c, utils.ErrUnauthorized)
 			c.Abort()
 			return
@@ -90,15 +89,12 @@ func (g *SessionGuard) run(soft bool) gin.HandlerFunc {
 			return
 		}
 
-		// Compute current request signals for policy validation.
 		ip := ClientIP(c)
 		ua := c.Request.UserAgent()
 		fp := g.currentFingerprint(c, sd)
 
 		if verr := g.policy.Validate(sd, fp, ip, ua); verr != nil {
 			if soft && isSoftFailure(verr) {
-				// Auto-refresh: rotate the session so the client gets a fresh
-				// binding matching the current request signals.
 				logger.WithContext(ctx).Warn("session guard: soft policy failure, refreshing session",
 					logger.RequestID(traceID(c)))
 				refreshed, rerr := g.mgr.RefreshByID(c.Writer, ctx, sd.ID)
@@ -108,11 +104,9 @@ func (g *SessionGuard) run(soft bool) gin.HandlerFunc {
 					return
 				}
 				sd = refreshed
-				// Fall through to rotation / touch / publish with the new session.
 			} else {
 				logger.WithContext(ctx).Warn("session guard: policy validation failed",
 					logger.RequestID(traceID(c)))
-				// Revoke the session — a mismatched session is presumed stolen.
 				_ = g.mgr.RevokeByID(c.Writer, ctx, sd.ID)
 				utils.Error(c, verr)
 				c.Abort()
@@ -120,12 +114,6 @@ func (g *SessionGuard) run(soft bool) gin.HandlerFunc {
 			}
 		}
 
-		// Rotate near-expiry sessions in a defer so the response is still
-		// sent even if the refresh errors. The cookie write happens via
-		// c.Writer; if the response body is already committed the Set-Cookie
-		// header may be silently dropped, but the session expiry in the store
-		// is still extended — clients re-present the same (now-valid-again)
-		// session id on the next request.
 		if g.policy.ShouldRotate(sd) {
 			defer func() {
 				if _, rerr := g.mgr.RefreshByID(c.Writer, ctx, sd.ID); rerr != nil {
@@ -135,28 +123,31 @@ func (g *SessionGuard) run(soft bool) gin.HandlerFunc {
 			}()
 		}
 
-		// Bump LastAccessed (fire-and-forget; failure is non-fatal).
 		_ = g.mgr.TouchByID(ctx, sd.ID)
 
-		// Publish the validated session for downstream handlers.
 		c.Set(ctxKeySessionData, sd)
 		c.Next()
 	}
 }
 
 // currentFingerprint returns the request fingerprint hash to compare against
-// the session-bound value. When the extractor is unavailable (fingerprinting
-// disabled) the bound fingerprint is returned unchanged so policy.Validate
-// passes (assuming the original binding was correct).
+// the session-bound value. Priority order mirrors the login handler's
+// resolveFingerprint so the two stay consistent (Bug #2 fix):
+//  1. X-Fingerprint header from the client (rich fingerprint computed
+//     client-side — canvas/WebGL/audio hashes — and sent on every request).
+//  2. Server-computed fingerprint from request headers (UA + Accept-Language).
+//  3. The bound session fingerprint (pass-through — passes validation trivially
+//     when neither client header nor extractor can produce a value).
 func (g *SessionGuard) currentFingerprint(c *gin.Context, sd *session.SessionData) string {
-	if g.fpExtractor == nil {
-		return sd.Fingerprint
+	if fp := c.GetHeader("X-Fingerprint"); fp != "" {
+		return fp
 	}
-	fp, err := g.fpExtractor.FromHeaders(c.Request.Header)
-	if err != nil || fp == nil {
-		return sd.Fingerprint
+	if g.fpExtractor != nil {
+		if fp, err := g.fpExtractor.FromHeaders(c.Request.Header); err == nil && fp != nil {
+			return fp.Hash
+		}
 	}
-	return fp.Hash
+	return sd.Fingerprint
 }
 
 // isSoftFailure returns true for policy failures that EnforceOrRefresh is

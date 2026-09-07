@@ -130,6 +130,10 @@ type SessionConfig struct {
         Secure            bool
         HttpOnly          bool
         SameSite          string
+        MaxSessionsPerUser int
+        RequireFingerprintBinding bool
+        IdleTimeout time.Duration
+        AbsoluteTimeout time.Duration
 }
 
 // CORSConfig governs the gin-contrib/cors middleware.
@@ -260,6 +264,10 @@ func Default() *Config {
                         Secure:            false,
                         HttpOnly:          true,
                         SameSite:          "Lax",
+                        MaxSessionsPerUser:        5,
+                        RequireFingerprintBinding: true,
+                        IdleTimeout:               0,
+                        AbsoluteTimeout:           0,
                 },
                 CSRF: CSRFConfig{
                         Age: 168 * time.Hour,
@@ -514,6 +522,23 @@ func loadFrom(envPath string) (*Config, error) {
                 cfg.Session.SameSite = v
         } else if v := os.Getenv("WRITWHIT_SESSION_SAMESITE"); v != "" {
                 cfg.Session.SameSite = v
+        }
+
+        if v := os.Getenv("SESSION_MAX_SESSIONS_PER_USER"); v != "" {
+                if n, err := strconv.Atoi(v); err == nil {
+                        cfg.Session.MaxSessionsPerUser = n
+                }
+        }
+        if v := os.Getenv("SESSION_REQUIRE_FINGERPRINT_BINDING"); v != "" {
+                if b, err := strconv.ParseBool(v); err == nil {
+                        cfg.Session.RequireFingerprintBinding = b
+                }
+        }
+        if d, err := time.ParseDuration(os.Getenv("SESSION_IDLE_TIMEOUT")); err == nil {
+                cfg.Session.IdleTimeout = d
+        }
+        if d, err := time.ParseDuration(os.Getenv("SESSION_ABSOLUTE_TIMEOUT")); err == nil {
+                cfg.Session.AbsoluteTimeout = d
         }
 
         // CSRF_AGE controls how long an issued CSRF token (and its cookie) remain valid. 

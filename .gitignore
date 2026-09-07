@@ -10,6 +10,11 @@
 # ========================
 
 # ========================
+# Docker 
+# ========================
+/docker
+
+# ========================
 # IDE/Editor files (root-level)
 /.vscode/*
 !.vscode/extensions.json

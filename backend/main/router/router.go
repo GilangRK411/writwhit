@@ -97,9 +97,9 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         // --- Authenticated routes (RequireAuth → SessionGuard → handler) ---
         authGrp := r.Group("/")
         authGrp.Use(deps.AuthMiddleware.RequireAuth())
-        authGrp.Use(deps.SessionGuard.Enforce())
+        authGrp.Use(deps.SessionGuard.EnforceOrRefresh())
 
-        // Auth (logout + Email Verification).
+        // Auth (logout).
         authGrp.POST("/api/v1/auth/logout", handlers.User.Logout)
         authGrp.POST("/api/v1/auth/send-verification", handlers.User.SendVerification)
 
