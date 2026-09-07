@@ -1,8 +1,3 @@
-/**
- * Centered layout for the register page only — same wrapper as
- * login/layout.tsx. Kept separate (not shared) so future full-width pages
- * under (auth) (e.g. /book/:bookId) don't inherit the centered wrapper.
- */
 export default function RegisterLayout({
   children,
 }: {

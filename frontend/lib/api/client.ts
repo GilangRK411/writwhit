@@ -3,6 +3,7 @@
 import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken, clearCsrfToken } from "@/lib/api/csrf";
 import { refreshAccessToken } from "@/lib/api/auth";
+import { getFingerprint } from "@/lib/api/fingerprint";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError, type Response, type ErrorResponse } from "@/types/api";
 
@@ -45,6 +46,13 @@ async function doRequest<T>(
   if (UNSAFE_METHODS.has(method.toUpperCase()) && !opts.skipCsrf) {
     const csrf = await ensureCsrfToken();
     if (csrf) headers["X-CSRF-Token"] = csrf;
+  }
+
+  // ── X-Fingerprint header ──
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch {
   }
 
   let res: Response<T> | ErrorResponse | null = null;

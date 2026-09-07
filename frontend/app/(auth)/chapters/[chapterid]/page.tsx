@@ -147,7 +147,9 @@ export default function ChapterPage() {
     if (isChapterExited(chapter.id)) return;
     const draft = readChapterEditDraft(chapter.id);
     if (!draft) return;
-    if (draft.mode === "chapter") {
+    if (draft.contentBlocks && draft.contentBlocks.length > 0) {
+      setIsEditingContent(true);
+    } else if (draft.editTitle != null || draft.editSummary != null) {
       setIsEditingChapter(true);
       setEditTitle(draft.editTitle ?? chapter.title ?? "");
       setEditSummary(draft.editSummary ?? chapter.summary ?? "");
@@ -157,10 +159,7 @@ export default function ChapterPage() {
   useEffect(() => {
     if (!chapter?.id) return;
     if (!isEditingChapter) return;
-    const existing = readChapterEditDraft(chapter.id);
-    const hasContentDraft = existing?.mode === "content" && existing?.contentBlocks;
     patchChapterEditDraft(chapter.id, {
-      mode: hasContentDraft ? existing!.mode : "chapter",
       editTitle,
       editSummary,
     });
@@ -407,7 +406,7 @@ export default function ChapterPage() {
     contentRestoredRef.current = chapter.id;
     if (isChapterExited(chapter.id)) return;
     const draft = readChapterEditDraft(chapter.id);
-    if (draft?.mode === "content") {
+    if (draft?.contentBlocks && draft.contentBlocks.length > 0) {
       setIsEditingContent(true);
     }
   }, [chapter?.id]);
@@ -426,7 +425,9 @@ export default function ChapterPage() {
       });
 
       // 2. Collect new blocks → bulk create
-      const newBlocks = data.blocks.filter((b) => b.isNew && b.content.trim());
+      const newBlocks = data.blocks.filter(
+        (b) => b.isNew && b.content.trim() && !b.content.startsWith("data:")
+      );
       if (newBlocks.length > 0) {
         await createParagraphsBulk(
           chapter!.id,
@@ -440,7 +441,12 @@ export default function ChapterPage() {
 
       // 3. Update modified existing blocks (not new, not deleted)
       const dirtyBlocks = data.blocks.filter(
-        (b) => b.isDirty && !b.isNew && b.id && !b.isDeleted
+        (b) =>
+          b.isDirty &&
+          !b.isNew &&
+          b.id &&
+          !b.isDeleted &&
+          !b.content.startsWith("data:")
       );
       for (const block of dirtyBlocks) {
         await updateParagraph(block.id!, {

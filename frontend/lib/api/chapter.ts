@@ -3,6 +3,7 @@
 import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/api/client";
 import { useAuthStore } from "@/stores/auth-store";
 import { ensureCsrfToken } from "@/lib/api/csrf";
+import { getFingerprint } from "@/lib/api/fingerprint";
 import { buildApiUrl } from "@/lib/config";
 import type {
   ChapterResponse,
@@ -77,6 +78,10 @@ export async function uploadChapterCover(
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch { }
 
   const res = await fetch(url, {
     method: "POST",
@@ -175,7 +180,7 @@ export async function createParagraphsBulk(
   items: CreateParagraphRequest[]
 ): Promise<ParagraphResponse[]> {
   return apiPost<ParagraphResponse[]>(`/chapters/${chapterId}/paragraphs/bulk`, {
-    items,
+    paragraphs: items,
   });
 }
 
@@ -205,6 +210,10 @@ export async function createParagraphMedia(
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch { }
 
   const res = await fetch(url, {
     method: "POST",
@@ -237,6 +246,10 @@ export async function updateParagraphMedia(
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch { }
 
   const res = await fetch(url, {
     method: "PATCH",

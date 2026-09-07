@@ -61,6 +61,51 @@ const TYPE_LABELS: Record<ParagraphType, string> = {
   image: "Image",
 };
 
+// ─── Alignment normalization ─────────────────────────────────────────────
+function normalizeAlignmentHtml(html: string, fallbackAlign: string | null): string {
+  if (typeof document === "undefined") return html;
+
+  const container = document.createElement("div");
+  container.innerHTML = html;
+
+  let textAlign: string | null = null;
+
+  for (const block of Array.from(container.querySelectorAll("div, p"))) {
+    const style = block.getAttribute("style") || "";
+    const styleMatch = style.match(/text-align\s*:\s*(left|center|right|justify)/i);
+    if (styleMatch) {
+      textAlign = styleMatch[1].toLowerCase();
+      break;
+    }
+    const alignAttr = block.getAttribute("align");
+    if (alignAttr) {
+      textAlign = alignAttr.toLowerCase();
+      break;
+    }
+  }
+
+  if (!textAlign) textAlign = fallbackAlign;
+  if (!textAlign) return html;
+
+  for (const block of Array.from(container.querySelectorAll("div, p"))) {
+    const parent = block.parentNode;
+    if (!parent) continue;
+    while (block.firstChild) {
+      parent.insertBefore(block.firstChild, block);
+    }
+    parent.removeChild(block);
+  }
+
+  const p = document.createElement("p");
+  p.setAttribute("style", `text-align: ${textAlign}`);
+  while (container.firstChild) {
+    p.appendChild(container.firstChild);
+  }
+  container.appendChild(p);
+
+  return container.innerHTML;
+}
+
 // ─── Text Color Picker ───────────────────────────────────────────────────
 const TEXT_COLOR_STORAGE_KEY = "writwhit-recent-text-colors";
 const MAX_RECENT_COLORS = 8;
@@ -403,10 +448,45 @@ export function ParagraphBlock({
 
   // ── Format handler: uses document.execCommand for rich text ──
   const handleFormat = useCallback((cmd: string, value?: string) => {
-    editableRef.current?.focus();
-    document.execCommand(cmd, false, value);
-    if (editableRef.current) {
-      onContentChange(blockKey, editableRef.current.innerHTML);
+    const el = editableRef.current;
+    if (!el) return;
+    el.focus();
+
+    const ALIGN_CMDS: Record<string, string> = {
+      justifyLeft: "left",
+      justifyCenter: "center",
+      justifyRight: "right",
+      justifyFull: "justify",
+    };
+    const isAlignCmd = cmd in ALIGN_CMDS;
+
+    if (isAlignCmd) {
+      try {
+        document.execCommand("styleWithCSS", false, "true");
+      } catch {
+      }
+      document.execCommand(cmd, false, value);
+      const fallbackAlign = ALIGN_CMDS[cmd] ?? null;
+      const normalized = normalizeAlignmentHtml(el.innerHTML, fallbackAlign);
+      if (normalized !== el.innerHTML) {
+        el.innerHTML = normalized;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      const sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      onContentChange(blockKey, el.innerHTML);
+    } else {
+      try {
+        document.execCommand("styleWithCSS", false, "false");
+      } catch {
+      }
+      document.execCommand(cmd, false, value);
+      onContentChange(blockKey, el.innerHTML);
     }
   }, [blockKey, onContentChange]);
 

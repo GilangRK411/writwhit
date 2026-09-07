@@ -12,6 +12,7 @@ export interface ChapterEditDraft {
   contentTitle?: string;
   contentSummary?: string;
   contentBlocks?: EditableBlock[];
+  pendingImageBlockKeys?: string[];
   savedAt: number;
 }
 
@@ -64,6 +65,7 @@ export function patchChapterEditDraft(
     contentTitle: patch.contentTitle ?? existing?.contentTitle,
     contentSummary: patch.contentSummary ?? existing?.contentSummary,
     contentBlocks: patch.contentBlocks ?? existing?.contentBlocks,
+    pendingImageBlockKeys: patch.pendingImageBlockKeys ?? existing?.pendingImageBlockKeys,
     savedAt: Date.now(),
   };
   writeChapterEditDraft(chapterId, next);
@@ -78,7 +80,6 @@ export function clearChapterEditDraft(chapterId: string): void {
   }
 }
 
-// ── Session-level edit-mode tracking (sessionStorage) ──
 function exitedKey(chapterId: string): string {
   return `chapter-exited-${chapterId}`;
 }

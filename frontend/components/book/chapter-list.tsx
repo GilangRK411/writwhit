@@ -9,6 +9,7 @@ import {
   AlertCircle,
   ChevronUp,
   ChevronDown,
+  ArrowBigUp,
   Clock,
   FileText,
   Lock,
@@ -212,10 +213,13 @@ function ChapterRow({
         </a>
 
         {/* Upvotes — NOT clickable (display only) */}
-        <div className="shrink-0 flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors min-w-[3rem] pointer-events-none">
-          <ChevronUp className="h-4 w-4" />
-          <span className="text-xs font-medium">
+        <div className="shrink-0 flex items-center gap-1.5 text-zinc-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors pointer-events-none">
+          <ArrowBigUp className="h-5 w-5 fill-current" />
+          <span className="text-xs font-semibold tabular-nums">
             {formatNumber(chapter.upvote_count)}
+          </span>
+          <span className="text-xs">
+            upvote{chapter.upvote_count === 1 ? "" : "s"}
           </span>
         </div>
 

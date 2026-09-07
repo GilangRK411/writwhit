@@ -3,6 +3,7 @@
 import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/api/client";
 import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken } from "@/lib/api/csrf";
+import { getFingerprint } from "@/lib/api/fingerprint";
 import { useAuthStore } from "@/stores/auth-store";
 import type { BookResponse, PaginatedResponse } from "@/types/api";
 
@@ -14,10 +15,7 @@ export interface ListBooksParams {
   q?: string;
 }
 
-/** PATCH /books/:id body — all fields optional (partial update).
- *
- * NOTE: `is_completed` is NOT included here — use the separate
- * PATCH /books/:id/complete endpoint to toggle book status. */
+/** PATCH /books/:id body — all fields optional (partial update). */
 export interface UpdateBookPayload {
   title?: string;
   description?: string;
@@ -27,9 +25,7 @@ export interface UpdateBookPayload {
   is_public?: boolean;
 }
 
-/**
- * GET /books → PaginatedResponse<BookResponse>.
- */
+/** GET /books → PaginatedResponse<BookResponse>. */
 export async function listBooks(
   page = 1,
   pageSize = 12,
@@ -53,10 +49,7 @@ export async function getBook(id: string): Promise<BookResponse> {
   return result;
 }
 
-/**
- * PATCH /books/:id body {title?, description?, cover_url?, category_slugs?, tags?, is_public?} → BookResponse.
- * Auth-gated mutation (requires Authorization: Bearer + CSRF).
- */
+/** PATCH /books/:id body {title?, description?, cover_url?, category_slugs?, tags?, is_public?} → BookResponse. */
 export async function updateBook(
   id: string,
   payload: UpdateBookPayload
@@ -64,18 +57,12 @@ export async function updateBook(
   return apiPatch<BookResponse>(`/books/${id}`, payload);
 }
 
-/**
- * PATCH /books/:id/complete → BookResponse.
- * Toggles the book's completion status (is_completed).
- */
+/** PATCH /books/:id/complete → BookResponse. */
 export async function completeBook(id: string): Promise<BookResponse> {
   return apiPatch<BookResponse>(`/books/${id}/complete`, {});
 }
 
-/**
- * PATCH /books/:id/adult-mode → BookResponse (owner-only).
- * Controls the book's Adult Mode (18+) restriction.
- */
+/** PATCH /books/:id/adult-mode → BookResponse (owner-only). */
 export async function setAdultMode(
   id: string,
   adultMode?: boolean
@@ -84,11 +71,7 @@ export async function setAdultMode(
   return apiPatch<BookResponse>(`/books/${id}/adult-mode`, body);
 }
 
-/**
- * DELETE /books/:id/tags/:slug → BookResponse.
- * Removes a single tag from a book by slug.
- * Auth-gated mutation (requires Authorization: Bearer + CSRF).
- */
+/** DELETE /books/:id/tags/:slug → BookResponse. */
 export async function removeBookTag(
   id: string,
   slug: string
@@ -96,11 +79,7 @@ export async function removeBookTag(
   return apiDelete<BookResponse>(`/books/${id}/tags/${encodeURIComponent(slug)}`);
 }
 
-/**
- * POST /books/:id/cover (multipart/form-data "file" field) → BookResponse (with updated cover_url).
- * Auth-gated mutation.
- *
- */
+/** POST /books/:id/cover. */
 export async function uploadBookCover(
   id: string,
   file: File
@@ -117,6 +96,10 @@ export async function uploadBookCover(
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch { }
 
   const res = await fetch(url, {
     method: "POST",
@@ -136,10 +119,7 @@ export async function uploadBookCover(
   throw new Error("Cover upload succeeded but response shape was unexpected");
 }
 
-/**
- * DELETE /books/:id/cover → BookResponse (with cover_url cleared).
- * Auth-gated mutation.
- */
+/** DELETE /books/:id/cover → BookResponse (with cover_url cleared). */
 export async function deleteBookCover(id: string): Promise<BookResponse> {
   return apiDelete<BookResponse>(`/books/${id}/cover`);
 }

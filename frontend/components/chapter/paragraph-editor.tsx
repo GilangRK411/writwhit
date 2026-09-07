@@ -1,9 +1,16 @@
 "use client";
 
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
-import { Check, X, Plus, AlertCircle, Upload, Trash2 } from "lucide-react";
+import { Check, X, Plus, AlertCircle, Upload, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { ParagraphBlock } from "@/components/chapter/paragraph-block";
 import type {
   EditableBlock,
@@ -78,7 +85,7 @@ export function ParagraphEditor({
     () => readChapterEditDraft(chapter.id),
     [chapter.id]
   );
-  const restored = draft?.mode === "content";
+  const restored = Boolean(draft?.contentBlocks && draft.contentBlocks.length > 0);
 
   const [title, setTitle] = useState(
     restored && draft?.contentTitle != null
@@ -100,6 +107,9 @@ export function ParagraphEditor({
   const coverFileRef = useRef<HTMLInputElement>(null);
   const newBlockFocusRef = useRef<number | null>(null);
 
+  // ── Publish progress tracking ──
+  const [publishing, setPublishing] = useState(false);
+
   // ── Deferred cover operations ──
   const [localCoverUrl, setLocalCoverUrl] = useState<string | null>(null);
   const pendingCoverFile = useRef<File | null>(null);
@@ -113,7 +123,7 @@ export function ParagraphEditor({
       if (b.type === "image") return sum;
       const text = b.content
         .replace(/<[^>]+>/g, " ")
-        .replace(/&nbsp;/g, " ")  
+        .replace(/&nbsp;/g, " ")
         .replace(/&[a-z]+;/gi, " ")
         .trim();
       if (!text) return sum;
@@ -135,10 +145,7 @@ export function ParagraphEditor({
     }
     autosaveTimerRef.current = setTimeout(() => {
       if (cancelledRef.current) return;
-      const existing = readChapterEditDraft(chapter.id);
-      const hasChapterDraft = existing?.mode === "chapter" && existing?.editTitle != null;
       patchChapterEditDraft(chapter.id, {
-        mode: hasChapterDraft ? existing!.mode : "content",
         contentTitle: title,
         contentSummary: summary,
         contentBlocks: blocks,
@@ -202,8 +209,11 @@ export function ParagraphEditor({
     (atIndex: number, type: ParagraphType = "narration") => {
       setBlocks((prev) => {
         const insertAt = atIndex + 1;
+        const tempId = typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const newBlock: EditableBlock = {
-          id: undefined,
+          id: tempId,
           type,
           content: "",
           order: insertAt + 1,
@@ -236,46 +246,67 @@ export function ParagraphEditor({
 
   // ── Image upload ──
   const pendingImageFiles = useRef<Map<string, File>>(new Map());
-  const PENDING_IMAGE_KEY = `chapter-pending-images-${chapter.id}`;
+  const [restoreComplete, setRestoreComplete] = useState(false);
+
   const imageRestored = useRef(false);
   useEffect(() => {
     if (imageRestored.current) return;
     imageRestored.current = true;
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") {
+      setRestoreComplete(true);
+      return;
+    }
     try {
-      const raw = window.localStorage.getItem(PENDING_IMAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, string>;
-      Object.entries(parsed).forEach(([blockKey, dataUrl]) => {
-        dataUrlToFile(dataUrl, `${blockKey}.png`).then((file) => {
-          if (file) pendingImageFiles.current.set(blockKey, file);
-        });
+      const existing = readChapterEditDraft(chapter.id);
+      const keys = existing?.pendingImageBlockKeys;
+      if (!keys || keys.length === 0) {
+        setRestoreComplete(true);
+        return;
+      }
+      const blocksWithImages = existing?.contentBlocks ?? [];
+      let completed = 0;
+      const total = keys.length;
+      keys.forEach((blockKey) => {
+        const block = blocksWithImages.find((b) =>
+          (b.id ?? "") === blockKey || blockKey.startsWith("temp-")
+        );
+        const dataUrl = block?.content;
+        if (dataUrl && dataUrl.startsWith("data:")) {
+          dataUrlToFile(dataUrl, `${blockKey}.png`).then((file) => {
+            if (file) pendingImageFiles.current.set(blockKey, file);
+            completed++;
+            if (completed === total) setRestoreComplete(true);
+          });
+        } else {
+          completed++;
+          if (completed === total) setRestoreComplete(true);
+        }
       });
     } catch {
+      setRestoreComplete(true);
     }
-  }, [PENDING_IMAGE_KEY]);
+  }, [chapter.id]);
 
   // ── Persist pending image blockKeys to localStorage ──
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (!restoreComplete) return;
     try {
-      const pending: Record<string, string> = {};
-      pendingImageFiles.current.forEach((file, blockKey) => {
+      const pendingKeys: string[] = [];
+      pendingImageFiles.current.forEach((_, blockKey) => {
         const block = blocks.find((b, i) =>
           (b.id ?? `temp-${i + 1}`) === blockKey
         );
         if (block && block.content.startsWith("data:")) {
-          pending[blockKey] = block.content;
+          pendingKeys.push(blockKey);
         }
       });
-      if (Object.keys(pending).length > 0) {
-        window.localStorage.setItem(PENDING_IMAGE_KEY, JSON.stringify(pending));
-      } else {
-        window.localStorage.removeItem(PENDING_IMAGE_KEY);
-      }
+      patchChapterEditDraft(chapter.id, {
+        pendingImageBlockKeys: pendingKeys,
+      });
     } catch {
     }
-  }, [blocks]);
+  }, [blocks, restoreComplete, chapter.id]);
 
   const handleImageUpload = useCallback(
     async (index: number, file: File) => {
@@ -341,91 +372,89 @@ export function ParagraphEditor({
   const handleSave = useCallback(async () => {
     let finalBlocks = blocks.map((b, i) => ({ ...b, order: i + 1 }));
 
-    // 1. Upload any pending image files (blocks whose content is a data URL AND have a pending File in pendingImageFiles).
-    const uploadPromises: Promise<void>[] = [];
-    for (let i = 0; i < finalBlocks.length; i++) {
-      const block = finalBlocks[i];
-      const blockKey = block.id ?? `temp-${i + 1}`;
-      const pendingFile = pendingImageFiles.current.get(blockKey);
-      if (pendingFile && block.type === "image") {
-        uploadPromises.push(
-          (async () => {
-            try {
-              const imageUrl = await onImageUpload(
-                chapter.id,
-                pendingFile,
-                block.order,
-                block.id
-              );
-              finalBlocks[i] = { ...block, content: imageUrl };
-              pendingImageFiles.current.delete(blockKey);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : "Failed to upload image.";
-              toast.error(message);
-              throw err;
-            }
-          })()
-        );
-      }
-    }
-
-    if (uploadPromises.length > 0) {
-      setImageUploading(true);
-      try {
-        await Promise.all(uploadPromises);
-      } finally {
-        setImageUploading(false);
-      }
-    }
-
-    // 2. Delete paragraphs marked for deletion (existing paragraphs only).
-    const deletedBlocks = finalBlocks.filter(
+    // ── Count total operations for progress tracking ──
+    const pendingImageCount = finalBlocks.filter((b, i) => {
+      const blockKey = b.id ?? `temp-${i + 1}`;
+      return b.type === "image" && pendingImageFiles.current.has(blockKey);
+    }).length;
+    const deletedBlocksToProcess = finalBlocks.filter(
       (b) => b.isDeleted && b.id && !b.isNew
     );
-    if (deletedBlocks.length > 0 && onDeleteParagraph) {
-      await Promise.all(
-        deletedBlocks.map((b) =>
-          onDeleteParagraph(b.id!).catch((err) => {
-            const message = err instanceof Error ? err.message : "Failed to delete paragraph.";
+    const deletedCount = deletedBlocksToProcess.length;
+    const coverOpCount =
+      (pendingCoverFile.current && onCoverUpload ? 1 : 0) ||
+      (coverDeleteMarked && onCoverDeleteFile ? 1 : 0);
+    const totalOps = pendingImageCount + deletedCount + coverOpCount + 1; // +1 for onSave
+
+    setPublishing(true);
+
+    try {
+      for (let i = 0; i < finalBlocks.length; i++) {
+        const block = finalBlocks[i];
+        const blockKey = block.id ?? `temp-${i + 1}`;
+        const pendingFile = pendingImageFiles.current.get(blockKey);
+        if (pendingFile && block.type === "image") {
+          try {
+            const imageUrl = await onImageUpload(
+              chapter.id,
+              pendingFile,
+              block.order,
+              block.isNew ? undefined : block.id
+            );
+            finalBlocks[i] = {
+              ...block,
+              content: imageUrl,
+              isNew: false,
+              isDirty: false,
+            };
+            pendingImageFiles.current.delete(blockKey);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Failed to upload image.";
             toast.error(message);
             throw err;
-          })
-        )
-      );
-    }
-
-    // 3. Upload pending cover file (if any).
-    if (pendingCoverFile.current && onCoverUpload) {
-      try {
-        await onCoverUpload(pendingCoverFile.current);
-        pendingCoverFile.current = null;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to upload cover.";
-        toast.error(message);
-        throw err;
+          }
+        }
       }
-    }
-    // 4. Delete cover (if marked).
-    else if (coverDeleteMarked && onCoverDeleteFile) {
-      try {
-        await onCoverDeleteFile();
-        setCoverDeleteMarked(false);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Failed to delete cover.";
-        toast.error(message);
-        throw err;
-      }
-    }
 
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem(PENDING_IMAGE_KEY);
-      } catch {
+      if (deletedBlocksToProcess.length > 0 && onDeleteParagraph) {
+        await Promise.all(
+          deletedBlocksToProcess.map((b) =>
+            onDeleteParagraph(b.id!).catch((err) => {
+              const message = err instanceof Error ? err.message : "Failed to delete paragraph.";
+              toast.error(message);
+              throw err;
+            })
+          )
+        );
       }
-    }
 
-    await onSave({ title: title.trim(), summary: summary.trim(), blocks: finalBlocks });
-  }, [blocks, title, summary, onSave, chapter.id, onImageUpload, onDeleteParagraph, onCoverUpload, onCoverDeleteFile, coverDeleteMarked, PENDING_IMAGE_KEY]);
+      if (pendingCoverFile.current && onCoverUpload) {
+        try {
+          await onCoverUpload(pendingCoverFile.current);
+          pendingCoverFile.current = null;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Failed to upload cover.";
+          toast.error(message);
+          throw err;
+        }
+      }
+
+      else if (coverDeleteMarked && onCoverDeleteFile) {
+        try {
+          await onCoverDeleteFile();
+          setCoverDeleteMarked(false);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Failed to delete cover.";
+          toast.error(message);
+          throw err;
+        }
+      }
+      pendingImageFiles.current.clear();
+      await onSave({ title: title.trim(), summary: summary.trim(), blocks: finalBlocks });
+    } finally {
+      setPublishing(false);
+    }
+  }, [blocks, title, summary, onSave, chapter.id, onImageUpload, onDeleteParagraph, onCoverUpload, onCoverDeleteFile, coverDeleteMarked]);
 
   // ── Dirty check ──
   const titleChanged = title !== (chapter.title ?? "");
@@ -508,7 +537,7 @@ export function ParagraphEditor({
         />
       </div>
 
-      {/* Title (editable). */}
+      {/* Title (editable) */}
       <input
         type="text"
         value={title}
@@ -517,7 +546,7 @@ export function ParagraphEditor({
         className="text-balance text-3xl sm:text-4xl font-bold tracking-tight text-center text-zinc-950 dark:text-zinc-50 w-full bg-transparent border-0 border-b border-zinc-200 dark:border-zinc-800 rounded-none focus:outline-none focus:border-orange-400 px-0 pt-1 pb-2 transition-colors"
       />
 
-      {/* Summary (editable). */}
+      {/* Summary (editable) */}
       <textarea
         value={summary}
         onChange={(e) => setSummary(e.target.value)}
@@ -593,6 +622,24 @@ export function ParagraphEditor({
           Unsaved changes — use Publish in the top bar
         </p>
       )}
+
+      {/* ── Publish loading modal ── */}
+      <Dialog open={publishing} onOpenChange={() => { }}>
+        <DialogContent
+          className="sm:max-w-xs [&>button]:hidden border-0 bg-transparent shadow-none"
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.preventDefault()}
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>Publishing</DialogTitle>
+            <DialogDescription>Please wait…</DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-10 w-10 animate-spin text-orange-500" />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/api/client";
 import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken } from "@/lib/api/csrf";
+import { getFingerprint } from "@/lib/api/fingerprint";
 import { useAuthStore } from "@/stores/auth-store";
 import type {
   BookCharacterResponse,
@@ -61,6 +62,10 @@ export async function uploadCharacterPhoto(
   const token = useAuthStore.getState().accessToken;
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch { }
 
   const res = await fetch(url, {
     method: "POST",
