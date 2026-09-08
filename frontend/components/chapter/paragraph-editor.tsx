@@ -12,6 +12,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { ParagraphBlock } from "@/components/chapter/paragraph-block";
+import { getParagraph } from "@/lib/api/chapter";
 import type {
   EditableBlock,
   ParagraphResponse,
@@ -109,6 +110,10 @@ export function ParagraphEditor({
 
   // ── Publish progress tracking ──
   const [publishing, setPublishing] = useState(false);
+
+  // ── Revert tracking ──
+  const [revertSignals, setRevertSignals] = useState<Record<string, number>>({});
+  const [revertingKey, setRevertingKey] = useState<string | null>(null);
 
   // ── Deferred cover operations ──
   const [localCoverUrl, setLocalCoverUrl] = useState<string | null>(null);
@@ -339,6 +344,68 @@ export function ParagraphEditor({
     [blocks]
   );
 
+  // ── Delete entire block ──
+  const handleDeleteBlock = useCallback((index: number) => {
+    const block = blocks[index];
+    if (!block) return;
+    const blockKey = block.id ?? `temp-${index + 1}`;
+    pendingImageFiles.current.delete(blockKey);
+    setBlocks((prev) =>
+      prev.map((b, i) =>
+        i === index ? { ...b, isDeleted: true, isDirty: true } : b
+      )
+    );
+  }, [blocks]);
+
+  // ── Revert block to original (backend) state ──
+  const handleRevertBlock = useCallback(
+    async (index: number) => {
+      const block = blocks[index];
+      if (!block) return;
+      if (!block.id || block.isNew) {
+        toast.info("Nothing to revert — this is a new paragraph.");
+        return;
+      }
+      const blockKey = block.id;
+      setRevertingKey(blockKey);
+      try {
+        const original = await getParagraph(block.id);
+        pendingImageFiles.current.delete(blockKey);
+        setBlocks((prev) =>
+          prev.map((b, i) =>
+            i === index
+              ? {
+                  ...b,
+                  content: original.content ?? "",
+                  type: (original.type as ParagraphType) || b.type,
+                  order: original.order ?? b.order,
+                  isDirty: false,
+                  isNew: false,
+                  isDeleted: false,
+                }
+              : b
+          )
+        );
+        setRevertSignals((prev) => ({
+          ...prev,
+          [blockKey]: (prev[blockKey] ?? 0) + 1,
+        }));
+        toast.success("Paragraph reverted to original.");
+      } catch (err) {
+        const message =
+          err instanceof ApiError
+            ? err.code === 0
+              ? "Server not reachable — can't fetch original paragraph."
+              : err.message
+            : "Failed to revert paragraph.";
+        toast.error(message);
+      } finally {
+        setRevertingKey(null);
+      }
+    },
+    [blocks]
+  );
+
   // ── Cover upload ──
   const handleCoverSelect = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -389,11 +456,22 @@ export function ParagraphEditor({
     setPublishing(true);
 
     try {
+      if (deletedBlocksToProcess.length > 0 && onDeleteParagraph) {
+        await Promise.all(
+          deletedBlocksToProcess.map((b) =>
+            onDeleteParagraph(b.id!).catch((err) => {
+              const message = err instanceof Error ? err.message : "Failed to delete paragraph.";
+              toast.error(message);
+              throw err;
+            })
+          )
+        );
+      }
       for (let i = 0; i < finalBlocks.length; i++) {
         const block = finalBlocks[i];
         const blockKey = block.id ?? `temp-${i + 1}`;
         const pendingFile = pendingImageFiles.current.get(blockKey);
-        if (pendingFile && block.type === "image") {
+        if (pendingFile && block.type === "image" && !block.isDeleted) {
           try {
             const imageUrl = await onImageUpload(
               chapter.id,
@@ -414,18 +492,6 @@ export function ParagraphEditor({
             throw err;
           }
         }
-      }
-
-      if (deletedBlocksToProcess.length > 0 && onDeleteParagraph) {
-        await Promise.all(
-          deletedBlocksToProcess.map((b) =>
-            onDeleteParagraph(b.id!).catch((err) => {
-              const message = err instanceof Error ? err.message : "Failed to delete paragraph.";
-              toast.error(message);
-              throw err;
-            })
-          )
-        );
       }
 
       if (pendingCoverFile.current && onCoverUpload) {
@@ -582,6 +648,7 @@ export function ParagraphEditor({
         <div className="flex flex-col gap-2">
           {blocks.filter((b) => !b.isDeleted).map((block) => {
             const index = blocks.indexOf(block);
+            const blockKey = block.id ?? `temp-${index + 1}`;
             return (
             <ParagraphBlock
               key={`${block.type}-${block.id ?? `temp-${index + 1}`}`}
@@ -595,8 +662,12 @@ export function ParagraphEditor({
               onEnterAtEnd={handleEnterAtEnd}
               onImageUpload={handleImageUpload}
               onImageDelete={handleImageDelete}
+              onDeleteBlock={handleDeleteBlock}
+              onRevertBlock={handleRevertBlock}
+              revertSignal={revertSignals[blockKey] ?? 0}
+              reverting={revertingKey === blockKey}
               imageUploading={imageUploading}
-              blockKey={block.id ?? `temp-${index + 1}`}
+              blockKey={blockKey}
             />
             );
           })}

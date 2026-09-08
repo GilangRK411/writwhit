@@ -33,6 +33,10 @@ export async function getChapter(id: string): Promise<ChapterResponse> {
   return apiGet<ChapterResponse>(`/chapters/${id}`);
 }
 
+export async function getParagraph(id: string): Promise<ParagraphResponse> {
+  return apiGet<ParagraphResponse>(`/paragraphs/${id}`);
+}
+
 export async function getChapterParagraphs(
   chapterId: string
 ): Promise<ParagraphResponse[]> {

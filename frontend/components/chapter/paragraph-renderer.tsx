@@ -14,7 +14,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
   switch (type) {
     case "narration":
       return (
-        <p
+        <div
           className="font-paragraph text-[17px] leading-[1.8] text-zinc-800 dark:text-zinc-200 break-words"
           dangerouslySetInnerHTML={{ __html: content }}
         />
@@ -23,7 +23,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
     case "dialogue":
       return (
         <blockquote className="border-l-4 border-orange-400 dark:border-orange-500/60 pl-4 py-0.5 my-1">
-          <p
+          <div
             className="font-paragraph text-[17px] leading-[1.7] text-zinc-900 dark:text-zinc-100 italic break-words"
             dangerouslySetInnerHTML={{ __html: content }}
           />
@@ -32,7 +32,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
 
     case "action":
       return (
-        <p
+        <div
           className="font-paragraph text-[15px] leading-[1.7] text-zinc-500 dark:text-zinc-400 italic break-words"
           dangerouslySetInnerHTML={{ __html: content }}
         />
@@ -66,7 +66,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
               <span className="text-[11px] uppercase tracking-wider font-semibold text-amber-700 dark:text-amber-400">
                 Note
               </span>
-              <p
+              <div
                 className="font-paragraph text-sm leading-relaxed text-amber-900 dark:text-amber-200 break-words"
                 dangerouslySetInnerHTML={{ __html: content }}
               />
@@ -98,7 +98,7 @@ function ParagraphRendererInner({ paragraph }: ParagraphRendererProps) {
 
     default:
       return (
-        <p
+        <div
           className="font-paragraph text-[17px] leading-[1.8] text-zinc-800 dark:text-zinc-200 break-words"
           dangerouslySetInnerHTML={{ __html: content }}
         />

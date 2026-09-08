@@ -15,6 +15,8 @@ import {
   ImageIcon,
   Upload,
   X,
+  Trash2,
+  Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,6 +50,10 @@ interface ParagraphBlockProps {
   onEnterAtEnd: (index: number) => void;
   onImageUpload: (index: number, file: File) => void;
   onImageDelete: (index: number) => void;
+  onDeleteBlock?: (index: number) => void;
+  onRevertBlock?: (index: number) => void;
+  revertSignal?: number;
+  reverting?: boolean;
   imageUploading: boolean;
   blockKey: string;
 }
@@ -96,12 +102,18 @@ function normalizeAlignmentHtml(html: string, fallbackAlign: string | null): str
     parent.removeChild(block);
   }
 
-  const p = document.createElement("p");
-  p.setAttribute("style", `text-align: ${textAlign}`);
-  while (container.firstChild) {
-    p.appendChild(container.firstChild);
+  // ── Clean up <br> artifacts on empty content ──
+  if (!(container.textContent ?? "").trim()) {
+    container.querySelectorAll("br").forEach((br) => br.remove());
   }
-  container.appendChild(p);
+
+  // ── Wrap all content in a single <div> with the detected alignment ──
+  const wrapper = document.createElement("div");
+  wrapper.setAttribute("style", `text-align: ${textAlign}`);
+  while (container.firstChild) {
+    wrapper.appendChild(container.firstChild);
+  }
+  container.appendChild(wrapper);
 
   return container.innerHTML;
 }
@@ -385,6 +397,10 @@ export function ParagraphBlock({
   onEnterAtEnd,
   onImageUpload,
   onImageDelete,
+  onDeleteBlock,
+  onRevertBlock,
+  revertSignal,
+  reverting,
   imageUploading,
   blockKey,
 }: ParagraphBlockProps) {
@@ -398,6 +414,17 @@ export function ParagraphBlock({
       editableRef.current.innerHTML = block.content || "";
     }
   }, [block.id]);
+
+  // ── Revert sync ──
+  useEffect(() => {
+    if (revertSignal === undefined || revertSignal === 0) return;
+    if (editableRef.current && block.type !== "image") {
+      editableRef.current.innerHTML = block.content || "";
+      const el = editableRef.current;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    }
+  }, [revertSignal]);
 
   // ── Auto-focus new blocks ──
   useEffect(() => {
@@ -442,8 +469,20 @@ export function ParagraphBlock({
           onEnterAtEnd(index);
         }
       }
+
+      // ── Backspace on empty paragraph → delete the paragraph ──
+      if (e.key === "Backspace" && onDeleteBlock) {
+        const el = editableRef.current;
+        if (el) {
+          const isEmpty = (el.textContent ?? "").trim() === "";
+          if (isEmpty) {
+            e.preventDefault();
+            onDeleteBlock(index);
+          }
+        }
+      }
     },
-    [index, onEnterAtEnd]
+    [index, onEnterAtEnd, onDeleteBlock]
   );
 
   // ── Format handler: uses document.execCommand for rich text ──
@@ -461,19 +500,49 @@ export function ParagraphBlock({
     const isAlignCmd = cmd in ALIGN_CMDS;
 
     if (isAlignCmd) {
+      const fallbackAlign = ALIGN_CMDS[cmd]!;
+      const isEmpty = (el.textContent ?? "").trim() === "";
+
+      if (isEmpty) {
+        el.innerHTML = `<div style="text-align: ${fallbackAlign}"><br></div>`;
+
+        const targetDiv = el.firstElementChild as HTMLElement | null;
+        const range = document.createRange();
+        if (targetDiv) {
+          range.setStart(targetDiv, 0);
+          range.collapse(true);
+        } else {
+          range.selectNodeContents(el);
+          range.collapse(false);
+        }
+        const sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        onContentChange(blockKey, el.innerHTML);
+        return;
+      }
+
       try {
         document.execCommand("styleWithCSS", false, "true");
       } catch {
       }
       document.execCommand(cmd, false, value);
-      const fallbackAlign = ALIGN_CMDS[cmd] ?? null;
       const normalized = normalizeAlignmentHtml(el.innerHTML, fallbackAlign);
       if (normalized !== el.innerHTML) {
         el.innerHTML = normalized;
       }
+
+      const wrapperDiv = el.firstElementChild as HTMLElement | null;
       const range = document.createRange();
-      range.selectNodeContents(el);
-      range.collapse(false);
+      if (wrapperDiv) {
+        range.selectNodeContents(wrapperDiv);
+        range.collapse(false);
+      } else {
+        range.selectNodeContents(el);
+        range.collapse(false);
+      }
       const sel = window.getSelection();
       if (sel) {
         sel.removeAllRanges();
@@ -647,6 +716,40 @@ export function ParagraphBlock({
         >
           <ChevronDown className="h-3.5 w-3.5" />
         </Button>
+        {/* ── Revert to original (backend) state ── */}
+        {onRevertBlock && (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-6 w-6 text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10"
+            onClick={() => onRevertBlock(index)}
+            disabled={block.isNew || !block.id || reverting}
+            title="Revert to original"
+            aria-label="Revert to original"
+          >
+            {reverting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Undo2 className="h-3.5 w-3.5" />
+            )}
+          </Button>
+        )}
+        {/* ── Delete entire paragraph (image blocks only) ── */}
+        {isImage && onDeleteBlock && (
+          <>
+            <span className="h-px w-5 bg-zinc-200 dark:bg-zinc-700 my-0.5 mx-auto" aria-hidden />
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-6 w-6 text-zinc-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+              onClick={() => onDeleteBlock(index)}
+              title="Delete paragraph"
+              aria-label="Delete paragraph"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );

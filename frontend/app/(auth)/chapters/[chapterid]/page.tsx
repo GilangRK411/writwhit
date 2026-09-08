@@ -426,7 +426,11 @@ export default function ChapterPage() {
 
       // 2. Collect new blocks → bulk create
       const newBlocks = data.blocks.filter(
-        (b) => b.isNew && b.content.trim() && !b.content.startsWith("data:")
+        (b) =>
+          b.isNew &&
+          !b.isDeleted &&
+          b.content.trim() &&
+          !b.content.startsWith("data:")
       );
       if (newBlocks.length > 0) {
         await createParagraphsBulk(
@@ -456,13 +460,6 @@ export default function ChapterPage() {
         });
       }
 
-      // 4. Delete blocks marked for deletion (existing paragraphs only)
-      const deletedBlocks = data.blocks.filter(
-        (b) => b.isDeleted && b.id && !b.isNew
-      );
-      for (const block of deletedBlocks) {
-        await deleteParagraph(block.id!);
-      }
     },
     onSuccess: () => {
       clearChapterEditDraft(chapter!.id);
