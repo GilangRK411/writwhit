@@ -11,17 +11,7 @@ import { AuthNavbar } from "@/components/layouts/auth-navbar";
 import { BookFeed } from "@/components/book/book-feed";
 import { useAuthStore } from "@/stores/auth-store";
 
-// Subscribe to the persisted auth store's hydration state via
-// useSyncExternalStore — avoids setState-in-effect (lint rule).
-// SSR snapshot returns true so first paint matches what we'll
-// see once hydrated on the client (initially false in the auth
-// store before persist rehydrates; we want to show the public
-// landing page on SSR + first client render, then flip to auth
-// feed once we know the user is logged in).
 function subscribe(callback: () => void) {
-  // zustand persist exposes an onFinishHydration callback; we
-  // also subscribe to the store itself so any later auth change
-  // re-renders this component.
   const unsub1 = useAuthStore.subscribe(callback);
   const unsub2 = useAuthStore.persist.onFinishHydration?.(callback);
   return () => {
@@ -33,7 +23,7 @@ function getHydrated() {
   return useAuthStore.persist.hasHydrated();
 }
 function getServerHydrated() {
-  return false; // SSR: assume not yet hydrated (matches store init).
+  return false;
 }
 
 export default function Home() {
@@ -45,8 +35,6 @@ export default function Home() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   if (!hydrated) {
-    // Neutral shell while persist rehydrates — prevents a flash
-    // of the wrong (non-auth) page on reload.
     return (
       <>
         <PublicNavbar />

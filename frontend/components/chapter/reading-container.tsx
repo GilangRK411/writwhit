@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -12,12 +12,19 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ParagraphRenderer } from "@/components/chapter/paragraph-renderer";
+import { ParagraphCommentTrigger } from "@/components/chapter/paragraph-comment-trigger";
+import { ParagraphCommentPanel } from "@/components/chapter/paragraph-comment-panel";
 import { buildChapterPath } from "@/lib/router";
 import type {
   BookResponse,
   ChapterResponse,
   ParagraphResponse,
 } from "@/types/api";
+
+/** Paragraph types that can have comment threads (excludes scene_break). */
+function canHaveComments(para: ParagraphResponse): boolean {
+  return para.type !== "scene_break";
+}
 
 interface ReadingContainerProps {
   chapter: ChapterResponse;
@@ -42,6 +49,26 @@ export function ReadingContainer({
   isAuthor,
   readMode,
 }: ReadingContainerProps) {
+  // ── Paragraph comment sidebar state ──
+  const [activeParagraphId, setActiveParagraphId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  function openComments(paragraphId: string) {
+    if (sheetOpen) return;
+    setActiveParagraphId(paragraphId);
+    setSheetOpen(true);
+  }
+
+  function handleClose(open: boolean) {
+    setSheetOpen(open);
+  }
+
+  const activeParagraph =
+    paragraphs.find((p) => p.id === activeParagraphId) ?? null;
+
+  // Show comment triggers only for non-authors.
+  const showTriggers = !isAuthor;
+
   return (
     <>
       {/* ── Read Mode dark overlay ──. */}
@@ -161,9 +188,31 @@ export function ReadingContainer({
           </div>
         ) : (
           <article className="flex flex-col gap-5">
-            {paragraphs.map((para) => (
-              <ParagraphRenderer key={para.id} paragraph={para} />
-            ))}
+            {paragraphs.map((para) => {
+              const showTrigger = showTriggers && canHaveComments(para);
+              const isActive =
+                sheetOpen && para.id === activeParagraphId;
+
+              if (!showTrigger) {
+                return <ParagraphRenderer key={para.id} paragraph={para} />;
+              }
+
+              return (
+                <div key={para.id} className="flex gap-2 sm:gap-3">
+                  {/* Paragraph content — flex-1 so it takes the remaining width */}
+                  <div className="flex-1 min-w-0">
+                    <ParagraphRenderer paragraph={para} />
+                  </div>
+                  {/* Vertical gutter trigger — self-stretch matches paragraph height */}
+                  <ParagraphCommentTrigger
+                    paragraphId={para.id}
+                    active={isActive}
+                    panelOpen={sheetOpen}
+                    onOpen={() => openComments(para.id)}
+                  />
+                </div>
+              );
+            })}
           </article>
         )}
 
@@ -201,6 +250,15 @@ export function ReadingContainer({
           </div>
         )}
       </div>
+
+      {/* ── Paragraph comment sidebar (single shared instance) ── */}
+      {showTriggers && (
+        <ParagraphCommentPanel
+          paragraph={activeParagraph}
+          open={sheetOpen}
+          onOpenChange={handleClose}
+        />
+      )}
     </>
   );
 }

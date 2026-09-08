@@ -2,7 +2,7 @@
 
 import { memo, useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Reply, Trash2, Loader2, ChevronDown, ChevronUp, Send } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { listReplies, createComment, deleteComment } from "@/lib/api/comments";
 import { buildUserPath } from "@/lib/router";
 import { ApiError, type BookCommentResponse } from "@/types/api";
+import { CommentActions } from "@/components/comment/comment-actions";
 
 // Query keys — centralised for targeted invalidation.
 const QK_COMMENTS = (bookId: string) => ["book-comments", bookId] as const;
@@ -251,54 +252,36 @@ function CommentItemInner({
             {comment.content}
           </p>
 
-          {/* Action row. */}
-          <div className="flex items-center gap-1 mt-0.5">
-            {isAuthenticated && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400"
-                onClick={() => setShowReplyForm(!showReplyForm)}
-                disabled={replyMutation.isPending || deleteMutation.isPending}
-              >
-                <Reply className="h-3 w-3" />
-                Reply
-              </Button>
-            )}
-            {isOwner && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                onClick={() => deleteMutation.mutate()}
-                disabled={replyMutation.isPending || deleteMutation.isPending}
-              >
-                {deleteMutation.isPending ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3 w-3" />
-                )}
-                Delete
-              </Button>
-            )}
-            {directReplies.length > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-                onClick={() => setShowReplies(!showReplies)}
-                disabled={replyMutation.isPending}
-              >
-                {showReplies ? (
-                  <ChevronUp className="h-3 w-3" />
-                ) : (
-                  <ChevronDown className="h-3 w-3" />
-                )}
-                {showReplies ? "Hide" : "Show"} {directReplies.length}{" "}
-                {directReplies.length === 1 ? "reply" : "replies"}
-              </Button>
-            )}
-          </div>
+          {/* Reply button — below content (left column). */}
+          {isAuthenticated && (
+            <button
+              type="button"
+              onClick={() => setShowReplyForm(!showReplyForm)}
+              disabled={replyMutation.isPending || deleteMutation.isPending}
+              className="self-start mt-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400 hover:underline disabled:opacity-50 disabled:no-underline"
+            >
+              Reply
+            </button>
+          )}
+
+          {/* Toggle replies — only at top level when replies exist. */}
+          {depth === 0 && directReplies.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="self-start h-7 px-2 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+              onClick={() => setShowReplies(!showReplies)}
+              disabled={replyMutation.isPending}
+            >
+              {showReplies ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+              {showReplies ? "Hide" : "Show"} {directReplies.length}{" "}
+              {directReplies.length === 1 ? "reply" : "replies"}
+            </Button>
+          )}
 
           {/* Reply form */}
           {showReplyForm && isAuthenticated && (
@@ -341,6 +324,14 @@ function CommentItemInner({
             </div>
           )}
         </div>
+
+        {/* Right-aligned action column: kebab (delete) + like */}
+        <CommentActions
+          isOwner={isOwner}
+          likeCount={0}
+          deleting={deleteMutation.isPending}
+          onDelete={() => deleteMutation.mutate()}
+        />
       </div>
 
       {/* Replies. */}

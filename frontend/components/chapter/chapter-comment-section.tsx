@@ -11,8 +11,6 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
-  Trash2,
-  Reply,
   Bookmark,
   Share2,
   Check,
@@ -32,6 +30,7 @@ import {
 } from "@/lib/api/chapter";
 import { ApiError, type ChapterCommentResponse } from "@/types/api";
 import { buildUserPath } from "@/lib/router";
+import { CommentActions } from "@/components/comment/comment-actions";
 
 // ─── Constants ──────────────────────────────────────────────────────────
 
@@ -267,24 +266,14 @@ function ReplyItem({
         <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line break-words">
           {reply.content}
         </p>
-        {/* Delete — small button BELOW content (same position as top-level actions) */}
-        {isOwner && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="self-start h-6 px-2 text-xs text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-            onClick={() => deleteMutation.mutate()}
-            disabled={deleting}
-          >
-            {deleting ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Trash2 className="h-3 w-3" />
-            )}
-            Delete
-          </Button>
-        )}
       </div>
+      {/* Right-aligned action column: kebab (delete) + like (no reply at depth 1) */}
+      <CommentActions
+        isOwner={isOwner}
+        likeCount={0}
+        deleting={deleting}
+        onDelete={() => deleteMutation.mutate()}
+      />
     </motion.div>
   );
 }
@@ -412,54 +401,37 @@ function TopLevelCommentItem({
           <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line break-words">
             {comment.content}
           </p>
-          {/* Action row — Reply (auth only) + Delete (owner only) */}
-          <div className="flex items-center gap-1 mt-0.5">
-            {isAuthenticated && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-zinc-500 hover:text-orange-600 dark:hover:text-orange-400"
-                onClick={() => setShowReplyForm(!showReplyForm)}
-                disabled={replyMutation.isPending || deleting}
-              >
-                <Reply className="h-3 w-3" />
-                Reply
-              </Button>
-            )}
-            {isOwner && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                onClick={onDelete}
-                disabled={replyMutation.isPending || deleting}
-              >
-                {deleting ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3 w-3" />
-                )}
-                Delete
-              </Button>
-            )}
-            {/* Show/hide replies toggle — only if there are replies */}
-            {replyTotal > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-                onClick={() => setShowReplies(!showReplies)}
-              >
-                {showReplies ? (
-                  <ChevronUp className="h-3 w-3" />
-                ) : (
-                  <ChevronDown className="h-3 w-3" />
-                )}
-                {showReplies ? "Hide" : "Show"} {replyTotal}{" "}
-                {replyTotal === 1 ? "reply" : "replies"}
-              </Button>
-            )}
-          </div>
+
+          {/* Reply button — below content (left column). */}
+          {isAuthenticated && (
+            <button
+              type="button"
+              onClick={() => setShowReplyForm(!showReplyForm)}
+              disabled={replyMutation.isPending || deleting}
+              className="self-start mt-0.5 text-xs font-semibold text-orange-600 dark:text-orange-400 hover:underline disabled:opacity-50 disabled:no-underline"
+            >
+              Reply
+            </button>
+          )}
+
+          {/* Show/hide replies toggle — only if there are replies */}
+          {replyTotal > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="self-start h-7 px-2 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+              onClick={() => setShowReplies(!showReplies)}
+              disabled={replyMutation.isPending}
+            >
+              {showReplies ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+              {showReplies ? "Hide" : "Show"} {replyTotal}{" "}
+              {replyTotal === 1 ? "reply" : "replies"}
+            </Button>
+          )}
 
           {/* Reply form */}
           {showReplyForm && isAuthenticated && (
@@ -502,6 +474,14 @@ function TopLevelCommentItem({
             </div>
           )}
         </div>
+
+        {/* Right-aligned action column: kebab (delete) + like */}
+        <CommentActions
+          isOwner={isOwner}
+          likeCount={0}
+          deleting={deleting}
+          onDelete={onDelete}
+        />
       </div>
 
       {/* Replies — rendered inside a connector line container (like Book comments) */}

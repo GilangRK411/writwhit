@@ -18,6 +18,7 @@ import {
   FileText,
   ArrowLeft,
   Settings,
+  RefreshCcwDot,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
@@ -27,10 +28,21 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuLabel,
+  DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { ChapterStatus } from "@/types/api";
 import { ROUTES } from "@/lib/router";
 
@@ -67,6 +79,8 @@ interface ChapterAuthorBarProps {
   wordCount?: number;
   chapterId?: string;
   onExitContent?: () => void;
+  onRevertAllChanges?: () => void | Promise<void>;
+  revertingAll?: boolean;
 }
 
 export function ChapterAuthorBar({
@@ -102,11 +116,14 @@ export function ChapterAuthorBar({
   wordCount,
   chapterId,
   onExitContent,
+  onRevertAllChanges,
+  revertingAll = false,
 }: ChapterAuthorBarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const isDark = mounted && resolvedTheme === "dark";
+  const [revertAllDialogOpen, setRevertAllDialogOpen] = useState(false);
 
   const statusLabel =
     status === "draft"
@@ -210,11 +227,57 @@ export function ChapterAuthorBar({
                     Settings
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <div className="px-3 py-6 text-center">
-                    <p className="text-xs text-zinc-400">No settings yet</p>
-                  </div>
+                  <DropdownMenuItem
+                    onSelect={() => setRevertAllDialogOpen(true)}
+                    disabled={revertingAll || savingContent}
+                    className="gap-2 text-amber-600 dark:text-amber-400 focus:bg-amber-50 dark:focus:bg-amber-500/10 cursor-pointer"
+                  >
+                    <RefreshCcwDot className="h-4 w-4" />
+                    <span>Revert All Changes</span>
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+
+              {/* Revert All Changes confirmation */}
+              <AlertDialog
+                open={revertAllDialogOpen}
+                onOpenChange={setRevertAllDialogOpen}
+              >
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Revert all changes?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will discard <strong>all</strong> unsaved changes to every
+                      paragraph and reload the latest content from the server. This
+                      action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={revertingAll}>
+                      Cancel
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={async (e) => {
+                        e.preventDefault();
+                        try {
+                          await onRevertAllChanges?.();
+                        } finally {
+                          setRevertAllDialogOpen(false);
+                        }
+                      }}
+                      disabled={revertingAll}
+                      className="bg-amber-600 hover:bg-amber-700 text-white"
+                    >
+                      {revertingAll ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCcwDot className="h-3.5 w-3.5" />
+                      )}
+                      Revert All
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </>
         ) : (

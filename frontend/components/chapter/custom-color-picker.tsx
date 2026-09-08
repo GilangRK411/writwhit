@@ -118,7 +118,6 @@ export function SavedSlots({
 }
 
 // ─── Custom Color Picker (HSV) ────────────────────────────────────────────
-
 interface CustomColorPickerProps {
   color: string;
   onChange: (hex: string) => void;

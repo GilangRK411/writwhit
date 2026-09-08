@@ -16,7 +16,14 @@ import type {
   UpdateParagraphRequest,
   ChapterCommentResponse,
   CreateChapterCommentRequest,
+  ParagraphCommentResponse,
+  CreateParagraphCommentRequest,
 } from "@/types/api";
+
+export const QK_PARAGRAPH_COMMENTS = (paragraphId: string) =>
+  ["paragraph-comments", paragraphId] as const;
+export const QK_PARAGRAPH_COMMENT_COUNT = (paragraphId: string) =>
+  ["paragraph-comment-count", paragraphId] as const;
 
 export async function listChaptersByBook(
   bookId: string,
@@ -271,4 +278,35 @@ export async function updateParagraphMedia(
   if (body && body.data && body.data.id) return body.data as ParagraphResponse;
   if (body && body.id) return body as ParagraphResponse;
   throw new Error("Media update succeeded but response shape was unexpected");
+}
+
+// ── Paragraph Comments ─────────────────────────────────────────────────
+export async function listParagraphComments(
+  paragraphId: string,
+  page = 1,
+  pageSize = 10
+): Promise<PaginatedResponse<ParagraphCommentResponse>> {
+  return apiGet<PaginatedResponse<ParagraphCommentResponse>>(
+    `/paragraphs/${paragraphId}/comments`,
+    { query: { page, page_size: pageSize } }
+  );
+}
+
+export async function createParagraphComment(
+  paragraphId: string,
+  body: CreateParagraphCommentRequest
+): Promise<ParagraphCommentResponse> {
+  return apiPost<ParagraphCommentResponse>(
+    `/paragraphs/${paragraphId}/comments`,
+    body
+  );
+}
+
+export async function deleteParagraphComment(
+  paragraphId: string,
+  commentId: string
+): Promise<void> {
+  return apiDelete<void>(
+    `/paragraphs/${paragraphId}/comments/${commentId}`
+  );
 }

@@ -182,6 +182,23 @@ export interface CreateChapterCommentRequest {
   parent_id?: string | null;
 }
 
+export interface ParagraphCommentResponse {
+  id: string;
+  paragraph_id: string;
+  parent_id?: string | null;
+  depth?: number;
+  user_id: string;
+  user?: CommentUser;
+  content: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateParagraphCommentRequest {
+  content: string;
+  parent_id?: string | null;
+}
+
 export interface BookRatingStats {
   rating_count: number;
   rating_avg: number;

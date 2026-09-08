@@ -261,6 +261,8 @@ export function ChapterView({
   const [contentDirty, setContentDirty] = useState(false);
   const [readMode, setReadMode] = useState(false);
   const [liveWordCount, setLiveWordCount] = useState(0);
+  const [revertingAll, setRevertingAll] = useState(false);
+  const revertAllHandlerRef = useRef<(() => Promise<void>) | null>(null);
 
   // ── Loading state ──
   if (isLoading) {
@@ -339,6 +341,10 @@ export function ChapterView({
         chapterOrder={chapter.order}
         wordCount={isEditingContent ? liveWordCount : (chapter.word_count ?? 0)}
         chapterId={chapter.id}
+        onRevertAllChanges={async () => {
+          await revertAllHandlerRef.current?.();
+        }}
+        revertingAll={revertingAll}
       />
 
       <main className="flex-1 bg-white dark:bg-zinc-950">
@@ -375,6 +381,8 @@ export function ChapterView({
             onSaveReady={(handler) => { saveContentHandlerRef.current = handler; }}
             onCancelReady={(cancel) => { cancelAutosaveRef.current = cancel; }}
             onWordCountChange={setLiveWordCount}
+            onRevertAllReady={(handler) => { revertAllHandlerRef.current = handler; }}
+            onRevertingAllChange={setRevertingAll}
           />
         ) : (
           /* ── Normal layout ── */

@@ -7,9 +7,6 @@ import { buildBookPath } from "@/lib/router";
 import type { BookResponse } from "@/types/api";
 
 // ─── Dummy data ──────────────────────────────────────────────────────────
-// Mirrors the BookResponse shape (subset of fields actually rendered).
-// Gradient covers keep cards visually distinct without external image assets.
-
 function gradientCover(gradient: string) {
   return { cover_gradient: gradient } as Pick<BookResponse, "cover_gradient">;
 }
@@ -145,10 +142,7 @@ function CompactBookCard({
 }
 
 interface BookRecommendationsProps {
-  /** Controlled visibility — hoisted to the parent (chapter-view) so the
-   *  main content column can widen when this sidebar is hidden. */
   visible: boolean;
-  /** Toggle the visibility. */
   onToggle: (visible: boolean) => void;
 }
 
@@ -156,9 +150,6 @@ export function BookRecommendations({
   visible,
   onToggle,
 }: BookRecommendationsProps) {
-  // Collapsed state: render a small floating "show" button so the user can
-  // re-open the sidebar without hunting for a trigger. The button is sticky
-  // + small so it doesn't compete with the reading flow.
   if (!visible) {
     return (
       <aside

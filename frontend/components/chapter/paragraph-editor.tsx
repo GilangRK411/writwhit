@@ -12,7 +12,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { ParagraphBlock } from "@/components/chapter/paragraph-block";
-import { getParagraph } from "@/lib/api/chapter";
+import { getParagraph, getChapterParagraphs } from "@/lib/api/chapter";
 import type {
   EditableBlock,
   ParagraphResponse,
@@ -23,6 +23,7 @@ import { ApiError } from "@/types/api";
 import {
   readChapterEditDraft,
   patchChapterEditDraft,
+  clearChapterEditDraft,
   fileToDataUrl,
   dataUrlToFile,
 } from "@/lib/chapter-edit-storage";
@@ -50,6 +51,8 @@ interface ParagraphEditorProps {
   onSaveReady?: (handler: () => void) => void;
   onCancelReady?: (cancel: () => void) => void;
   onWordCountChange?: (count: number) => void;
+  onRevertAllReady?: (handler: () => Promise<void>) => void;
+  onRevertingAllChange?: (reverting: boolean) => void;
 }
 
 function toEditableBlocks(paragraphs: ParagraphResponse[]): EditableBlock[] {
@@ -81,6 +84,8 @@ export function ParagraphEditor({
   onSaveReady,
   onCancelReady,
   onWordCountChange,
+  onRevertAllReady,
+  onRevertingAllChange,
 }: ParagraphEditorProps) {
   const draft = useMemo(
     () => readChapterEditDraft(chapter.id),
@@ -114,6 +119,7 @@ export function ParagraphEditor({
   // ── Revert tracking ──
   const [revertSignals, setRevertSignals] = useState<Record<string, number>>({});
   const [revertingKey, setRevertingKey] = useState<string | null>(null);
+  const [revertingAll, setRevertingAll] = useState(false);
 
   // ── Deferred cover operations ──
   const [localCoverUrl, setLocalCoverUrl] = useState<string | null>(null);
@@ -406,6 +412,33 @@ export function ParagraphEditor({
     [blocks]
   );
 
+  // ── Revert ALL changes (fetch fresh paragraphs + clear draft) ──
+  const handleRevertAll = useCallback(async () => {
+    setRevertingAll(true);
+    try {
+      const fresh = await getChapterParagraphs(chapter.id);
+      pendingImageFiles.current.clear();
+      setBlocks(toEditableBlocks(fresh));
+      setTitle(chapter.title ?? "");
+      setSummary(chapter.summary ?? "");
+      setLocalCoverUrl(null);
+      setCoverDeleteMarked(false);
+      pendingCoverFile.current = null;
+      clearChapterEditDraft(chapter.id);
+      toast.success("All changes reverted to the latest server version.");
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.code === 0
+            ? "Server not reachable — can't fetch latest paragraphs."
+            : err.message
+          : "Failed to revert all changes.";
+      toast.error(message);
+    } finally {
+      setRevertingAll(false);
+    }
+  }, [chapter.id, chapter.title, chapter.summary]);
+
   // ── Cover upload ──
   const handleCoverSelect = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -542,6 +575,15 @@ export function ParagraphEditor({
       pendingImageFiles.current.clear();
     });
   }, [onCancelReady]);
+
+  // ── Expose revert-all handler + reverting state to parent ──
+  useEffect(() => {
+    onRevertAllReady?.(handleRevertAll);
+  }, [handleRevertAll, onRevertAllReady]);
+
+  useEffect(() => {
+    onRevertingAllChange?.(revertingAll);
+  }, [revertingAll, onRevertingAllChange]);
 
   // ── Auto-focus new block after render ──
   return (
