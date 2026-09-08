@@ -12,6 +12,13 @@
 // colour + alignment (CSS itself is low-risk in modern browsers; bluemonday
 // still strips the dangerous tags regardless of style).
 //
+// IMPORTANT: bluemonday validates the `style` attribute in TWO layers:
+//   1. The attribute must be allowed on the element (AllowAttrs).
+//   2. The CSS properties INSIDE the style value must be whitelisted
+//      (AllowStyles). Without this, ALL CSS properties are stripped
+//      (deny-by-default) — which was the bug causing text-align / color /
+//      etc. to silently disappear from stored content.
+//
 // Text extraction uses golang.org/x/net/html (the standard HTML5 parser used
 // by bluemonday internally) to walk the sanitised HTML tree and collect text
 // nodes — producing plain text with HTML entities decoded (e.g. &amp; → &).
@@ -24,7 +31,6 @@
 package utils
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -38,18 +44,30 @@ var sanitizer *bluemonday.Policy
 
 func init() {
 	p := bluemonday.UGCPolicy()
+	p.AllowAttrs("style").OnElements(
+		"span", "p", "div", "b", "i", "u", "strong", "em",
+		"h1", "h2", "h3", "h4", "h5", "h6",
+		"blockquote", "pre", "code",
+	)
 
-	p.AllowStyles("text-align").
-		MatchingEnum("left", "center", "right", "justify").
-		OnElements("p", "div", "h1", "h2", "h3", "h4", "h5", "h6")
+	p.AllowStyles(
+		"text-align",
+		"color",
+		"background-color",
+		"font-size",
+		"font-family",
+		"font-weight",
+		"font-style",
+		"text-decoration",
+		"line-height",
+		"letter-spacing",
+		"margin-left",
+		"margin-right",
+		"padding-left",
+		"padding-right",
+		"vertical-align",
+	)
 
-	p.AllowStyles("color").
-		Matching(regexp.MustCompile(`(?i)^#([0-9a-f]{3}|[0-9a-f]{6})$|^rgb\([0-9]+,\s*[0-9]+,\s*[0-9]+\)$|^[a-z]+$`)).
-		OnElements(
-			"span", "p", "div", "b", "i", "u", "strong", "em",
-			"h1", "h2", "h3", "h4", "h5", "h6",
-			"blockquote", "pre", "code",
-		)
 	sanitizer = p
 }
 

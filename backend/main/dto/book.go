@@ -118,13 +118,11 @@ type UpdateParagraphRequest struct {
         Type    *string `json:"type,omitempty"`
 }
 
-// ParagraphResponse is the canonical paragraph representation. When Type is
-// "image", Content is empty and MediaURL is populated (light-novel style).
+// ParagraphResponse is the canonical paragraph representation.
 type ParagraphResponse struct {
         ID         string    `json:"id"`
         ChapterID  string    `json:"chapter_id"`
         Content    string    `json:"content"`
-        MediaURL   string    `json:"media_url,omitempty"`
         Type       string    `json:"type"`
         Order      int       `json:"order"`
         CommentCount int     `json:"comment_count"`

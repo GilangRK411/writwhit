@@ -419,7 +419,6 @@ func (a *paragraphSnapshotterAdapter) LoadAllParagraphs(ctx context.Context, cha
                 out = append(out, checkpoint.ParagraphData{
                         ID:        p.ID,
                         Content:   p.Content,
-                        MediaURL:  p.MediaURL,
                         Type:      p.Type,
                         Order:     p.Order,
                         WordCount: p.WordCount,
@@ -438,14 +437,19 @@ func (a *paragraphSnapshotterAdapter) ReplaceAllParagraphs(ctx context.Context, 
                 }
                 for _, p := range paras {
                         sanitisedContent := utils.SanitizeHTML(p.Content)
+                        var wc int
+                        if p.Type == paragraph.TypeImage {
+                                wc = 0
+                        } else {
+                                wc = utils.CountWords(sanitisedContent)
+                        }
                         newP := &paragraph.Paragraph{
                                 ID:        p.ID,
                                 ChapterID: chapterID,
                                 Content:   sanitisedContent,
-                                MediaURL:  p.MediaURL,
                                 Type:      p.Type,
                                 Order:     p.Order,
-                                WordCount: utils.CountWords(sanitisedContent),
+                                WordCount: wc,
                         }
                         if err := tx.Create(newP).Error; err != nil {
                                 return err
@@ -473,8 +477,7 @@ func (a *statisticsFetcherAdapter) GetByBookIDs(ctx context.Context, bookIDs []s
 
 // chapterStatisticsFetcherAdapter wraps chapterstatistics.Repository to
 // satisfy chapter.StatisticsFetcher. GetByChapterID uses GetOrCreate so a
-// missing statistics row (chapter with no engagement yet) returns a zero-
-// value row instead of ErrNotFound — callers merge without a nil check.
+// missing statistics row (chapter with no engagement yet) returns a zero-value row instead of ErrNotFound.
 type chapterStatisticsFetcherAdapter struct {
         stats chapterstatistics.Repository
 }

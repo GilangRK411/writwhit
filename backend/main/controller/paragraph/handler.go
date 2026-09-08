@@ -82,9 +82,6 @@ func (h *Handler) BulkCreate(c *gin.Context) {
 }
 
 // CreateMedia handles POST /chapters/:id/paragraphs/media. Requires auth.
-// Accepts multipart/form-data with a "file" field (image) and an optional
-// "order" field. Creates a new image paragraph (Type="image") and uploads the
-// image to Cloudinary. Returns the created paragraph with media_url.
 func (h *Handler) CreateMedia(c *gin.Context) {
         chapterID := c.Param("id")
         if chapterID == "" {

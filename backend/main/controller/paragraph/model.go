@@ -15,9 +15,6 @@ import (
 
 // Paragraph type constants. These are advisory tags — the column accepts
 // any string, but the service may validate against this set if desired.
-// TypeImage paragraphs carry an image (MediaURL) instead of text content;
-// this supports light-novel style chapters where a paragraph can be either
-// prose or an illustration.
 const (
         TypeNarration  = "narration"
         TypeDialogue   = "dialogue"
@@ -31,8 +28,7 @@ const (
 type Paragraph struct {
         ID        string         `gorm:"primaryKey;type:text" json:"id"`
         ChapterID string         `gorm:"size:36;not null;index" json:"chapter_id"`
-        Content   string         `gorm:"type:text" json:"content"`           // text content (empty when Type == "image")
-        MediaURL  string         `gorm:"type:text" json:"media_url"`         // image URL (populated when Type == "image")
+        Content   string         `gorm:"type:text" json:"content"`
         Type      string         `gorm:"size:32;default:'narration'" json:"type"`
         Order     int            `gorm:"default:0;index" json:"order"`
         WordCount int            `gorm:"default:0" json:"word_count"`
@@ -54,7 +50,6 @@ func (p *Paragraph) ToDTO() dto.ParagraphResponse {
                 ID:        p.ID,
                 ChapterID: p.ChapterID,
                 Content:   p.Content,
-                MediaURL:  p.MediaURL,
                 Type:      p.Type,
                 Order:     p.Order,
                 CommentCount: p.CommentCount,

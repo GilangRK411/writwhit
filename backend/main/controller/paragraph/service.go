@@ -43,8 +43,8 @@ type WordCountRecomputer interface {
 type Service struct {
         repo     Repository
         chapters ChapterAuthorResolver
-        counts   WordCountRecomputer 
-        storage  *storage.Client     
+        counts   WordCountRecomputer
+        storage  *storage.Client
         logger   *zap.Logger
 }
 
@@ -63,10 +63,7 @@ func (s *Service) SetStorage(c *storage.Client) *Service {
         return s
 }
 
-// CreateMediaParagraph creates a new image paragraph (Type="image") in the
-// given chapter. The image is uploaded to Cloudinary with a deterministic
-// public ID based on the paragraph ID. Authorisation: authorID must equal the
-// book's author.
+// CreateMediaParagraph creates a new image paragraph (Type="image") in the given chapter.
 func (s *Service) CreateMediaParagraph(ctx context.Context, authorID, chapterID string, reader io.Reader, order int) (dto.ParagraphResponse, error) {
         if s.storage == nil || !s.storage.Enabled() {
                 return dto.ParagraphResponse{}, utils.New(http.StatusServiceUnavailable, "media storage not configured")
@@ -80,7 +77,6 @@ func (s *Service) CreateMediaParagraph(ctx context.Context, authorID, chapterID 
         p := &Paragraph{
                 ChapterID: chapterID,
                 Content:   "",
-                MediaURL:  "",
                 Type:      TypeImage,
                 Order:     order,
                 WordCount: 0,
@@ -93,16 +89,14 @@ func (s *Service) CreateMediaParagraph(ctx context.Context, authorID, chapterID 
                 _ = s.repo.Delete(ctx, p.ID)
                 return dto.ParagraphResponse{}, utils.Wrap(err, http.StatusInternalServerError, "media upload failed")
         }
-        p.MediaURL = url
+        p.Content = url
         if err := s.repo.Update(ctx, p); err != nil {
                 return dto.ParagraphResponse{}, err
         }
         return p.ToDTO(), nil
 }
 
-// UpdateMedia replaces the image on an existing image paragraph. The old
-// image is overwritten in Cloudinary (deterministic public ID). Only the
-// book's author may update paragraph media.
+// UpdateMedia replaces the image on an existing image paragraph.
 func (s *Service) UpdateMedia(ctx context.Context, authorID, paragraphID string, reader io.Reader) (dto.ParagraphResponse, error) {
         if s.storage == nil || !s.storage.Enabled() {
                 return dto.ParagraphResponse{}, utils.New(http.StatusServiceUnavailable, "media storage not configured")
@@ -118,10 +112,11 @@ func (s *Service) UpdateMedia(ctx context.Context, authorID, paragraphID string,
         if err != nil {
                 return dto.ParagraphResponse{}, utils.Wrap(err, http.StatusInternalServerError, "media upload failed")
         }
-        p.MediaURL = url
+        p.Content = url
         if p.Type != TypeImage {
                 p.Type = TypeImage
         }
+        p.WordCount = 0
         if err := s.repo.Update(ctx, p); err != nil {
                 return dto.ParagraphResponse{}, err
         }
@@ -142,7 +137,7 @@ func (s *Service) Create(ctx context.Context, authorID string, req dto.CreatePar
                 Content:   utils.SanitizeHTML(req.Content),
                 Type:      validOrDefaultType(req.Type),
                 Order:     req.Order,
-                WordCount: countWords(utils.SanitizeHTML(req.Content)),
+                WordCount: computeWordCount(utils.SanitizeHTML(req.Content), validOrDefaultType(req.Type)),
         }
         if err := s.repo.Create(ctx, p); err != nil {
                 return dto.ParagraphResponse{}, err
@@ -174,7 +169,7 @@ func (s *Service) BulkCreate(ctx context.Context, authorID, chapterID string, re
                         Content:   utils.SanitizeHTML(req.Content),
                         Type:      validOrDefaultType(req.Type),
                         Order:     req.Order,
-                        WordCount: countWords(utils.SanitizeHTML(req.Content)),
+                        WordCount: computeWordCount(utils.SanitizeHTML(req.Content), validOrDefaultType(req.Type)),
                 })
         }
         if err := s.repo.CreateBatch(ctx, ps); err != nil {
@@ -228,20 +223,22 @@ func (s *Service) Update(ctx context.Context, authorID, id string, req dto.Updat
         if err := s.checkAuthor(ctx, p.ChapterID, authorID); err != nil {
                 return dto.ParagraphResponse{}, err
         }
+        if req.Type != nil {
+                p.Type = validOrDefaultType(*req.Type)
+        }
         if req.Content != nil {
                 p.Content = utils.SanitizeHTML(*req.Content)
-                p.WordCount = countWords(p.Content)
         }
         if req.Order != nil {
                 p.Order = *req.Order
         }
-        if req.Type != nil {
-                p.Type = validOrDefaultType(*req.Type)
+        if req.Content != nil || req.Type != nil {
+                p.WordCount = computeWordCount(p.Content, p.Type)
         }
         if err := s.repo.Update(ctx, p); err != nil {
                 return dto.ParagraphResponse{}, err
         }
-        if s.counts != nil && req.Content != nil {
+        if s.counts != nil && (req.Content != nil || req.Type != nil) {
                 if err := s.counts.RecomputeForChapter(ctx, p.ChapterID); err != nil {
                         s.logger.Warn("Update: recompute word_count failed",
                                 zap.String("chapter_id", p.ChapterID), zap.Error(err))
@@ -260,7 +257,7 @@ func (s *Service) Delete(ctx context.Context, authorID, id string) error {
         if err := s.checkAuthor(ctx, p.ChapterID, authorID); err != nil {
                 return err
         }
-        if p.MediaURL != "" && s.storage != nil && s.storage.Enabled() {
+        if p.Type == TypeImage && p.Content != "" && s.storage != nil && s.storage.Enabled() {
                 if err := s.storage.Delete(ctx, storage.ParagraphMediaPublicID(p.ID)); err != nil {
                         s.logger.Warn("delete paragraph media from cloudinary failed",
                                 zap.String("id", p.ID), zap.Error(err))
@@ -312,6 +309,14 @@ func (s *Service) chapterAuthorID(ctx context.Context, chapterID string) (string
 // are not counted as words, and HTML entities are decoded before counting.
 func countWords(content string) int {
         return utils.CountWords(content)
+}
+
+// computeWordCount returns zero word count for a paragraph image.
+func computeWordCount(content, paragraphType string) int {
+        if paragraphType == TypeImage {
+                return 0
+        }
+        return countWords(content)
 }
 
 // validOrDefaultType validates a paragraph type and falls back to

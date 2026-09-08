@@ -61,7 +61,6 @@ type ChapterData struct {
 type ParagraphData struct {
         ID        string
         Content   string
-        MediaURL  string
         Type      string
         Order     int
         WordCount int
@@ -131,7 +130,6 @@ func (s *Service) Create(ctx context.Context, authorID, chapterID string, label 
                 items = append(items, dto.ParagraphSnapshotItem{
                         ID:        p.ID,
                         Content:   p.Content,
-                        MediaURL:  p.MediaURL,
                         Type:      p.Type,
                         Order:     p.Order,
                         WordCount: p.WordCount,
@@ -254,7 +252,6 @@ func (s *Service) Restore(ctx context.Context, authorID, checkpointID string) (d
                 paras = append(paras, ParagraphData{
                         ID:        item.ID,
                         Content:   item.Content,
-                        MediaURL:  item.MediaURL,
                         Type:      item.Type,
                         Order:     item.Order,
                         WordCount: item.WordCount,
