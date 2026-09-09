@@ -35,8 +35,11 @@ import { ChapterAuthorBar } from "@/components/chapter/chapter-bar";
 import { ReadingContainer } from "@/components/chapter/reading-container";
 import { ChapterCommentSection } from "@/components/chapter/chapter-comment-section";
 import { ParagraphEditor } from "@/components/chapter/paragraph-editor";
+import { CheckpointPanel } from "@/components/chapter/checkpoint-panel";
 import { ROUTES, buildBookPath, buildChapterPath } from "@/lib/router";
-import type { BookResponse, ChapterResponse, ParagraphResponse, EditableBlock } from "@/types/api";
+import type { BookResponse, ChapterResponse, ParagraphResponse, EditableBlock, ChapterCheckpointResponse } from "@/types/api";
+import { useQuery } from "@tanstack/react-query";
+import { getLatestCheckpoint, QK_CHECKPOINT_LATEST } from "@/lib/api/checkpoint";
 
 // ─── Props ──────────────────────────────────────────────────────────────
 
@@ -47,8 +50,6 @@ interface ChapterViewProps {
   book?: BookResponse;
   prev: ChapterResponse | null;
   next: ChapterResponse | null;
-  /** All chapters of the book — used for the owner's chapter-list sidebar.
-   *  Empty array for non-owners (the list sidebar is only rendered for owners). */
   allChapters: ChapterResponse[];
 
   // Query states
@@ -263,6 +264,19 @@ export function ChapterView({
   const [liveWordCount, setLiveWordCount] = useState(0);
   const [revertingAll, setRevertingAll] = useState(false);
   const revertAllHandlerRef = useRef<(() => Promise<void>) | null>(null);
+  const restoreHandlerRef = useRef<((cp: ChapterCheckpointResponse) => Promise<void>) | null>(null);
+  const [checkpointPanelOpen, setCheckpointPanelOpen] = useState(false);
+
+  // ── Latest checkpoint (for "Last saved" indicator) ──
+  const { data: latestCheckpoint } = useQuery({
+    queryKey: QK_CHECKPOINT_LATEST(chapter?.id ?? ""),
+    queryFn: () => getLatestCheckpoint(chapter!.id),
+    enabled: Boolean(chapter?.id) && isAuthor && isEditingContent,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    retry: 0,
+    throwOnError: false,
+  });
 
   // ── Loading state ──
   if (isLoading) {
@@ -345,6 +359,8 @@ export function ChapterView({
           await revertAllHandlerRef.current?.();
         }}
         revertingAll={revertingAll}
+        onOpenCheckpoints={() => setCheckpointPanelOpen(true)}
+        lastSavedAt={latestCheckpoint?.created_at}
       />
 
       <main className="flex-1 bg-white dark:bg-zinc-950">
@@ -383,6 +399,7 @@ export function ChapterView({
             onWordCountChange={setLiveWordCount}
             onRevertAllReady={(handler) => { revertAllHandlerRef.current = handler; }}
             onRevertingAllChange={setRevertingAll}
+            onRestoreReady={(handler) => { restoreHandlerRef.current = handler; }}
           />
         ) : (
           /* ── Normal layout ── */
@@ -623,6 +640,18 @@ export function ChapterView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ── Checkpoint panel (author + edit content only) ── */}
+      {isAuthor && isEditingContent && (
+        <CheckpointPanel
+          chapterId={chapter.id}
+          open={checkpointPanelOpen}
+          onOpenChange={setCheckpointPanelOpen}
+          onRestored={async (cp) => {
+            await restoreHandlerRef.current?.(cp);
+          }}
+        />
+      )}
     </>
   );
 }

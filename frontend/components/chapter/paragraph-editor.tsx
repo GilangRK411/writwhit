@@ -12,12 +12,22 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { ParagraphBlock } from "@/components/chapter/paragraph-block";
-import { getParagraph, getChapterParagraphs } from "@/lib/api/chapter";
+import {
+  getParagraph,
+  getChapterParagraphs,
+  createParagraph,
+  updateParagraph,
+  deleteParagraph,
+} from "@/lib/api/chapter";
+import { updateChapter } from "@/lib/api/chapter";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAutosave } from "@/hooks/use-autosave";
 import type {
   EditableBlock,
   ParagraphResponse,
   ParagraphType,
   ChapterResponse,
+  ChapterCheckpointResponse,
 } from "@/types/api";
 import { ApiError } from "@/types/api";
 import {
@@ -53,6 +63,7 @@ interface ParagraphEditorProps {
   onWordCountChange?: (count: number) => void;
   onRevertAllReady?: (handler: () => Promise<void>) => void;
   onRevertingAllChange?: (reverting: boolean) => void;
+  onRestoreReady?: (handler: (cp: ChapterCheckpointResponse) => Promise<void>) => void;
 }
 
 function toEditableBlocks(paragraphs: ParagraphResponse[]): EditableBlock[] {
@@ -86,6 +97,7 @@ export function ParagraphEditor({
   onWordCountChange,
   onRevertAllReady,
   onRevertingAllChange,
+  onRestoreReady,
 }: ParagraphEditorProps) {
   const draft = useMemo(
     () => readChapterEditDraft(chapter.id),
@@ -425,6 +437,8 @@ export function ParagraphEditor({
       setCoverDeleteMarked(false);
       pendingCoverFile.current = null;
       clearChapterEditDraft(chapter.id);
+      lastPersistedTitleRef.current = chapter.title ?? "";
+      lastPersistedSummaryRef.current = chapter.summary ?? "";
       toast.success("All changes reverted to the latest server version.");
     } catch (err) {
       const message =
@@ -467,6 +481,170 @@ export function ParagraphEditor({
     setCoverDeleteMarked(true);
     setLocalCoverUrl(null);
   }, []);
+
+  // ── Dirty check ──
+  const lastPersistedTitleRef = useRef(chapter.title ?? "");
+  const lastPersistedSummaryRef = useRef(chapter.summary ?? "");
+
+  const titleChanged = title !== lastPersistedTitleRef.current;
+  const summaryChanged = summary !== lastPersistedSummaryRef.current;
+  const hasDirtyBlocks = blocks.some(
+    (b) => (b.isDirty || b.isNew) && !b.isDeleted
+  );
+  const hasDeletedBlocks = blocks.some(
+    (b) => b.isDeleted && b.id && !b.isNew
+  );
+  const hasDirty = titleChanged || summaryChanged || hasDirtyBlocks || hasDeletedBlocks;
+
+  // ── Persist changes to DB ──
+  const queryClient = useQueryClient();
+  const isPersistingRef = useRef(false);
+  const persistChanges = useCallback(async (): Promise<boolean> => {
+    if (isPersistingRef.current) return false;
+    if (publishing || revertingAll) return false;
+
+    const cid = chapter.id;
+    if (!cid) return false;
+
+    isPersistingRef.current = true;
+    let anyChange = false;
+    const idMappings: Array<{ tempId: string; realId: string }> = [];
+    const persistedContents = new Map<string, string>();
+
+    const currentTitle = title;
+    const currentSummary = summary;
+    const currentBlocks = [...blocks];
+
+    try {
+      for (const block of currentBlocks) {
+        if (block.isDeleted && block.id && !block.isNew) {
+          try {
+            await deleteParagraph(block.id);
+            anyChange = true;
+          } catch (err) {
+            console.warn("[persist] DELETE failed:", err);
+          }
+        }
+      }
+
+      for (const block of currentBlocks) {
+        if (block.isNew && !block.isDeleted && block.type !== "image") {
+          try {
+            const created = await createParagraph(cid, {
+              type: block.type,
+              content: block.content,
+              order: block.order,
+            });
+            if (block.id) {
+              idMappings.push({ tempId: block.id, realId: created.id });
+            }
+            persistedContents.set(created.id, block.content);
+            anyChange = true;
+          } catch (err) {
+            console.warn("[persist] POST failed:", err);
+          }
+        }
+      }
+
+      for (const block of currentBlocks) {
+        if (
+          !block.isNew &&
+          block.isDirty &&
+          !block.isDeleted &&
+          block.type !== "image" &&
+          block.id
+        ) {
+          try {
+            await updateParagraph(block.id, {
+              content: block.content,
+              type: block.type,
+              order: block.order,
+            });
+            persistedContents.set(block.id, block.content);
+            anyChange = true;
+          } catch (err) {
+            console.warn("[persist] PATCH failed:", err);
+          }
+        }
+      }
+
+      if (
+        currentTitle !== lastPersistedTitleRef.current ||
+        currentSummary !== lastPersistedSummaryRef.current
+      ) {
+        try {
+          await updateChapter(cid, {
+            title: currentTitle,
+            summary: currentSummary,
+          });
+          lastPersistedTitleRef.current = currentTitle;
+          lastPersistedSummaryRef.current = currentSummary;
+          anyChange = true;
+        } catch (err) {
+          console.warn("[persist] chapter PATCH failed:", err);
+        }
+      }
+
+      if (anyChange) {
+        setBlocks((prev) =>
+          prev
+            .filter((b) => !(b.isDeleted && !b.isNew))
+            .map((b) => {
+              const mapping = idMappings.find((m) => m.tempId === b.id);
+              if (mapping) {
+                const persisted = persistedContents.get(mapping.realId);
+                return {
+                  ...b,
+                  id: mapping.realId,
+                  isNew: false,
+                  isDirty: persisted !== b.content,
+                };
+              }
+              if (b.id && persistedContents.has(b.id)) {
+                const persisted = persistedContents.get(b.id);
+                return { ...b, isDirty: persisted !== b.content };
+              }
+              return b;
+            })
+        );
+
+        queryClient.invalidateQueries({ queryKey: ["chapter", cid] });
+        queryClient.invalidateQueries({ queryKey: ["paragraphs", cid] });
+      }
+
+      return anyChange;
+    } finally {
+      isPersistingRef.current = false;
+    }
+  }, [
+    blocks,
+    title,
+    summary,
+    chapter.id,
+    publishing,
+    revertingAll,
+    queryClient,
+  ]);
+
+  // ── hasChanges: called by autosave interval to check if persist is needed ──
+  const hasChanges = useCallback(() => {
+    if (publishing || revertingAll) return false;
+    const tChanged = title !== lastPersistedTitleRef.current;
+    const sChanged = summary !== lastPersistedSummaryRef.current;
+    const dirtyBlocks = blocks.some(
+      (b) => (b.isDirty || b.isNew) && !b.isDeleted
+    );
+    const delBlocks = blocks.some((b) => b.isDeleted && b.id && !b.isNew);
+    return tChanged || sChanged || dirtyBlocks || delBlocks;
+  }, [blocks, title, summary, publishing, revertingAll]);
+
+  // ── Autosave: persist + checkpoint every 60s while dirty ──
+  useAutosave({
+    chapterId: chapter.id,
+    persistChanges,
+    isPaused: () => publishing || revertingAll,
+    hasChanges,
+  });
 
   // ── Publish ──
   const handleSave = useCallback(async () => {
@@ -555,11 +733,6 @@ export function ParagraphEditor({
     }
   }, [blocks, title, summary, onSave, chapter.id, onImageUpload, onDeleteParagraph, onCoverUpload, onCoverDeleteFile, coverDeleteMarked]);
 
-  // ── Dirty check ──
-  const titleChanged = title !== (chapter.title ?? "");
-  const summaryChanged = summary !== (chapter.summary ?? "");
-  const hasDirtyBlocks = blocks.some((b) => b.isDirty || b.isNew);
-  const hasDirty = titleChanged || summaryChanged || hasDirtyBlocks;
   useEffect(() => {
     onDirtyChange?.(hasDirty);
   }, [hasDirty, onDirtyChange]);
@@ -584,6 +757,43 @@ export function ParagraphEditor({
   useEffect(() => {
     onRevertingAllChange?.(revertingAll);
   }, [revertingAll, onRevertingAllChange]);
+
+  // ── Restore from checkpoint: reload editor using checkpoint snapshot ──
+  const handleRestoreFromCheckpoint = useCallback(
+    async (cp: ChapterCheckpointResponse) => {
+      setRevertingAll(true);
+      try {
+        const restoredBlocks: EditableBlock[] = (cp.paragraphs_snapshot ?? []).map((p) => ({
+          id: p.id,
+          type: (p.type as ParagraphType) || "narration",
+          content: p.content ?? "",
+          order: p.order ?? 0,
+          isDirty: false,
+          isNew: false,
+          isDeleted: false,
+        }));
+        pendingImageFiles.current.clear();
+        setBlocks(restoredBlocks);
+        setTitle(cp.title ?? "");
+        setSummary(cp.summary ?? "");
+        setLocalCoverUrl(null);
+        setCoverDeleteMarked(false);
+        pendingCoverFile.current = null;
+        clearChapterEditDraft(chapter.id);
+        lastPersistedTitleRef.current = cp.title ?? "";
+        lastPersistedSummaryRef.current = cp.summary ?? "";
+      } catch {
+        toast.error("Failed to reload editor after restore.");
+      } finally {
+        setRevertingAll(false);
+      }
+    },
+    [chapter.id]
+  );
+
+  useEffect(() => {
+    onRestoreReady?.(handleRestoreFromCheckpoint);
+  }, [handleRestoreFromCheckpoint, onRestoreReady]);
 
   // ── Auto-focus new block after render ──
   return (

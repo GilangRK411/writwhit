@@ -198,6 +198,33 @@ export interface CreateParagraphCommentRequest {
   parent_id?: string | null;
 }
 
+export type CheckpointLabel = "auto" | "manual" | "restore";
+
+export interface CheckpointParagraphSnapshot {
+  id: string;
+  content: string;
+  type: ParagraphType | string;
+  order: number;
+  word_count?: number;
+}
+
+export interface ChapterCheckpointResponse {
+  id: string;
+  chapter_id: string;
+  label: CheckpointLabel | string;
+  title: string;
+  summary?: string | null;
+  arc_id?: string | null;
+  paragraphs_snapshot: CheckpointParagraphSnapshot[];
+  word_count: number;
+  paragraph_count: number;
+  created_at: string;
+}
+
+export interface CreateCheckpointRequest {
+  label?: CheckpointLabel;
+}
+
 export interface BookRatingStats {
   rating_count: number;
   rating_avg: number;

@@ -19,6 +19,8 @@ import {
   ArrowLeft,
   Settings,
   RefreshCcwDot,
+  History,
+  Clock,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
@@ -81,6 +83,8 @@ interface ChapterAuthorBarProps {
   onExitContent?: () => void;
   onRevertAllChanges?: () => void | Promise<void>;
   revertingAll?: boolean;
+  onOpenCheckpoints?: () => void;
+  lastSavedAt?: string;
 }
 
 export function ChapterAuthorBar({
@@ -118,12 +122,31 @@ export function ChapterAuthorBar({
   onExitContent,
   onRevertAllChanges,
   revertingAll = false,
+  onOpenCheckpoints,
+  lastSavedAt,
 }: ChapterAuthorBarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const isDark = mounted && resolvedTheme === "dark";
   const [revertAllDialogOpen, setRevertAllDialogOpen] = useState(false);
+
+  function formatLastSaved(iso?: string): string {
+    if (!iso) return "";
+    try {
+      const date = new Date(iso);
+      const diffMs = Date.now() - date.getTime();
+      const diffMins = Math.floor(diffMs / 60000);
+      if (diffMins < 1) return "just now";
+      if (diffMins < 60) return `${diffMins}m ago`;
+      const diffHours = Math.floor(diffMins / 60);
+      if (diffHours < 24) return `${diffHours}h ago`;
+      const diffDays = Math.floor(diffHours / 24);
+      return `${diffDays}d ago`;
+    } catch {
+      return "";
+    }
+  }
 
   const statusLabel =
     status === "draft"
@@ -227,6 +250,20 @@ export function ChapterAuthorBar({
                     Settings
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  {lastSavedAt && (
+                    <div className="px-3 py-1.5 text-xs text-zinc-400 dark:text-zinc-500 flex items-center gap-1.5">
+                      <Clock className="h-3 w-3" />
+                      Last saved {formatLastSaved(lastSavedAt)}
+                    </div>
+                  )}
+                  <DropdownMenuItem
+                    onSelect={() => onOpenCheckpoints?.()}
+                    disabled={revertingAll || savingContent}
+                    className="gap-2 text-zinc-700 dark:text-zinc-300 focus:bg-zinc-100 dark:focus:bg-zinc-800 cursor-pointer"
+                  >
+                    <History className="h-4 w-4" />
+                    <span>Checkpoints</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={() => setRevertAllDialogOpen(true)}
                     disabled={revertingAll || savingContent}

@@ -474,7 +474,7 @@ export function ParagraphBlock({
       if (e.key === "Backspace" && onDeleteBlock) {
         const el = editableRef.current;
         if (el) {
-          const isEmpty = (el.textContent ?? "").trim() === "";
+          const isEmpty = (el.textContent ?? "") === "";
           if (isEmpty) {
             e.preventDefault();
             onDeleteBlock(index);

@@ -22,6 +22,7 @@ import {
   createParagraphMedia,
   updateParagraphMedia,
 } from "@/lib/api/chapter";
+import { createCheckpoint } from "@/lib/api/checkpoint";
 import { getBook } from "@/lib/api/books";
 import { buildBookPath, buildChapterPath } from "@/lib/router";
 import { useAuthStore } from "@/stores/auth-store";
@@ -460,6 +461,8 @@ export default function ChapterPage() {
         });
       }
 
+      // 4. All DB writes are done.
+      await createCheckpoint(chapter!.id, { label: "manual" });
     },
     onSuccess: () => {
       clearChapterEditDraft(chapter!.id);
