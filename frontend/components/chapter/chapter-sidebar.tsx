@@ -3,22 +3,21 @@
 import { useState, useCallback } from "react";
 import { Check, UserPlus, Share2 } from "lucide-react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { buildUserPath } from "@/lib/router";
 
 interface ChapterSidebarProps {
   authorName?: string | null;
-  authorUsername?: string | null;
+  authorPicture?: string | null;
 }
 
 export function ChapterSidebar({
   authorName,
-  authorUsername,
+  authorPicture,
 }: ChapterSidebarProps) {
   const [copied, setCopied] = useState(false);
 
-  const displayName = authorName || authorUsername || "Author";
+  const displayName = authorName || "Author";
   const initials = displayName.slice(0, 2).toUpperCase();
 
   const handleCopyLink = useCallback(async () => {
@@ -94,35 +93,18 @@ export function ChapterSidebar({
     >
       {/* Author profile. */}
       <section className="flex flex-col items-center text-center gap-3 p-2">
-        <a
-          href={authorUsername ? buildUserPath(authorUsername) : "#"}
-          className="rounded-full ring-2 ring-orange-100 dark:ring-orange-500/20 transition-shadow hover:ring-orange-300 dark:hover:ring-orange-500/40"
-          aria-label={authorUsername ? `View ${displayName}'s profile` : undefined}
-        >
-          <Avatar className="h-16 w-16">
-            <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-lg font-semibold">
-              {initials}
-            </AvatarFallback>
-          </Avatar>
-        </a>
+        <Avatar className="h-16 w-16 ring-2 ring-orange-100 dark:ring-orange-500/20">
+          {authorPicture && (
+            <AvatarImage src={authorPicture} alt={displayName} />
+          )}
+          <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-lg font-semibold">
+            {initials}
+          </AvatarFallback>
+        </Avatar>
         <div className="flex flex-col items-center gap-0.5 min-w-0 w-full">
-          {authorUsername ? (
-            <a
-              href={buildUserPath(authorUsername)}
-              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-orange-600 dark:hover:text-orange-400 transition-colors truncate max-w-full"
-            >
-              {displayName}
-            </a>
-          ) : (
-            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-full">
-              {displayName}
-            </span>
-          )}
-          {authorUsername && (
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-full">
-              @{authorUsername}
-            </span>
-          )}
+          <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-full">
+            {displayName}
+          </span>
         </div>
         {/* Follow button. */}
         <Button

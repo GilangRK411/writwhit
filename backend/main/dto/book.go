@@ -47,6 +47,7 @@ type BookResponse struct {
         Language      string    `json:"language"`
         AuthorID      string    `json:"user_id"`
         AuthorName    string    `json:"author_name"`
+        AuthorPicture string    `json:"author_picture"`
         Categories    []CategorySummary `json:"categories"`
         Tags          []TagSummary      `json:"tags"`
         BookCharacters []BookCharacterResponse `json:"characters"`

@@ -27,11 +27,12 @@ import (
         "github.com/writwhit/backend/main/utils"
 )
 
-// AuthorResolver resolves a user ID to a display name. The wiring layer
-// supplies a concrete implementation; when nil, BookResponse.AuthorName
-// is left empty.
+// AuthorResolver resolves a user ID to a display name + avatar URL. The
+// wiring layer supplies a concrete implementation; when nil,
+// BookResponse.AuthorName + AuthorPicture are left empty.
 type AuthorResolver interface {
         AuthorName(ctx context.Context, userID string) (string, error)
+        AuthorPicture(ctx context.Context, userID string) (string, error)
 }
 
 // CategoryResolver resolves a slice of category slugs to category IDs.
@@ -621,6 +622,11 @@ func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
                 } else if !errors.Is(err, utils.ErrNotFound) {
                         s.logger.Warn("book.toDTO: author name lookup failed", zap.Error(err))
                 }
+                if pic, err := s.authors.AuthorPicture(ctx, b.AuthorID); err == nil {
+                        resp.AuthorPicture = pic
+                } else if !errors.Is(err, utils.ErrNotFound) {
+                        s.logger.Warn("book.toDTO: author picture lookup failed", zap.Error(err))
+                }
         }
         if s.stats != nil {
                 if st, err := s.stats.GetByBookID(ctx, b.ID); err == nil && st != nil {
@@ -664,6 +670,12 @@ func (s *Service) toDTOBatch(ctx context.Context, books []Book) []dto.BookRespon
                                 s.logger.Warn("book.toDTOBatch: author name lookup failed",
                                         zap.String("book_id", books[i].ID), zap.Error(err))
                         }
+                        if pic, err := s.authors.AuthorPicture(ctx, books[i].AuthorID); err == nil {
+                                resp.AuthorPicture = pic
+                        } else if !errors.Is(err, utils.ErrNotFound) {
+                                s.logger.Warn("book.toDTOBatch: author picture lookup failed",
+                                        zap.String("book_id", books[i].ID), zap.Error(err))
+                        }
                 }
                 if statsMap != nil {
                         if st, ok := statsMap[books[i].ID]; ok && st != nil {
@@ -675,9 +687,7 @@ func (s *Service) toDTOBatch(ctx context.Context, books []Book) []dto.BookRespon
         return out
 }
 
-// mergeStats applies the engagement counters from a BookStatistics row to
-// a BookResponse. Defined here (not on the model) so the dto package stays
-// free of a bookstatistics import.
+// mergeStats applies the engagement counters from a BookStatistics row to a BookResponse.
 func mergeStats(resp *dto.BookResponse, st *bookstatistics.BookStatistics) {
         if resp == nil || st == nil {
                 return

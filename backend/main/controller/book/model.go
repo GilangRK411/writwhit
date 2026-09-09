@@ -74,6 +74,7 @@ func (b *Book) ToDTO() dto.BookResponse {
                 Language:       b.Language,
                 AuthorID:       b.AuthorID,
                 AuthorName:     "",
+                AuthorPicture:  "",
                 Categories:     cats,
                 Tags:           tags,
                 BookCharacters: chars,

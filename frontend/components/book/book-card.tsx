@@ -2,7 +2,7 @@
 
 import { Heart, Star, BookOpen, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { buildBookPath, buildUserPath } from "@/lib/router";
+import { buildBookPath } from "@/lib/router";
 import type { BookResponse } from "@/types/api";
 
 function formatNumber(n?: number) {
@@ -90,12 +90,9 @@ export function BookCard({ book }: { book: BookResponse }) {
       <div className="flex flex-col gap-2 p-4 flex-1">
         <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
           <span>by</span>
-          <a
-            href={book.author_username ? buildUserPath(book.author_username) : bookHref}
-            className="font-medium text-zinc-700 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-500 transition-colors"
-          >
-            {book.author_name || book.author_username || "Unknown"}
-          </a>
+          <span className="font-medium text-zinc-700 dark:text-zinc-300">
+            {book.author_name || "Unknown"}
+          </span>
         </div>
 
         {book.description && (

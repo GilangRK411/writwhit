@@ -80,6 +80,16 @@ func (a *bookAuthorNameAdapter) AuthorName(ctx context.Context, userID string) (
         return u.Username, nil
 }
 
+// AuthorPicture returns the user's avatar URL (empty string when the user has
+// no avatar set — the frontend should render a default placeholder).
+func (a *bookAuthorNameAdapter) AuthorPicture(ctx context.Context, userID string) (string, error) {
+        u, err := a.users.FindByID(ctx, userID)
+        if err != nil {
+                return "", err
+        }
+        return u.AvatarURL, nil
+}
+
 // userIDResolverAdapter resolves username (or user ID) → user ID.
 type userIDResolverAdapter struct {
         users user.Repository

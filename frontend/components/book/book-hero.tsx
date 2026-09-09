@@ -22,7 +22,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -48,7 +48,7 @@ import {
   likeBook,
   unlikeBook,
 } from "@/lib/api/likes";
-import { ANCHORS, ROUTES, buildUserPath, buildChapterPath } from "@/lib/router";
+import { ANCHORS, ROUTES, buildChapterPath } from "@/lib/router";
 import { listChaptersByBook } from "@/lib/api/chapter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { BookResponse } from "@/types/api";
@@ -121,8 +121,9 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const categories = categoryList(book);
   const tags = tagList(book);
 
-  const authorDisplayName = book.author_name || book.author_username || "Unknown";
+  const authorDisplayName = book.author_name || "Unknown";
   const authorInitials = authorDisplayName.slice(0, 2).toUpperCase();
+  const authorPicture = book.author_picture;
 
   // Cover preview during edit mode — use the pending upload preview if set.
   const displayCover =
@@ -417,27 +418,18 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
             <div className={glassClass}>
               <div className="flex items-center gap-3">
                 <Avatar>
+                  {authorPicture && (
+                    <AvatarImage src={authorPicture} alt={authorDisplayName} />
+                  )}
                   <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-xs font-semibold">
                     {authorInitials}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex flex-col">
                   <span className="text-xs text-zinc-500 dark:text-zinc-400">by</span>
-                  {book.author_username ? (
-                    <a
-                      href={buildUserPath(book.author_username)}
-                      className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 hover:text-orange-600 dark:hover:text-orange-500 transition-colors"
-                    >
-                      {authorDisplayName}
-                      <span className="ml-1 font-normal text-zinc-500 dark:text-zinc-400">
-                        @{book.author_username}
-                      </span>
-                    </a>
-                  ) : (
-                    <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                      {authorDisplayName}
-                    </span>
-                  )}
+                  <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {authorDisplayName}
+                  </span>
                 </div>
               </div>
             </div>

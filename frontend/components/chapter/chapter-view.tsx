@@ -554,7 +554,7 @@ export function ChapterView({
                 ) : (
                   <ChapterSidebar
                     authorName={book?.author_name}
-                    authorUsername={book?.author_username}
+                    authorPicture={book?.author_picture}
                   />
                 )}
               </div>

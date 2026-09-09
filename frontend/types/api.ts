@@ -38,9 +38,8 @@ export interface BookResponse {
   cover_gradient?: string | null;
   language?: string;
   user_id?: string;
-  author_id?: string;
   author_name?: string;
-  author_username?: string;
+  author_picture?: string;
   categories?: CategorySummary[] | string[];
   tags?: TagSummary[] | string[];
   is_public?: boolean;

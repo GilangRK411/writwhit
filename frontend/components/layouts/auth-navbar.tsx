@@ -14,7 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription, SheetClose } from "@/components/ui/sheet";
 import {
   DropdownMenu,
@@ -44,6 +44,7 @@ export function AuthNavbar() {
 
   const displayName = user?.display_name || user?.username || "User";
   const initials = displayName.slice(0, 2).toUpperCase();
+  const avatarUrl = user?.avatar_url;
 
   async function handleLogout() {
     await logout();
@@ -99,6 +100,9 @@ export function AuthNavbar() {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="rounded-full" aria-label="User menu">
                 <Avatar>
+                  {avatarUrl && (
+                    <AvatarImage src={avatarUrl} alt={displayName} />
+                  )}
                   <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-xs font-semibold">
                     {initials}
                   </AvatarFallback>
@@ -175,6 +179,9 @@ export function AuthNavbar() {
                 </SheetClose>
                 <div className="flex items-center gap-3 py-3 border-y border-zinc-200 dark:border-zinc-800">
                   <Avatar>
+                    {avatarUrl && (
+                      <AvatarImage src={avatarUrl} alt={displayName} />
+                    )}
                     <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-xs font-semibold">
                       {initials}
                     </AvatarFallback>
