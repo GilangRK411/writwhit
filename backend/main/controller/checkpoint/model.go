@@ -62,7 +62,6 @@ func (cp *ChapterCheckpoint) ToSummary() dto.CheckpointSummary {
 func (cp *ChapterCheckpoint) ToResponse() (dto.CheckpointResponse, error) {
 	var items []dto.ParagraphSnapshotItem
 	if err := json.Unmarshal([]byte(cp.ParagraphsSnapshot), &items); err != nil {
-		// If unmarshal fails, return empty snapshot rather than erroring.
 		items = []dto.ParagraphSnapshotItem{}
 	}
 	resp := dto.CheckpointResponse{

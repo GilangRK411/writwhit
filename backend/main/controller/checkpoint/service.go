@@ -42,8 +42,7 @@ type ParagraphSnapshotter interface {
 }
 
 // WordCountRecomputer recomputes the denormalised word_count on
-// chapter_statistics AND book_statistics after a checkpoint restore
-// (which replaces all paragraphs).
+// chapter_statistics AND book_statistics after a checkpoint restore (which replaces all paragraphs).
 type WordCountRecomputer interface {
         RecomputeForChapter(ctx context.Context, chapterID string) error
 }
@@ -78,6 +77,7 @@ type Service struct {
         logger      *zap.Logger
 }
 
+// NewService wires the service with its collaborators.
 func NewService(
         repo Repository,
         chapters ChapterSnapshotter,
@@ -190,15 +190,20 @@ func (s *Service) GetLatest(ctx context.Context, authorID, chapterID string) (dt
         return cp.ToResponse()
 }
 
-// List returns all checkpoints for a chapter (newest first), paginated. The response uses the summary DTO (no paragraphs payload) to keep lists lightweight.
-func (s *Service) List(ctx context.Context, authorID, chapterID string, page, pageSize int) ([]dto.CheckpointSummary, int64, error) {
+// List returns all checkpoints for a chapter (newest first), paginated. When
+// label is non-empty, results are filtered by the label column. The response
+// uses the summary DTO (no paragraphs payload) to keep lists lightweight.
+func (s *Service) List(ctx context.Context, authorID, chapterID, label string, page, pageSize int) ([]dto.CheckpointSummary, int64, error) {
         if authorID == "" {
                 return nil, 0, utils.ErrUnauthorized
+        }
+        if label != "" && !isValidLabel(label) {
+                return nil, 0, utils.New(http.StatusBadRequest, "invalid label; must be one of: auto, manual, restore")
         }
         if err := s.checkAuthor(ctx, chapterID, authorID); err != nil {
                 return nil, 0, err
         }
-        checkpoints, total, err := s.repo.FindByChapterID(ctx, chapterID, page, pageSize)
+        checkpoints, total, err := s.repo.FindByChapterID(ctx, chapterID, label, page, pageSize)
         if err != nil {
                 return nil, 0, err
         }
@@ -207,6 +212,16 @@ func (s *Service) List(ctx context.Context, authorID, chapterID string, page, pa
                 out = append(out, checkpoints[i].ToSummary())
         }
         return out, total, nil
+}
+
+// isValidLabel reports whether label is one of the recognised checkpoint
+// label constants. Used by List to validate the ?label= query param.
+func isValidLabel(label string) bool {
+        switch label {
+        case LabelAuto, LabelManual, LabelRestore:
+                return true
+        }
+        return false
 }
 
 // Restore loads a checkpoint and overwrites the current chapter metadata
@@ -289,6 +304,7 @@ func (s *Service) Restore(ctx context.Context, authorID, checkpointID string) (d
         }
         if err := s.repo.Create(ctx, restoreCP); err != nil {
                 s.logger.Warn("checkpoint.Restore: failed to create restore checkpoint", zap.Error(err))
+                // Non-fatal: the restore itself succeeded.
         }
 
         return restoreCP.ToResponse()
