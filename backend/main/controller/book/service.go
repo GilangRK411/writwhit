@@ -67,11 +67,11 @@ type StatisticsFetcher interface {
 // Service is the book-domain business-logic layer.
 type Service struct {
         repo    Repository
-        authors AuthorResolver   // optional
-        cats    CategoryResolver // optional (nil = categories ignored)
-        tags    TagResolver      // optional (nil = tags ignored)
-        storage *storage.Client  // optional (nil = uploads return 503)
-        stats   StatisticsFetcher // optional (nil = counts default to zero)
+        authors AuthorResolver
+        cats    CategoryResolver
+        tags    TagResolver
+        storage *storage.Client
+        stats   StatisticsFetcher
         logger  *zap.Logger
 
         // viewers resolves the 18+ eligibility of a listing viewer. Injected
@@ -221,9 +221,6 @@ func (s *Service) DeleteCover(ctx context.Context, authorID, bookID string) erro
 // Create inserts a new book owned by authorID. CategorySlugs are resolved to
 // predefined categories; Tags are resolved (upserted) by name. use_count on
 // each category/tag is incremented.
-//
-// Duplicate title check: each author may not have two books with the same
-// title (case-insensitive). Returns ErrConflict on duplicate.
 func (s *Service) Create(ctx context.Context, authorID string, req dto.CreateBookRequest) (dto.BookResponse, error) {
         if authorID == "" {
                 return dto.BookResponse{}, utils.ErrUnauthorized
@@ -239,20 +236,36 @@ func (s *Service) Create(ctx context.Context, authorID string, req dto.CreateBoo
         if dup {
                 return dto.BookResponse{}, utils.New(http.StatusConflict, "Book with this title already exists")
         }
+        lang, ok := utils.NormalizeLanguage(req.Language)
+        if !ok {
+                return dto.BookResponse{}, utils.New(http.StatusBadRequest,
+                        "unsupported language: "+req.Language+"; must be one of: en, es, zh, hi, ar, pt, id, fr, ja, ko (or the full language name)")
+        }
+        audience, ok := utils.NormalizeTargetAudience(req.TargetAudience)
+        if !ok {
+                return dto.BookResponse{}, utils.New(http.StatusBadRequest,
+                        "invalid target_audience: "+req.TargetAudience+"; must be one of: kids, teen, adult")
+        }
+        if audience == "" {
+                audience = utils.TargetAudienceAdult
+        }
+        adultMode := req.AdultMode
+        utils.EnforceAudienceAdultModeConsistency(&audience, &adultMode)
+
         b := &Book{
-                Title:       title,
-                Description:  req.Description,
-                CoverURL:    req.CoverURL,
-                Language:    req.Language,
-                AuthorID:    authorID,
-                IsPublic:    req.IsPublic,
-                AdultMode:   req.AdultMode,
-                Status:      "draft",
+                Title:          title,
+                Description:    req.Description,
+                CoverURL:       req.CoverURL,
+                Language:       lang,
+                TargetAudience: audience,
+                AuthorID:       authorID,
+                IsPublic:       req.IsPublic,
+                AdultMode:      adultMode,
+                Status:         "draft",
         }
         if err := s.repo.Create(ctx, b); err != nil {
                 return dto.BookResponse{}, err
         }
-        // Resolve + attach categories.
         if len(req.CategorySlugs) > 0 && s.cats != nil {
                 catIDs, err := s.cats.ResolveBySlugs(ctx, req.CategorySlugs)
                 if err != nil {
@@ -265,7 +278,6 @@ func (s *Service) Create(ctx context.Context, authorID string, req dto.CreateBoo
                         _ = s.cats.IncrementUseCount(ctx, id, 1)
                 }
         }
-        // Resolve + attach tags (upsert by name).
         if len(req.Tags) > 0 && s.tags != nil {
                 tagIDs, err := s.tags.ResolveByNames(ctx, req.Tags)
                 if err != nil {
@@ -278,7 +290,6 @@ func (s *Service) Create(ctx context.Context, authorID string, req dto.CreateBoo
                         _ = s.tags.IncrementUseCount(ctx, id, 1)
                 }
         }
-        // Reload to populate Categories + Tags in the response.
         loaded, err := s.repo.FindByID(ctx, b.ID)
         if err != nil {
                 return dto.BookResponse{}, err
@@ -295,7 +306,6 @@ func (s *Service) GetByID(ctx context.Context, requesterID, id string) (dto.Book
                 return dto.BookResponse{}, err
         }
         if !b.IsPublic && b.AuthorID != requesterID {
-                // Don't leak existence — return NotFound rather than Forbidden.
                 return dto.BookResponse{}, utils.ErrNotFound
         }
         return s.toDTO(ctx, b), nil
@@ -368,7 +378,6 @@ func (s *Service) Update(ctx context.Context, authorID, id string, req dto.Updat
         if req.CoverURL != nil {
                 b.CoverURL = *req.CoverURL
         }
-        // Categories: when the field is present (even if empty), replace the set.
         if req.CategorySlugs != nil && s.cats != nil {
                 oldIDs := categoryIDs(b.Categories)
                 newIDs, err := s.cats.ResolveBySlugs(ctx, req.CategorySlugs)
@@ -378,10 +387,8 @@ func (s *Service) Update(ctx context.Context, authorID, id string, req dto.Updat
                 if err := s.repo.ReplaceCategories(ctx, b.ID, newIDs); err != nil {
                         return dto.BookResponse{}, err
                 }
-                // Diff use_count.
                 s.diffUseCount(ctx, s.cats.IncrementUseCount, oldIDs, newIDs)
         }
-        // Tags: when the field is present, replace the set.
         if req.Tags != nil && s.tags != nil {
                 oldIDs := tagIDs(b.Tags)
                 newIDs, err := s.tags.ResolveByNames(ctx, req.Tags)
@@ -396,13 +403,37 @@ func (s *Service) Update(ctx context.Context, authorID, id string, req dto.Updat
         if req.IsPublic != nil {
                 b.IsPublic = *req.IsPublic
         }
+        if req.Language != nil {
+                lang, ok := utils.NormalizeLanguage(*req.Language)
+                if !ok {
+                        return dto.BookResponse{}, utils.New(http.StatusBadRequest,
+                                "unsupported language: "+*req.Language+"; must be one of: en, es, zh, hi, ar, pt, id, fr, ja, ko (or the full language name)")
+                }
+                b.Language = lang
+        }
+        var newAudience string
+        if req.TargetAudience != nil {
+                aud, ok := utils.NormalizeTargetAudience(*req.TargetAudience)
+                if !ok {
+                        return dto.BookResponse{}, utils.New(http.StatusBadRequest,
+                                "invalid target_audience: "+*req.TargetAudience+"; must be one of: kids, teen, adult")
+                }
+                if aud == "" {
+                        aud = utils.TargetAudienceAdult
+                }
+                newAudience = aud
+                b.TargetAudience = aud
+        }
         if req.AdultMode != nil {
                 b.AdultMode = *req.AdultMode
         }
+        audiencePtr := &b.TargetAudience
+        adultPtr := &b.AdultMode
+        utils.EnforceAudienceAdultModeConsistency(audiencePtr, adultPtr)
+        _ = newAudience
         if err := s.repo.Update(ctx, b); err != nil {
                 return dto.BookResponse{}, err
         }
-        // Reload to populate the updated associations.
         loaded, err := s.repo.FindByID(ctx, b.ID)
         if err != nil {
                 return dto.BookResponse{}, err
@@ -523,7 +554,12 @@ func (s *Service) SetAdultMode(ctx context.Context, authorID, id string, enabled
         if err := s.repo.SetAdultMode(ctx, id, enabled); err != nil {
                 return dto.BookResponse{}, err
         }
-        // Reload to return a full response with preloaded associations.
+        if enabled && b.TargetAudience != utils.TargetAudienceAdult {
+                if err := s.repo.SetTargetAudience(ctx, id, utils.TargetAudienceAdult); err != nil {
+                        s.logger.Warn("SetAdultMode: failed to force target_audience=adult",
+                                zap.String("book_id", id), zap.Error(err))
+                }
+        }
         loaded, err := s.repo.FindByID(ctx, id)
         if err != nil {
                 return dto.BookResponse{}, err

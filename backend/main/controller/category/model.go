@@ -27,8 +27,8 @@ type Category struct {
 	Name        string         `gorm:"size:64;uniqueIndex;not null" json:"name"`
 	Slug        string         `gorm:"size:64;uniqueIndex;not null" json:"slug"`
 	Description string         `gorm:"type:text" json:"description"`
-	Color       string         `gorm:"size:9" json:"color"`  // hex like "#1f77b4"
-	Icon        string         `gorm:"size:64" json:"icon"`  // frontend icon name
+	Color       string         `gorm:"size:9" json:"color"`
+	Icon        string         `gorm:"size:64" json:"icon"`
 	UseCount    int            `gorm:"default:0;index" json:"use_count"`
 	SortOrder   int            `gorm:"default:0;index" json:"sort_order"`
 	IsActive    bool           `gorm:"default:true;index" json:"is_active"`
@@ -101,18 +101,26 @@ type PredefinedCategory struct {
 // with writwhit. Add entries here to introduce new categories — the seed
 // logic on startup will insert any missing ones idempotently.
 var PredefinedCategories = []PredefinedCategory{
-	{Name: "Fantasy", Description: "Stories featuring magic, mythical creatures, and imaginative worlds.", Color: "#8B5CF6", Icon: "sword", SortOrder: 1},
-	{Name: "Science Fiction", Description: "Futuristic science, technology, space exploration, and speculative futures.", Color: "#3B82F6", Icon: "rocket", SortOrder: 2},
-	{Name: "Romance", Description: "Stories centered on romantic relationships and emotional connections.", Color: "#EC4899", Icon: "heart", SortOrder: 3},
-	{Name: "Mystery", Description: "Investigations, puzzles, and uncovering hidden truths.", Color: "#6B7280", Icon: "search", SortOrder: 4},
-	{Name: "Horror", Description: "Stories designed to frighten, disturb, or create suspense.", Color: "#1F2937", Icon: "ghost", SortOrder: 5},
-	{Name: "Adventure", Description: "Exciting journeys, quests, and daring exploits.", Color: "#10B981", Icon: "compass", SortOrder: 6},
-	{Name: "Drama", Description: "Character-driven stories with emotional depth and conflict.", Color: "#F59E0B", Icon: "masks", SortOrder: 7},
-	{Name: "Comedy", Description: "Humorous stories intended to entertain and amuse.", Color: "#FCD34D", Icon: "smile", SortOrder: 8},
-	{Name: "Slice of Life", Description: "Everyday experiences and ordinary moments.", Color: "#A7F3D0", Icon: "coffee", SortOrder: 9},
-	{Name: "Fable", Description: "Short stories with moral lessons, often featuring animals.", Color: "#D1A65A", Icon: "book-open", SortOrder: 10},
-	{Name: "Historical", Description: "Stories set in the past, often with historical accuracy.", Color: "#92400E", Icon: "landmark", SortOrder: 11},
-	{Name: "Thriller", Description: "Fast-paced stories with tension, suspense, and high stakes.", Color: "#DC2626", Icon: "bolt", SortOrder: 12},
+	{Name: "Fantasy", Description: "Tales of magic, mythical creatures, and boundlessly imaginative worlds.", Color: "#8B5CF6", Icon: "sword", SortOrder: 1},
+	{Name: "Science Fiction", Description: "Speculative tales exploring futuristic science, advanced technology, and space exploration.", Color: "#3B82F6", Icon: "rocket", SortOrder: 2},
+	{Name: "Romance", Description: "Heartfelt narratives centered on love, deep emotional connections, and romantic journeys.", Color: "#EC4899", Icon: "heart", SortOrder: 3},
+	{Name: "Mystery", Description: "Suspenseful investigations focused on solving complex puzzles and uncovering hidden truths.", Color: "#6B7280", Icon: "search", SortOrder: 4},
+	{Name: "Horror", Description: "Dark stories crafted to frighten, disturb, and evoke intense psychological dread.", Color: "#1F2937", Icon: "ghost", SortOrder: 5},
+	{Name: "Adventure", Description: "Thrilling journeys, epic quests, and daring exploits in unknown lands.", Color: "#10B981", Icon: "compass", SortOrder: 6},
+	{Name: "Drama", Description: "Character-driven narratives emphasizing realistic conflict and deep emotional stakes.", Color: "#F59E0B", Icon: "masks", SortOrder: 7},
+	{Name: "Comedy", Description: "Lighthearted, amusing stories designed to entertain and evoke laughter.", Color: "#FCD34D", Icon: "smile", SortOrder: 8},
+	{Name: "Slice of Life", Description: "Grounded stories capturing the quiet beauty and struggles of everyday moments.", Color: "#A7F3D0", Icon: "coffee", SortOrder: 9},
+	{Name: "Fable", Description: "Timeless tales and moral lessons, often conveyed through anthropomorphic animals.", Color: "#D1A65A", Icon: "book-open", SortOrder: 10},
+	{Name: "Historical", Description: "Chronicles of the past rooted in real eras, events, and historical accuracy.", Color: "#92400E", Icon: "landmark", SortOrder: 11},
+	{Name: "Thriller", Description: "Gripping, high-stakes narratives packed with intense tension and relentless suspense.", Color: "#DC2626", Icon: "bolt", SortOrder: 12},
+	{Name: "Action", Description: "Adrenaline-fueled stories featuring intense combat, physical challenges, and epic battles.", Color: "#EA580C", Icon: "flame", SortOrder: 13},
+	{Name: "Historical Fiction", Description: "Fictional characters and dramas seamlessly woven into authentic historical periods.", Color: "#78350F", Icon: "scroll", SortOrder: 14},
+	{Name: "Isekai", Description: "Adventures of protagonists transported, summoned, or reincarnated into fantastical alternate worlds.", Color: "#7C3AED", Icon: "door-open", SortOrder: 15},
+	{Name: "Dystopian", Description: "Visions of oppressive societies grappling with extreme social or technological decay.", Color: "#475569", Icon: "building", SortOrder: 16},
+	{Name: "Apocalyptic", Description: "Grim tales of survival following the catastrophic collapse and destruction of civilization.", Color: "#991B1B", Icon: "skull", SortOrder: 17},
+	{Name: "Supernatural", Description: "Mystical tales involving ghosts, vampires, and otherworldly forces hidden in plain sight.", Color: "#5B21B6", Icon: "moon", SortOrder: 18},
+	{Name: "LitRPG", Description: "Interactive narratives blending classic storytelling with video game mechanics and progression systems.", Color: "#059669", Icon: "gamepad", SortOrder: 19},
+	{Name: "Martial Arts", Description: "Epic sagas of combat mastery, spiritual cultivation, and martial honor.", Color: "#B91C1C", Icon: "yin-yang", SortOrder: 20},
 }
 
 // Slugify converts a name into a URL-safe slug: lowercase, spaces → hyphens,

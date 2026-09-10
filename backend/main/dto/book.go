@@ -12,7 +12,8 @@ type CreateBookRequest struct {
         Title       string   `json:"title"        binding:"required,min=1,max=200"`
         Description string   `json:"description"  binding:"omitempty,max=2000"`
         CoverURL    string   `json:"cover_url"    binding:"omitempty,url"`
-        Language    string   `json:"language"     binding:"omitempty,max=16"`
+        Language      string   `json:"language"      binding:"omitempty,max=64"`
+        TargetAudience string  `json:"target_audience" binding:"omitempty,max=16"`
         CategorySlugs []string `json:"category_slugs" binding:"omitempty,dive,max=64"`
         Tags        []string `json:"tags"         binding:"omitempty,dive,max=32"`
         IsPublic    bool     `json:"is_public"`
@@ -25,6 +26,8 @@ type UpdateBookRequest struct {
         Title       *string  `json:"title,omitempty"`
         Description *string  `json:"description,omitempty"`
         CoverURL    *string  `json:"cover_url,omitempty"`
+        Language        *string `json:"language,omitempty"`
+        TargetAudience  *string `json:"target_audience,omitempty"`
         CategorySlugs []string `json:"category_slugs,omitempty"`
         Tags        []string `json:"tags,omitempty"`
         IsPublic    *bool    `json:"is_public,omitempty"`
@@ -45,6 +48,7 @@ type BookResponse struct {
         Description   string    `json:"description"`
         CoverURL      string    `json:"cover_url"`
         Language      string    `json:"language"`
+        TargetAudience string   `json:"target_audience"`
         AuthorID      string    `json:"user_id"`
         AuthorName    string    `json:"author_name"`
         AuthorPicture string    `json:"author_picture"`
@@ -174,6 +178,7 @@ type CreateBookCharacterRequest struct {
         Name        string `json:"name"        binding:"required,min=1,max=200"`
         Description string `json:"description" binding:"omitempty,max=2000"`
         Role        string `json:"role"        binding:"omitempty,max=64"`
+        MoralAlignment string `json:"moral_alignment" binding:"omitempty,max=64"`
 }
 
 // UpdateBookCharacterRequest is the body of PATCH /characters/:id. Pointer
@@ -182,16 +187,18 @@ type UpdateBookCharacterRequest struct {
         Name        *string `json:"name,omitempty"`
         Description *string `json:"description,omitempty"`
         Role        *string `json:"role,omitempty"`
+        MoralAlignment *string `json:"moral_alignment,omitempty"`
 }
 
 // BookCharacterResponse is the canonical book-character representation.
 type BookCharacterResponse struct {
-        ID          string    `json:"id"`
-        BookID      string    `json:"book_id"`
-        Name        string    `json:"name"`
-        Description string    `json:"description"`
-        Role        string    `json:"role"`
-        PhotoURL    string    `json:"photo_url"`
-        CreatedAt   time.Time `json:"created_at"`
-        UpdatedAt   time.Time `json:"updated_at"`
+        ID            string    `json:"id"`
+        BookID        string    `json:"book_id"`
+        Name          string    `json:"name"`
+        Description   string    `json:"description"`
+        Role          string    `json:"role"`
+        MoralAlignment string   `json:"moral_alignment"`
+        PhotoURL      string    `json:"photo_url"`
+        CreatedAt     time.Time `json:"created_at"`
+        UpdatedAt     time.Time `json:"updated_at"`
 }

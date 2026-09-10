@@ -55,6 +55,9 @@ type Repository interface {
         // SetAdultMode atomically sets adult_mode to the given value
         // (On/Off trigger for the 18+ gate, mirroring SetCompleted).
         SetAdultMode(ctx context.Context, id string, enabled bool) error
+        // SetTargetAudience atomically sets target_audience to the given value
+        // (kids | teen | adult). Used by SetAdultMode to enforce consistency.
+        SetTargetAudience(ctx context.Context, id string, audience string) error
         // RemoveTag deletes the junction table row linking bookID to the tag
         // identified by tagSlug. Returns ErrNotFound if the link does not exist.
         RemoveTag(ctx context.Context, bookID, tagSlug string) error
@@ -292,6 +295,21 @@ func (r *gormRepository) SetCompleted(ctx context.Context, id string, completed 
 func (r *gormRepository) SetAdultMode(ctx context.Context, id string, enabled bool) error {
         result := r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
                 UpdateColumn("adult_mode", enabled)
+        if result.Error != nil {
+                return result.Error
+        }
+        if result.RowsAffected == 0 {
+                return utils.ErrNotFound
+        }
+        return nil
+}
+
+// SetTargetAudience atomically sets target_audience to the given value.
+// Used by SetAdultMode to enforce the adult_mode↔target_audience consistency
+// rule (adult_mode=on forces target_audience=adult).
+func (r *gormRepository) SetTargetAudience(ctx context.Context, id string, audience string) error {
+        result := r.db.WithContext(ctx).Model(&Book{}).Where("id = ?", id).
+                UpdateColumn("target_audience", audience)
         if result.Error != nil {
                 return result.Error
         }

@@ -35,6 +35,7 @@ type Book struct {
         Description   string             `gorm:"type:text" json:"description"`
         CoverURL      string             `gorm:"size:500" json:"cover_url"`
         Language      string             `gorm:"size:16;default:'en'" json:"language"`
+        TargetAudience string            `gorm:"size:16;default:'adult';index" json:"target_audience"`
         AuthorID      string             `gorm:"column:user_id;size:36;not null;index" json:"user_id"`
         Categories    []category.Category `gorm:"many2many:book_pivot_categories;" json:"categories"`
         Tags          []tag.Tag           `gorm:"many2many:book_pivot_tags;" json:"tags"`
@@ -72,6 +73,7 @@ func (b *Book) ToDTO() dto.BookResponse {
                 Description:    b.Description,
                 CoverURL:       b.CoverURL,
                 Language:       b.Language,
+                TargetAudience: b.TargetAudience,
                 AuthorID:       b.AuthorID,
                 AuthorName:     "",
                 AuthorPicture:  "",
@@ -97,6 +99,9 @@ func (b *Book) BeforeCreate(tx *gorm.DB) error {
         }
         if b.Language == "" {
                 b.Language = "en"
+        }
+        if b.TargetAudience == "" {
+                b.TargetAudience = "adult"
         }
         return nil
 }

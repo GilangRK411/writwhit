@@ -15,25 +15,26 @@
 package bookcharacter
 
 import (
-	"time"
+        "time"
 
-	"github.com/google/uuid"
-	"github.com/writwhit/backend/main/database"
-	"github.com/writwhit/backend/main/dto"
-	"gorm.io/gorm"
+        "github.com/google/uuid"
+        "github.com/writwhit/backend/main/database"
+        "github.com/writwhit/backend/main/dto"
+        "gorm.io/gorm"
 )
 
 // BookCharacter is the GORM model for the book_characters table.
 type BookCharacter struct {
-	ID          string         `gorm:"primaryKey;type:text" json:"id"`
-	BookID      string         `gorm:"size:36;not null;index" json:"book_id"`
-	Name        string         `gorm:"size:200;not null" json:"name"`
-	Description string         `gorm:"type:text" json:"description"`
-	Role        string         `gorm:"size:64" json:"role"`
-	PhotoURL    string         `gorm:"size:500" json:"photo_url"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
+        ID            string         `gorm:"primaryKey;type:text" json:"id"`
+        BookID        string         `gorm:"size:36;not null;index" json:"book_id"`
+        Name          string         `gorm:"size:200;not null" json:"name"`
+        Description   string         `gorm:"type:text" json:"description"`
+        Role          string         `gorm:"size:64" json:"role"`
+        MoralAlignment string        `gorm:"size:64" json:"moral_alignment"`
+        PhotoURL      string         `gorm:"size:500" json:"photo_url"`
+        CreatedAt     time.Time      `json:"created_at"`
+        UpdatedAt     time.Time      `json:"updated_at"`
+        DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 // TableName returns the book_characters table name.
@@ -41,28 +42,29 @@ func (BookCharacter) TableName() string { return "book_characters" }
 
 // ToDTO converts the model into the canonical wire representation.
 func (c *BookCharacter) ToDTO() dto.BookCharacterResponse {
-	return dto.BookCharacterResponse{
-		ID:          c.ID,
-		BookID:      c.BookID,
-		Name:        c.Name,
-		Description: c.Description,
-		Role:        c.Role,
-		PhotoURL:    c.PhotoURL,
-		CreatedAt:   c.CreatedAt,
-		UpdatedAt:   c.UpdatedAt,
-	}
+        return dto.BookCharacterResponse{
+                ID:            c.ID,
+                BookID:        c.BookID,
+                Name:          c.Name,
+                Description:   c.Description,
+                Role:          c.Role,
+                MoralAlignment: c.MoralAlignment,
+                PhotoURL:      c.PhotoURL,
+                CreatedAt:     c.CreatedAt,
+                UpdatedAt:     c.UpdatedAt,
+        }
 }
 
 // BeforeCreate seeds the primary key (UUID) when empty.
 func (c *BookCharacter) BeforeCreate(tx *gorm.DB) error {
-	if c.ID == "" {
-		c.ID = uuid.NewString()
-	}
-	return nil
+        if c.ID == "" {
+                c.ID = uuid.NewString()
+        }
+        return nil
 }
 
 // init registers the BookCharacter model with the database package so
 // AutoMigrate picks it up. Idempotent.
 func init() {
-	database.RegisterModels(&BookCharacter{})
+        database.RegisterModels(&BookCharacter{})
 }
