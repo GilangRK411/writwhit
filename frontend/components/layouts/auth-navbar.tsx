@@ -80,7 +80,7 @@ export function AuthNavbar() {
             size="sm"
             className="bg-orange-500 hover:bg-orange-600 text-white hover:-translate-y-0.5 hover:shadow-lg hover:shadow-orange-500/30 transition-all"
           >
-            <a href={ROUTES.HOME}>
+            <a href={ROUTES.CREATE_BOOK}>
               <PenSquare className="h-4 w-4" />
               Create Book
             </a>
@@ -200,7 +200,7 @@ export function AuthNavbar() {
                     asChild
                     className="w-full bg-orange-500 hover:bg-orange-600 text-white"
                   >
-                    <a href={ROUTES.HOME}>
+                    <a href={ROUTES.CREATE_BOOK}>
                       <PenSquare className="h-4 w-4" />
                       Create Book
                     </a>

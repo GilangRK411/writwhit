@@ -2,6 +2,8 @@ export const ROUTES = {
   HOME: "/",
   LOGIN: "/login",
   REGISTER: "/register",
+  CREATE_BOOK: "/create-book",
+  CREATE_BOOK_CHAPTER: "/create-book/chapter",
 } as const;
 
 // In-page anchors; these do not trigger a full reload.
@@ -55,6 +57,14 @@ export function navigateToLogin(): void {
 
 export function navigateToRegister(): void {
   navigate(ROUTES.REGISTER);
+}
+
+export function navigateToCreateBook(): void {
+  navigate(ROUTES.CREATE_BOOK);
+}
+
+export function navigateToCreateBookChapter(): void {
+  navigate(ROUTES.CREATE_BOOK_CHAPTER);
 }
 
 export function navigateToBook(bookId: string | number): void {

@@ -25,6 +25,21 @@ export interface UpdateBookPayload {
   is_public?: boolean;
 }
 
+/** POST /books body — creates a new book. Only title is required. */
+export interface CreateBookPayload {
+  title: string;
+  description?: string;
+  is_public?: boolean;
+  language?: string;
+}
+
+/** POST /books → BookResponse. Auth-gated. */
+export async function createBook(
+  payload: CreateBookPayload
+): Promise<BookResponse> {
+  return apiPost<BookResponse>("/books", payload);
+}
+
 /** GET /books → PaginatedResponse<BookResponse>. */
 export async function listBooks(
   page = 1,

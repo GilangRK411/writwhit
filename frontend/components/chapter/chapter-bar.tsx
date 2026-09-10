@@ -19,7 +19,7 @@ import {
   ArrowLeft,
   Settings,
   RefreshCcwDot,
-  History,
+  Archive,
   Clock,
 } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -261,7 +261,7 @@ export function ChapterAuthorBar({
                     disabled={revertingAll || savingContent}
                     className="gap-2 text-zinc-700 dark:text-zinc-300 focus:bg-zinc-100 dark:focus:bg-zinc-800 cursor-pointer"
                   >
-                    <History className="h-4 w-4" />
+                    <Archive className="h-4 w-4" />
                     <span>Checkpoints</span>
                   </DropdownMenuItem>
                   <DropdownMenuItem
