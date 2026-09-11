@@ -1,18 +1,12 @@
 const BACKEND_PORT = "8080";
 const isDev = process.env.NODE_ENV === "development";
 
-/**
- * Build API URL.
- * Dev: /api/<path> → Next.js proxy → backend
- * Prod: /<path>?XTransformPort=8080 → Caddy gateway
- */
 export function buildApiUrl(
   path: string,
   extraQuery?: Record<string, string | number | undefined>
 ): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
 
-  // Prevent callers from passing /api/ twice.
   const trimmed = normalized.startsWith("/api/")
     ? normalized.slice("/api".length)
     : normalized;

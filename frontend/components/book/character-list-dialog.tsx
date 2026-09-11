@@ -37,12 +37,11 @@ import {
   listCharactersByBook,
   deleteCharacter,
 } from "@/lib/api/characters";
-import { CharacterFormDialog } from "@/components/book/character-form-dialog";
+import { CharacterFormDialog, roleLabel, moralAlignmentLabel } from "@/components/book/character-form-dialog";
 import { ApiError, type BookCharacterResponse } from "@/types/api";
 
 interface CharacterListDialogProps {
   bookId: string;
-  /** Author can create/edit/delete characters. */
   isAuthor: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -239,7 +238,7 @@ export function CharacterListDialog({
                       )}
                     </div>
 
-                    {/* Name + role + description */}
+                    {/* Name + role + moral alignment + description */}
                     <div className="flex-1 min-w-0 flex flex-col gap-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-semibold text-zinc-900 dark:text-zinc-100 line-clamp-1">
@@ -250,7 +249,15 @@ export function CharacterListDialog({
                             variant="secondary"
                             className="bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-400 font-normal text-[10px] h-5"
                           >
-                            {char.role}
+                            {roleLabel(char.role)}
+                          </Badge>
+                        )}
+                        {char.moral_alignment && (
+                          <Badge
+                            variant="secondary"
+                            className="bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-normal text-[10px] h-5"
+                          >
+                            {moralAlignmentLabel(char.moral_alignment)}
                           </Badge>
                         )}
                       </div>

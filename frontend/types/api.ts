@@ -23,6 +23,16 @@ export interface CategorySummary {
   book_count?: number;
 }
 
+export interface CategoryDetail {
+  id: string;
+  name: string;
+  slug?: string;
+  description?: string | null;
+  color?: string | null;
+  icon?: string | null;
+  use_count?: number;
+}
+
 export interface TagSummary {
   id: string;
   name: string;
@@ -123,6 +133,7 @@ export interface BookCharacterResponse {
   name: string;
   description?: string | null;
   role?: string | null;
+  moral_alignment?: string | null;
   photo_url?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -132,12 +143,14 @@ export interface CreateBookCharacterRequest {
   name: string;
   description?: string;
   role?: string;
+  moral_alignment?: string;
 }
 
 export interface UpdateBookCharacterRequest {
   name?: string;
   description?: string;
   role?: string;
+  moral_alignment?: string;
 }
 
 export interface CommentUser {

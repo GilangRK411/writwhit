@@ -3,7 +3,7 @@ export const ROUTES = {
   LOGIN: "/login",
   REGISTER: "/register",
   CREATE_BOOK: "/create-book",
-  CREATE_BOOK_CHAPTER: "/create-book/chapter",
+  CREATE_BOOK_CHAPTER: "/create-book/create-chapter",
 } as const;
 
 // In-page anchors; these do not trigger a full reload.

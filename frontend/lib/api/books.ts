@@ -31,6 +31,8 @@ export interface CreateBookPayload {
   description?: string;
   is_public?: boolean;
   language?: string;
+  category_slugs?: string[];
+  tags?: string[];
 }
 
 /** POST /books → BookResponse. Auth-gated. */

@@ -8,40 +8,26 @@ import { Input } from "@/components/ui/input";
 import { searchTags } from "@/lib/api/tags";
 
 interface TagEditorProps {
-  /** Current selected tags (array of tag names). */
   tags: string[];
-  /** Called when tags change (add/remove). */
   onTagsChange: (tags: string[]) => void;
   disabled?: boolean;
 }
 
-/**
- * Tag editor component for the book edit mode.
- *
- * Features:
- * - Search existing tags via GET /tags (client-side filter by name)
- * - Select a tag from search results (if not already selected)
- * - Create a new tag by pressing Enter (if search returns no match)
- * - Remove a tag by clicking its X badge
- * - All changes are buffered in parent state, saved on Confirm via PATCH /books/:id
- */
 export function TagEditor({ tags, onTagsChange, disabled }: TagEditorProps) {
   const [query, setQuery] = useState("");
   const [showResults, setShowResults] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Search tags — debounced via TanStack Query staleTime.
   const { data: searchResults, isLoading: searching } = useQuery({
     queryKey: ["tag-search", query],
     queryFn: () => searchTags(query, 5),
     enabled: query.trim().length > 0,
-    staleTime: 30 * 1000, // 30s cache per query
+    staleTime: 30 * 1000,
     retry: 1,
     throwOnError: false,
   });
 
-  // Close dropdown on outside click.
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -55,7 +41,6 @@ export function TagEditor({ tags, onTagsChange, disabled }: TagEditorProps) {
   function addTag(name: string) {
     const trimmed = name.trim();
     if (!trimmed || disabled) return;
-    // Check for duplicates case-insensitively, but preserve the original case.
     const exists = tags.some((t) => t.toLowerCase() === trimmed.toLowerCase());
     if (exists) return;
     onTagsChange([...tags, trimmed]);
@@ -74,19 +59,14 @@ export function TagEditor({ tags, onTagsChange, disabled }: TagEditorProps) {
       e.preventDefault();
       const trimmed = query.trim();
       if (!trimmed) return;
-      // If exact match in results, select it.
       const exactMatch = searchResults?.find(
         (t) => t.name.toLowerCase() === trimmed.toLowerCase()
       );
       if (exactMatch) {
         addTag(exactMatch.name);
       } else {
-        // Create new tag.
         addTag(trimmed);
       }
-    } else if (e.key === "Backspace" && query === "" && tags.length > 0) {
-      // Remove last tag on backspace.
-      removeTag(tags[tags.length - 1]);
     }
   }
 

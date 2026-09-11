@@ -18,12 +18,23 @@ export interface RegisterPayload {
   birth_date?: string;
 }
 
+function setAuthCookie() {
+  if (typeof document === "undefined") return;
+  document.cookie = "auth_status=1; path=/; max-age=604800; SameSite=Lax";
+}
+
+function clearAuthCookie() {
+  if (typeof document === "undefined") return;
+  document.cookie = "auth_status=; path=/; max-age=0";
+}
+
 export async function login(payload: LoginPayload): Promise<AuthResponse> {
   const res = await apiPost<AuthResponse>("/auth/login", payload, {
     skipAuth: true,
   });
 
   useAuthStore.getState().setAuth(res.user, res.access_token);
+  setAuthCookie();
   return res;
 }
 
@@ -35,6 +46,7 @@ export async function register(
   });
 
   useAuthStore.getState().setAuth(res.user, res.access_token);
+  setAuthCookie();
   return res;
 }
 
@@ -42,7 +54,6 @@ export async function getMe(): Promise<UserResponse> {
   return apiGet<UserResponse>("/users/me");
 }
 
-// Prevent multiple simultaneous refresh requests.
 let refreshPromise: Promise<string | null> | null = null;
 
 export function refreshAccessToken(): Promise<string | null> {
@@ -70,6 +81,7 @@ export function refreshAccessToken(): Promise<string | null> {
       console.warn("[auth] refresh failed — logging out", err);
       useAuthStore.getState().logout();
       clearCsrfToken();
+      clearAuthCookie();
       return null;
     } finally {
       refreshPromise = null;
@@ -102,6 +114,7 @@ export async function logout(
 
   useAuthStore.getState().logout();
   clearCsrfToken();
+  clearAuthCookie();
 
   return { success, logged_out: true };
 }
