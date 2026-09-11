@@ -6,18 +6,15 @@
 //
 // Routes (per domain, :id is the parent resource, :commentId is the comment):
 //
-//	POST   /books/:id/comments/:commentId/like      Handler.Like      (auth)
-//	DELETE /books/:id/comments/:commentId/like      Handler.Unlike    (auth)
-//	GET    /books/:id/comments/:commentId/like      Handler.HasLiked  (auth)
-//	GET    /books/:id/comments/:commentId/likes     Handler.Count     (public)
+//	POST   /books/:id/comments/:commentId/like      Handler.Toggle     (auth — toggles like/unlike)
+//	GET    /books/:id/comments/:commentId/like      Handler.HasLiked  (auth — status check)
+//	GET    /books/:id/comments/:commentId/likes     Handler.Count      (public — like count)
 //
-//	POST   /chapters/:id/comments/:commentId/like   Handler.Like      (auth)
-//	DELETE /chapters/:id/comments/:commentId/like   Handler.Unlike    (auth)
-//	GET    /chapters/:id/comments/:commentId/like   Handler.HasLiked  (auth)
-//	GET    /chapters/:id/comments/:commentId/likes  Handler.Count     (public)
+//	POST   /chapters/:id/comments/:commentId/like   Handler.Toggle     (auth)
+//	GET    /chapters/:id/comments/:commentId/like   Handler.HasLiked   (auth)
+//	GET    /chapters/:id/comments/:commentId/likes Handler.Count       (public)
 //
-//	POST   /paragraphs/:id/comments/:commentId/like Handler.Like      (auth)
-//	DELETE /paragraphs/:id/comments/:commentId/like Handler.Unlike    (auth)
+//	POST   /paragraphs/:id/comments/:commentId/like Handler.Toggle     (auth)
 //	GET    /paragraphs/:id/comments/:commentId/like Handler.HasLiked  (auth)
 //	GET    /paragraphs/:id/comments/:commentId/likes Handler.Count     (public)
 package commentlike
@@ -46,8 +43,8 @@ func NewHandler(svc *Service, commentType string, log *zap.Logger) *Handler {
 	return &Handler{svc: svc, commentType: commentType, logger: log}
 }
 
-// Like handles POST .../comments/:commentId/like. Requires auth. Idempotent.
-func (h *Handler) Like(c *gin.Context) {
+// Toggle handles POST .../comments/:commentId/like. Requires auth.
+func (h *Handler) Toggle(c *gin.Context) {
 	commentID := c.Param("commentId")
 	if commentID == "" {
 		utils.Error(c, utils.ErrBadRequest)
@@ -58,32 +55,12 @@ func (h *Handler) Like(c *gin.Context) {
 		utils.Error(c, utils.ErrUnauthorized)
 		return
 	}
-	created, err := h.svc.Like(c.Request.Context(), h.commentType, userID, commentID)
+	liked, err := h.svc.Toggle(c.Request.Context(), h.commentType, userID, commentID)
 	if err != nil {
 		utils.Error(c, err)
 		return
 	}
-	utils.OK(c, gin.H{"liked": true, "created": created})
-}
-
-// Unlike handles DELETE .../comments/:commentId/like. Requires auth. Idempotent.
-func (h *Handler) Unlike(c *gin.Context) {
-	commentID := c.Param("commentId")
-	if commentID == "" {
-		utils.Error(c, utils.ErrBadRequest)
-		return
-	}
-	userID := middleware.UserID(c)
-	if userID == "" {
-		utils.Error(c, utils.ErrUnauthorized)
-		return
-	}
-	removed, err := h.svc.Unlike(c.Request.Context(), h.commentType, userID, commentID)
-	if err != nil {
-		utils.Error(c, err)
-		return
-	}
-	utils.OK(c, gin.H{"liked": false, "removed": removed})
+	utils.OK(c, gin.H{"liked": liked})
 }
 
 // HasLiked handles GET .../comments/:commentId/like. Requires auth.

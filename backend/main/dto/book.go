@@ -113,7 +113,7 @@ type CreateParagraphRequest struct {
         ChapterID string `json:"chapter_id" binding:"-"`
         Content   string `json:"content"    binding:"required"`
         Order     int    `json:"order"`
-        Type      string `json:"type"` // e.g. "narration", "dialogue", "scene_break"
+        Type      string `json:"type"`
 }
 
 // UpdateParagraphRequest is the body of PATCH /paragraphs/:id.

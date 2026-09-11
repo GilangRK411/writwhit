@@ -206,15 +206,12 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.POST("/api/v1/paragraphs/:id/comments", handlers.ParagraphComment.Create)
         authGrp.DELETE("/api/v1/paragraphs/:id/comments/:commentId", handlers.ParagraphComment.Delete)
 
-        // Comment likes (auth — toggle + status check).
-        authGrp.POST("/api/v1/books/:id/comments/:commentId/like", handlers.BookCommentLike.Like)
-        authGrp.DELETE("/api/v1/books/:id/comments/:commentId/like", handlers.BookCommentLike.Unlike)
+        // Comment likes (auth — POST toggles like/unlike, GET checks status).
+        authGrp.POST("/api/v1/books/:id/comments/:commentId/like", handlers.BookCommentLike.Toggle)
         authGrp.GET("/api/v1/books/:id/comments/:commentId/like", handlers.BookCommentLike.HasLiked)
-        authGrp.POST("/api/v1/chapters/:id/comments/:commentId/like", handlers.ChapterCommentLike.Like)
-        authGrp.DELETE("/api/v1/chapters/:id/comments/:commentId/like", handlers.ChapterCommentLike.Unlike)
+        authGrp.POST("/api/v1/chapters/:id/comments/:commentId/like", handlers.ChapterCommentLike.Toggle)
         authGrp.GET("/api/v1/chapters/:id/comments/:commentId/like", handlers.ChapterCommentLike.HasLiked)
-        authGrp.POST("/api/v1/paragraphs/:id/comments/:commentId/like", handlers.ParagraphCommentLike.Like)
-        authGrp.DELETE("/api/v1/paragraphs/:id/comments/:commentId/like", handlers.ParagraphCommentLike.Unlike)
+        authGrp.POST("/api/v1/paragraphs/:id/comments/:commentId/like", handlers.ParagraphCommentLike.Toggle)
         authGrp.GET("/api/v1/paragraphs/:id/comments/:commentId/like", handlers.ParagraphCommentLike.HasLiked)
 
         return nil
