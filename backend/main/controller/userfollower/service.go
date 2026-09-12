@@ -29,7 +29,7 @@ import (
 type Service struct {
         repo      Repository
         userRepo  user.Repository
-        publisher *event.Publisher // optional (nil = events not dispatched)
+        publisher *event.Publisher
         logger    *zap.Logger
 }
 
@@ -56,9 +56,6 @@ func (s *Service) SetEventPublisher(p *event.Publisher) *Service {
 // soft-deleted account is rejected with utils.ErrNotFound (the followee
 // effectively doesn't exist for the requester). Idempotent: an existing
 // follow is not an error.
-//
-// followeeID may be a username OR a user ID — the service resolves it to a
-// UUID via FindByUsername (fallback FindByID) before persisting.
 func (s *Service) Follow(ctx context.Context, followerID, followeeID string) error {
         if followerID == "" || followeeID == "" {
                 return utils.ErrBadRequest
@@ -69,7 +66,6 @@ func (s *Service) Follow(ctx context.Context, followerID, followeeID string) err
         if s.userRepo == nil {
                 return utils.ErrNotFound
         }
-        // Resolve followeeID (may be username OR uuid) → canonical user UUID.
         resolved, err := s.resolveUserID(ctx, followeeID)
         if err != nil {
                 if errors.Is(err, utils.ErrNotFound) {
@@ -78,15 +74,12 @@ func (s *Service) Follow(ctx context.Context, followerID, followeeID string) err
                 return utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
         }
         if resolved.Status != "active" {
-                // Treat inactive / soft-deleted accounts as non-existent.
                 return utils.ErrNotFound
         }
         if followerID == resolved.ID {
                 return utils.New(http.StatusBadRequest, "cannot follow yourself")
         }
         if err := s.repo.Follow(ctx, followerID, resolved.ID); err != nil {
-                // ErrConflict (already following) is treated as success — the
-                // desired state is achieved.
                 if errors.Is(err, utils.ErrConflict) {
                         return nil
                 }
@@ -104,12 +97,10 @@ func (s *Service) Unfollow(ctx context.Context, followerID, followeeID string) e
         if followerID == "" || followeeID == "" {
                 return utils.ErrBadRequest
         }
-        // Resolve followeeID → UUID. When the target doesn't exist, unfollow is
-        // still a no-op success (the desired state "not following" is achieved).
         resolved, err := s.resolveUserID(ctx, followeeID)
         if err != nil {
                 if errors.Is(err, utils.ErrNotFound) {
-                        return nil // idempotent — nothing to unfollow
+                        return nil
                 }
                 return utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
         }
@@ -122,6 +113,54 @@ func (s *Service) Unfollow(ctx context.Context, followerID, followeeID string) e
         return nil
 }
 
+// Toggle flips the follow state: if the user is NOT following → follow;
+// if already following → unfollow. Returns the NEW state (true = following,
+// false = not following).
+func (s *Service) Toggle(ctx context.Context, followerID, followeeID string) (bool, error) {
+        if followerID == "" || followeeID == "" {
+                return false, utils.ErrBadRequest
+        }
+        if followerID == followeeID {
+                return false, utils.New(http.StatusBadRequest, "cannot follow yourself")
+        }
+        resolved, err := s.resolveUserID(ctx, followeeID)
+        if err != nil {
+                if errors.Is(err, utils.ErrNotFound) {
+                        return false, utils.ErrNotFound
+                }
+                return false, utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
+        }
+        if followerID == resolved.ID {
+                return false, utils.New(http.StatusBadRequest, "cannot follow yourself")
+        }
+        if resolved.Status != "active" {
+                return false, utils.ErrNotFound
+        }
+        isFollowing, err := s.repo.IsFollowing(ctx, followerID, resolved.ID)
+        if err != nil {
+                return false, err
+        }
+        if isFollowing {
+                if err := s.repo.Unfollow(ctx, followerID, resolved.ID); err != nil {
+                        return false, err
+                }
+                if s.publisher != nil {
+                        s.publisher.PublishUserUnfollowed(ctx, followerID, resolved.ID)
+                }
+                return false, nil
+        }
+        if err := s.repo.Follow(ctx, followerID, resolved.ID); err != nil {
+                if errors.Is(err, utils.ErrConflict) {
+                        return true, nil
+                }
+                return false, err
+        }
+        if s.publisher != nil {
+                s.publisher.PublishUserFollowed(ctx, followerID, resolved.ID)
+        }
+        return true, nil
+}
+
 // IsFollowing reports whether followerID follows followeeID. followeeID may
 // be a username OR a user ID.
 func (s *Service) IsFollowing(ctx context.Context, followerID, followeeID string) (bool, error) {
@@ -131,7 +170,7 @@ func (s *Service) IsFollowing(ctx context.Context, followerID, followeeID string
         resolved, err := s.resolveUserID(ctx, followeeID)
         if err != nil {
                 if errors.Is(err, utils.ErrNotFound) {
-                        return false, nil // can't be following a non-existent user
+                        return false, nil
                 }
                 return false, utils.Wrap(err, http.StatusInternalServerError, "lookup followee")
         }

@@ -156,8 +156,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.DELETE("/api/v1/characters/:id/photo", handlers.Character.DeletePhoto)
 
         // Followers (mutations + IsFollowing).
-        authGrp.POST("/api/v1/users/:username/follow", handlers.Follower.Follow)
-        authGrp.DELETE("/api/v1/users/:username/follow", handlers.Follower.Unfollow)
+        authGrp.POST("/api/v1/users/:username/follow", handlers.Follower.Toggle)
         authGrp.GET("/api/v1/users/:username/follow", handlers.Follower.IsFollowing)
 
         // Tag click tracking.

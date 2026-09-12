@@ -2,17 +2,15 @@
 //
 // Routes the wiring agent should register:
 //
-//      POST   /users/:id/follow      follower.Handler.Follow        (auth)
-//      DELETE /users/:id/follow      follower.Handler.Unfollow      (auth)
-//      GET    /users/:id/follow       follower.Handler.IsFollowing   (auth)
+//      POST   /users/:id/follow      follower.Handler.Toggle        (auth — toggles follow/unfollow)
+//      GET    /users/:id/follow       follower.Handler.IsFollowing   (auth — status check)
 //      GET    /users/:id/followers    follower.Handler.ListFollowers
 //      GET    /users/:id/following    follower.Handler.ListFollowing
 //
-// Note: the same gin radix-tree constraint applies as for book routes —
-// /users/:username (registered for user.GetPublicProfile) must share its
-// param name with any /users/:X/... routes. The handler accepts both
-// c.Param("id") and c.Param("username") (whichever is non-empty) for
-// forward-compatibility.
+// Design: POST /follow is a TOGGLE — if the user isn't following, it follows;
+// if already following, it unfollows. The response returns the NEW state so
+// the frontend can update its UI authoritatively. There is no separate
+// DELETE endpoint — this keeps the frontend simple (one endpoint to call).
 package follower
 
 import (
@@ -39,9 +37,10 @@ func NewHandler(svc *Service, log *zap.Logger) *Handler {
         return &Handler{svc: svc, logger: log}
 }
 
-// Follow handles POST /users/:id/follow. Requires auth. Creates a follow
-// relationship from the authenticated user to :id.
-func (h *Handler) Follow(c *gin.Context) {
+// Toggle handles POST /users/:id/follow. Requires auth. Flips the follow
+// state: if not following → follow; if following → unfollow. Returns the
+// NEW state so the frontend can update its UI authoritatively.
+func (h *Handler) Toggle(c *gin.Context) {
         followerID := middleware.UserID(c)
         if followerID == "" {
                 utils.Error(c, utils.ErrUnauthorized)
@@ -52,30 +51,12 @@ func (h *Handler) Follow(c *gin.Context) {
                 utils.Error(c, utils.ErrBadRequest)
                 return
         }
-        if err := h.svc.Follow(c.Request.Context(), followerID, followeeID); err != nil {
+        following, err := h.svc.Toggle(c.Request.Context(), followerID, followeeID)
+        if err != nil {
                 utils.Error(c, err)
                 return
         }
-        utils.OK(c, map[string]bool{"following": true})
-}
-
-// Unfollow handles DELETE /users/:id/follow. Requires auth.
-func (h *Handler) Unfollow(c *gin.Context) {
-        followerID := middleware.UserID(c)
-        if followerID == "" {
-                utils.Error(c, utils.ErrUnauthorized)
-                return
-        }
-        followeeID := pathUserID(c)
-        if followeeID == "" {
-                utils.Error(c, utils.ErrBadRequest)
-                return
-        }
-        if err := h.svc.Unfollow(c.Request.Context(), followerID, followeeID); err != nil {
-                utils.Error(c, err)
-                return
-        }
-        utils.OK(c, map[string]bool{"following": false})
+        utils.OK(c, gin.H{"following": following})
 }
 
 // IsFollowing handles GET /users/:id/follow. Requires auth. Returns
