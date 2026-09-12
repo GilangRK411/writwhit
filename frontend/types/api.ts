@@ -9,6 +9,17 @@ export interface UserResponse {
   updated_at?: string;
 }
 
+export interface FollowStatus {
+  following: boolean;
+}
+
+export interface FollowUser {
+  id: string;
+  username: string;
+  display_name?: string | null;
+  avatar_url?: string | null;
+}
+
 export interface AuthResponse {
   access_token: string;
   refresh_token?: string;

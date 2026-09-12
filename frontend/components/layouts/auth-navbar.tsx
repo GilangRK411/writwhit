@@ -28,7 +28,7 @@ import { Logo } from "@/components/landing/logo";
 import { ThemeToggle } from "@/components/layouts/theme-toggle";
 import { useAuthStore } from "@/stores/auth-store";
 import { logout } from "@/lib/api/auth";
-import { ROUTES, navigateToHome } from "@/lib/router";
+import { ROUTES, navigateToHome, buildUserPath } from "@/lib/router";
 
 export function AuthNavbar() {
   const user = useAuthStore((s) => s.user);
@@ -117,9 +117,11 @@ export function AuthNavbar() {
                 </span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>
-                <User className="h-4 w-4" />
-                Profile
+              <DropdownMenuItem asChild>
+                <a href={user?.username ? buildUserPath(user.username) : "/"}>
+                  <User className="h-4 w-4" />
+                  Profile
+                </a>
               </DropdownMenuItem>
               <DropdownMenuItem>
                 <Bookmark className="h-4 w-4" />
@@ -207,9 +209,11 @@ export function AuthNavbar() {
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>
-                  <Button variant="ghost" className="w-full justify-start text-zinc-700 dark:text-zinc-300">
-                    <User className="h-4 w-4" />
-                    Profile
+                  <Button asChild variant="ghost" className="w-full justify-start text-zinc-700 dark:text-zinc-300">
+                    <a href={user?.username ? buildUserPath(user.username) : "/"}>
+                      <User className="h-4 w-4" />
+                      Profile
+                    </a>
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>
