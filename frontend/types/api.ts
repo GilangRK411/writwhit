@@ -168,6 +168,8 @@ export interface BookCommentResponse {
   user_id: string;
   user?: CommentUser;
   content: string;
+  like_count?: number;
+  has_liked?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -185,6 +187,8 @@ export interface ChapterCommentResponse {
   user_id: string;
   user?: CommentUser;
   content: string;
+  like_count?: number;
+  has_liked?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -202,6 +206,8 @@ export interface ParagraphCommentResponse {
   user_id: string;
   user?: CommentUser;
   content: string;
+  like_count?: number;
+  has_liked?: boolean;
   created_at?: string;
   updated_at?: string;
 }

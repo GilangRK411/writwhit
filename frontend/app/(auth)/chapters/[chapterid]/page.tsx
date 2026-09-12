@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -78,6 +78,8 @@ export default function ChapterPage() {
     chapterid?: string;
   }>();
   const chapterId = params?.chapterId || params?.chapterid || "";
+  const searchParams = useSearchParams();
+  const editMode = searchParams.get("edit");
 
   // ── Main queries: chapter info + paragraphs (parallel) ──
   const chapterQuery = useQuery({
@@ -412,6 +414,16 @@ export default function ChapterPage() {
     }
   }, [chapter?.id]);
 
+  const editModeTriggeredRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chapter?.id) return;
+    if (editModeTriggeredRef.current === chapter.id) return;
+    if (editMode !== "content") return;
+    editModeTriggeredRef.current = chapter.id;
+    setIsEditingChapter(true);
+    setIsEditingContent(true);
+  }, [chapter?.id, editMode]);
+
   // ── Save paragraphs mutation ──
   const saveParagraphsMutation = useMutation({
     mutationFn: async (data: {
@@ -461,7 +473,6 @@ export default function ChapterPage() {
         });
       }
 
-      // 4. All DB writes are done.
       await createCheckpoint(chapter!.id, { label: "manual" });
     },
     onSuccess: () => {
@@ -473,7 +484,7 @@ export default function ChapterPage() {
       queryClient.invalidateQueries({ queryKey: ["chapter", chapterId] });
       queryClient.invalidateQueries({ queryKey: ["chapters", chapter!.book_id] });
       toast.success("Content published");
-      window.location.reload();
+      window.location.replace(buildChapterPath(chapterId));
     },
     onError: (err) => {
       const message =

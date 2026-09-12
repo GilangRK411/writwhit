@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listReplies, createComment, deleteComment } from "@/lib/api/comments";
+import { getCommentLikeStatus, toggleCommentLike } from "@/lib/api/comment-likes";
 import { buildUserPath } from "@/lib/router";
 import { ApiError, type BookCommentResponse } from "@/types/api";
 import { CommentActions } from "@/components/comment/comment-actions";
@@ -206,6 +207,41 @@ function CommentItemInner({
     },
   });
 
+  // ── Like status ──
+  const { data: likeStatus } = useQuery({
+    queryKey: ["comment-likes", "book", bookId, comment.id],
+    queryFn: () => getCommentLikeStatus("book", bookId, comment.id),
+    enabled: Boolean(bookId) && Boolean(comment.id),
+    staleTime: 30_000,
+    retry: 1,
+    throwOnError: false,
+  });
+  
+  const baseLikeCount = likeStatus?.count ?? comment.like_count ?? 0;
+  const baseHasLiked = likeStatus?.liked ?? comment.has_liked ?? false;
+  const [optimisticLikeDelta, setOptimisticLikeDelta] = useState(0);
+  const [optimisticLiked, setOptimisticLiked] = useState<boolean | null>(null);
+  const optimisticLikeCount = Math.max(0, baseLikeCount + optimisticLikeDelta);
+  const optimisticHasLiked = optimisticLiked ?? baseHasLiked;
+
+  const likeMutation = useMutation({
+    mutationFn: () => toggleCommentLike("book", bookId, comment.id),
+    onMutate: () => {
+      const wasLiked = optimisticHasLiked;
+      setOptimisticLiked(!wasLiked);
+      setOptimisticLikeDelta((d) => d + (wasLiked ? -1 : 1));
+    },
+    onSuccess: (data) => {
+      setOptimisticLiked(data.liked);
+      setOptimisticLikeDelta(Math.max(0, data.count) - baseLikeCount);
+    },
+    onError: () => {
+      setOptimisticLiked(null);
+      setOptimisticLikeDelta(0);
+      toast.error("Failed to toggle like");
+    },
+  });
+
   return (
     <div className="flex flex-col gap-2">
       {/* Comment row. */}
@@ -328,7 +364,10 @@ function CommentItemInner({
         {/* Right-aligned action column: kebab (delete) + like */}
         <CommentActions
           isOwner={isOwner}
-          likeCount={0}
+          likeCount={optimisticLikeCount}
+          hasLiked={optimisticHasLiked}
+          likePending={likeMutation.isPending}
+          onToggleLike={() => likeMutation.mutate()}
           deleting={deleteMutation.isPending}
           onDelete={() => deleteMutation.mutate()}
         />

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-
 // Auth cookies to check (either one is sufficient)
 const AUTH_COOKIES = ["refresh_token", "auth_status"];
 

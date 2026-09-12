@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuthStore } from "@/stores/auth-store";
 import { CommentActions } from "@/components/comment/comment-actions";
+import { getCommentLikeStatus, toggleCommentLike } from "@/lib/api/comment-likes";
 import {
   listParagraphComments,
   createParagraphComment,
@@ -78,15 +79,53 @@ function profileHref(comment: ParagraphCommentResponse, isOwner: boolean): strin
 function CommentItem({
   comment,
   currentUserId,
+  paragraphId,
   onDelete,
   deleting,
 }: {
   comment: ParagraphCommentResponse;
   currentUserId?: string;
+  paragraphId: string;
   onDelete: () => void;
   deleting: boolean;
 }) {
   const isOwner = Boolean(currentUserId && comment.user_id === currentUserId);
+
+  // ── Like status ──
+  const { data: likeStatus } = useQuery({
+    queryKey: ["comment-likes", "paragraph", paragraphId, comment.id],
+    queryFn: () => getCommentLikeStatus("paragraph", paragraphId, comment.id),
+    enabled: Boolean(paragraphId) && Boolean(comment.id),
+    staleTime: 30_000,
+    retry: 1,
+    throwOnError: false,
+  });
+
+  const baseLikeCount = likeStatus?.count ?? comment.like_count ?? 0;
+  const baseHasLiked = likeStatus?.liked ?? comment.has_liked ?? false;
+  const [optimisticLikeDelta, setOptimisticLikeDelta] = useState(0);
+  const [optimisticLiked, setOptimisticLiked] = useState<boolean | null>(null);
+
+  const optimisticLikeCount = Math.max(0, baseLikeCount + optimisticLikeDelta);
+  const optimisticHasLiked = optimisticLiked ?? baseHasLiked;
+
+  const likeMutation = useMutation({
+    mutationFn: () => toggleCommentLike("paragraph", paragraphId, comment.id),
+    onMutate: () => {
+      const wasLiked = optimisticHasLiked;
+      setOptimisticLiked(!wasLiked);
+      setOptimisticLikeDelta((d) => d + (wasLiked ? -1 : 1));
+    },
+    onSuccess: (data) => {
+      setOptimisticLiked(data.liked);
+      setOptimisticLikeDelta(Math.max(0, data.count) - baseLikeCount);
+    },
+    onError: () => {
+      setOptimisticLiked(null);
+      setOptimisticLikeDelta(0);
+      toast.error("Failed to toggle like");
+    },
+  });
 
   return (
     <motion.div
@@ -148,7 +187,10 @@ function CommentItem({
         {/* Right-aligned action column: kebab (delete) + like */}
         <CommentActions
           isOwner={isOwner}
-          likeCount={0}
+          likeCount={optimisticLikeCount}
+          hasLiked={optimisticHasLiked}
+          likePending={likeMutation.isPending}
+          onToggleLike={() => likeMutation.mutate()}
           deleting={deleting}
           onDelete={onDelete}
         />
@@ -362,6 +404,7 @@ export function ParagraphCommentPanel({
                   key={comment.id}
                   comment={comment}
                   currentUserId={user?.id}
+                  paragraphId={paragraphId}
                   onDelete={() => deleteMutation.mutate(comment.id)}
                   deleting={deletingId === comment.id}
                 />

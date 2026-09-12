@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   ThumbsUp,
   MoreHorizontal,
@@ -17,14 +18,19 @@ import { cn } from "@/lib/utils";
 interface CommentActionsProps {
   isOwner: boolean;
   likeCount?: number;
+  hasLiked?: boolean;
+  likePending?: boolean;
+  onToggleLike?: () => void;
   deleting?: boolean;
   onDelete?: () => void;
 }
 
-/** Right-aligned vertical action column for a comment item. */
 export function CommentActions({
   isOwner,
   likeCount = 0,
+  hasLiked = false,
+  likePending = false,
+  onToggleLike,
   deleting = false,
   onDelete,
 }: CommentActionsProps) {
@@ -67,19 +73,35 @@ export function CommentActions({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Like button - visual only */}
+      {/* Like button */}
       <button
         type="button"
-        onClick={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.preventDefault();
+          if (!likePending) onToggleLike?.();
+        }}
+        disabled={likePending}
         className={cn(
-          "flex flex-col items-center justify-center gap-0.5 h-7 w-7 rounded-md",
-          "text-zinc-400 hover:text-orange-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors",
-          "cursor-default"
+          "flex flex-col items-center justify-center gap-0.5 h-7 w-7 rounded-md transition-colors",
+          hasLiked
+            ? "text-orange-500"
+            : "text-zinc-400 hover:text-orange-500 hover:bg-zinc-100 dark:hover:bg-zinc-800",
+          likePending && "opacity-60 cursor-wait"
         )}
-        aria-label="Like comment"
-        title="Like (coming soon)"
+        aria-label={hasLiked ? "Unlike comment" : "Like comment"}
+        aria-pressed={hasLiked}
+        title={hasLiked ? "Unlike" : "Like"}
       >
-        <ThumbsUp className="h-4 w-4" />
+        {likePending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <ThumbsUp
+            className={cn(
+              "h-4 w-4",
+              hasLiked && "fill-orange-500"
+            )}
+          />
+        )}
         {likeCount > 0 && (
           <span className="text-[10px] font-medium tabular-nums leading-none">
             {likeCount}

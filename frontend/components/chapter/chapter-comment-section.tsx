@@ -28,6 +28,7 @@ import {
   createChapterComment,
   deleteChapterComment,
 } from "@/lib/api/chapter";
+import { getCommentLikeStatus, toggleCommentLike } from "@/lib/api/comment-likes";
 import { ApiError, type ChapterCommentResponse } from "@/types/api";
 import { buildUserPath } from "@/lib/router";
 import { CommentActions } from "@/components/comment/comment-actions";
@@ -248,6 +249,43 @@ function ReplyItem({
     onSettled: () => setDeleting(false),
   });
 
+  // ── Like status ──
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: likeStatus } = useQuery({
+    queryKey: ["comment-likes", "chapter", chapterId, reply.id],
+    queryFn: () => getCommentLikeStatus("chapter", chapterId, reply.id),
+    enabled: Boolean(chapterId) && Boolean(reply.id) && isAuthenticated,
+    staleTime: 30_000,
+    retry: 1,
+    throwOnError: false,
+  });
+
+  const baseLikeCount = likeStatus?.count ?? reply.like_count ?? 0;
+  const baseHasLiked = likeStatus?.liked ?? reply.has_liked ?? false;
+  const [optimisticLikeDelta, setOptimisticLikeDelta] = useState(0);
+  const [optimisticLiked, setOptimisticLiked] = useState<boolean | null>(null);
+
+  const optimisticLikeCount = Math.max(0, baseLikeCount + optimisticLikeDelta);
+  const optimisticHasLiked = optimisticLiked ?? baseHasLiked;
+
+  const likeMutation = useMutation({
+    mutationFn: () => toggleCommentLike("chapter", chapterId, reply.id),
+    onMutate: () => {
+      const wasLiked = optimisticHasLiked;
+      setOptimisticLiked(!wasLiked);
+      setOptimisticLikeDelta((d) => d + (wasLiked ? -1 : 1));
+    },
+    onSuccess: (data) => {
+      setOptimisticLiked(data.liked);
+      setOptimisticLikeDelta(Math.max(0, data.count) - baseLikeCount);
+    },
+    onError: () => {
+      setOptimisticLiked(null);
+      setOptimisticLikeDelta(0);
+      toast.error("Failed to toggle like");
+    },
+  });
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 4 }}
@@ -267,10 +305,13 @@ function ReplyItem({
           {reply.content}
         </p>
       </div>
-      {/* Right-aligned action column: kebab (delete) + like (no reply at depth 1) */}
+      {/* Right-aligned action column: kebab (delete) + like */}
       <CommentActions
         isOwner={isOwner}
-        likeCount={0}
+        likeCount={optimisticLikeCount}
+        hasLiked={optimisticHasLiked}
+        likePending={likeMutation.isPending}
+        onToggleLike={() => likeMutation.mutate()}
         deleting={deleting}
         onDelete={() => deleteMutation.mutate()}
       />
@@ -307,6 +348,42 @@ function TopLevelCommentItem({
   const [replyTotal, setReplyTotal] = useState(0);
   const [loadingMoreReplies, setLoadingMoreReplies] = useState(false);
   const queryClient = useQueryClient();
+
+  // ── Like status ──
+  const { data: likeStatus } = useQuery({
+    queryKey: ["comment-likes", "chapter", chapterId, comment.id],
+    queryFn: () => getCommentLikeStatus("chapter", chapterId, comment.id),
+    enabled: Boolean(chapterId) && Boolean(comment.id) && isAuthenticated,
+    staleTime: 30_000,
+    retry: 1,
+    throwOnError: false,
+  });
+
+  const baseLikeCount = likeStatus?.count ?? comment.like_count ?? 0;
+  const baseHasLiked = likeStatus?.liked ?? comment.has_liked ?? false;
+  const [optimisticLikeDelta, setOptimisticLikeDelta] = useState(0);
+  const [optimisticLiked, setOptimisticLiked] = useState<boolean | null>(null);
+
+  const optimisticLikeCount = Math.max(0, baseLikeCount + optimisticLikeDelta);
+  const optimisticHasLiked = optimisticLiked ?? baseHasLiked;
+
+  const likeMutation = useMutation({
+    mutationFn: () => toggleCommentLike("chapter", chapterId, comment.id),
+    onMutate: () => {
+      const wasLiked = optimisticHasLiked;
+      setOptimisticLiked(!wasLiked);
+      setOptimisticLikeDelta((d) => d + (wasLiked ? -1 : 1));
+    },
+    onSuccess: (data) => {
+      setOptimisticLiked(data.liked);
+      setOptimisticLikeDelta(Math.max(0, data.count) - baseLikeCount);
+    },
+    onError: () => {
+      setOptimisticLiked(null);
+      setOptimisticLikeDelta(0);
+      toast.error("Failed to toggle like");
+    },
+  });
 
   // ── Query: fetch replies (lazy, only when expanded) ──
   const {
@@ -478,7 +555,10 @@ function TopLevelCommentItem({
         {/* Right-aligned action column: kebab (delete) + like */}
         <CommentActions
           isOwner={isOwner}
-          likeCount={0}
+          likeCount={optimisticLikeCount}
+          hasLiked={optimisticHasLiked}
+          likePending={likeMutation.isPending}
+          onToggleLike={() => likeMutation.mutate()}
           deleting={deleting}
           onDelete={onDelete}
         />
