@@ -571,6 +571,7 @@ export function ChapterView({
                 ) : (
                   <ChapterSidebar
                     authorName={book?.author_name}
+                    authorUserId={book?.user_id}
                     authorPicture={book?.author_picture}
                   />
                 )}

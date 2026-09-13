@@ -1,6 +1,10 @@
 "use client";
 
-import { apiGet } from "@/lib/api/client";
+import { apiGet, apiPatch } from "@/lib/api/client";
+import { buildApiUrl } from "@/lib/config";
+import { ensureCsrfToken } from "@/lib/api/csrf";
+import { getFingerprint } from "@/lib/api/fingerprint";
+import { useAuthStore } from "@/stores/auth-store";
 import type {
   UserResponse,
   BookResponse,
@@ -14,11 +18,14 @@ export const QK_USER_BOOKS = (username: string) =>
 
 // ── Types ───────────────────────────────────────────────────────────────
 export interface UserProfileResponse extends UserResponse {
+  cover_profile_url?: string | null;
+}
+
+export interface UpdateUserProfilePayload {
+  display_name?: string;
   bio?: string | null;
-  avatar_url?: string | null;
-  cover_url?: string | null;
-  created_at?: string;
-  updated_at?: string;
+  location?: string | null;
+  website?: string | null;
 }
 
 // ── API functions ───────────────────────────────────────────────────────
@@ -37,4 +44,84 @@ export async function getUserBooks(
     `/users/${username}/books`,
     { query: { page, page_size: pageSize } }
   );
+}
+
+export async function updateMyProfile(
+  payload: UpdateUserProfilePayload
+): Promise<UserResponse> {
+  return apiPatch<UserResponse>(`/users/me`, payload);
+}
+
+export async function uploadAvatar(
+  file: File
+): Promise<UserResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const csrf = await ensureCsrfToken();
+  const url = buildApiUrl(`/users/me/avatar`);
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  const token = useAuthStore.getState().accessToken;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch {}
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Avatar upload failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+
+  const body = await res.json().catch(() => null);
+  if (body && body.data && body.data.id) return body.data as UserResponse;
+  if (body && body.id) return body as UserResponse;
+  throw new Error("Avatar upload succeeded but response shape was unexpected");
+}
+
+export async function uploadCover(
+  file: File
+): Promise<UserResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const csrf = await ensureCsrfToken();
+  const url = buildApiUrl(`/users/me/cover`);
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  const token = useAuthStore.getState().accessToken;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch {}
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Cover upload failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+
+  const body = await res.json().catch(() => null);
+  if (body && body.data && body.data.id) return body.data as UserResponse;
+  if (body && body.id) return body as UserResponse;
+  throw new Error("Cover upload succeeded but response shape was unexpected");
 }

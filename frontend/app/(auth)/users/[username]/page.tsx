@@ -13,7 +13,16 @@ import { ProfileHero } from "@/components/user/profile-hero";
 import { ProfileNav } from "@/components/user/profile-nav";
 import { ProfileSidebar } from "@/components/user/profile-sidebar";
 import { UserBookCard } from "@/components/user/user-book-card";
-import { getUserByUsername, getUserBooks } from "@/lib/api/users";
+import { EditNavbar } from "@/components/user/edit-navbar";
+import { EditProfileForm } from "@/components/user/edit-profile-form";
+import {
+  getUserByUsername,
+  getUserBooks,
+  updateMyProfile,
+  uploadAvatar,
+  uploadCover,
+  type UserProfileResponse,
+} from "@/lib/api/users";
 import {
   getFollowStatus,
   toggleFollow,
@@ -25,7 +34,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { buildUserPath } from "@/lib/router";
 import { ApiError, type FollowUser } from "@/types/api";
 
-type ProfileTab = "about" | "following";
+type ProfileTab = "about" | "bookmark" | "following";
 
 export default function UserProfilePage() {
   const params = useParams<{ username: string }>();
@@ -37,6 +46,18 @@ export default function UserProfilePage() {
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<ProfileTab>("about");
+
+  // ── Edit mode state ──
+  const [isEditing, setIsEditing] = useState(false);
+  const [editDisplayName, setEditDisplayName] = useState("");
+  const [editBio, setEditBio] = useState("");
+  const [editLocation, setEditLocation] = useState("");
+  const [editWebsite, setEditWebsite] = useState("");
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // ── Fetch user profile ──
   const {
@@ -63,10 +84,11 @@ export default function UserProfilePage() {
   });
 
   // ── Fetch follow status (auth + not own profile) ──
+  const authorId = user?.id ?? "";
   const { data: followStatus } = useQuery({
-    queryKey: QK_FOLLOW_STATUS(username),
-    queryFn: () => getFollowStatus(username),
-    enabled: Boolean(username) && isAuthenticated && !isOwnProfile,
+    queryKey: QK_FOLLOW_STATUS(authorId),
+    queryFn: () => getFollowStatus(authorId),
+    enabled: Boolean(authorId) && isAuthenticated && !isOwnProfile,
     staleTime: 30_000,
     retry: 1,
     throwOnError: false,
@@ -77,7 +99,7 @@ export default function UserProfilePage() {
   const [optimisticFollowing, setOptimisticFollowing] = useState<boolean | null>(null);
 
   const followMutation = useMutation({
-    mutationFn: () => toggleFollow(username),
+    mutationFn: () => toggleFollow(authorId),
     onMutate: () => {
       setFollowPending(true);
       const wasFollowing = optimisticFollowing ?? followStatus?.following ?? false;
@@ -85,7 +107,7 @@ export default function UserProfilePage() {
     },
     onSuccess: (data) => {
       setOptimisticFollowing(data.following);
-      queryClient.setQueryData(QK_FOLLOW_STATUS(username), data);
+      queryClient.setQueryData(QK_FOLLOW_STATUS(authorId), data);
       toast.success(data.following ? "Mengikuti pengguna" : "Berhenti mengikuti");
     },
     onError: () => {
@@ -99,18 +121,18 @@ export default function UserProfilePage() {
 
   // ── Fetch followers (for "Mengikuti" tab, own profile only) ──
   const { data: followersData, isLoading: followersLoading } = useQuery({
-    queryKey: ["followers", username],
+    queryKey: ["followers", authorId],
     queryFn: () => getFollowers(username),
-    enabled: Boolean(username) && activeTab === "following" && isOwnProfile,
+    enabled: Boolean(authorId) && activeTab === "following" && isOwnProfile,
     retry: 1,
     throwOnError: false,
   });
 
   // ── Fetch following ──
   const { data: followingData, isLoading: followingLoading } = useQuery({
-    queryKey: ["following", username],
+    queryKey: ["following", authorId],
     queryFn: () => getFollowing(username),
-    enabled: Boolean(username) && activeTab === "following",
+    enabled: Boolean(authorId) && activeTab === "following",
     retry: 1,
     throwOnError: false,
   });
@@ -191,23 +213,151 @@ export default function UserProfilePage() {
   const followers = followersData?.items ?? [];
   const following = followingData?.items ?? [];
 
+  // ── Edit handlers ──
+  function handleStartEdit() {
+    setEditDisplayName(user.display_name || user.username);
+    setEditBio(user.bio || "");
+    setEditLocation(user.location || "");
+    setEditWebsite(user.website || "");
+    setPendingAvatarFile(null);
+    setAvatarPreview(null);
+    setPendingCoverFile(null);
+    setCoverPreview(null);
+    setIsEditing(true);
+  }
+
+  function handleCancelEdit() {
+    setIsEditing(false);
+    setPendingAvatarFile(null);
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    setAvatarPreview(null);
+    setPendingCoverFile(null);
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+    setCoverPreview(null);
+  }
+
+  function handleAvatarSelect(file: File) {
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    setPendingAvatarFile(file);
+    setAvatarPreview(URL.createObjectURL(file));
+  }
+
+  function handleCoverSelect(file: File) {
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+    setPendingCoverFile(file);
+    setCoverPreview(URL.createObjectURL(file));
+  }
+
+  const hasChanges =
+    editDisplayName !== (user.display_name || user.username) ||
+    editBio !== (user.bio || "") ||
+    editLocation !== (user.location || "") ||
+    editWebsite !== (user.website || "") ||
+    pendingAvatarFile !== null ||
+    pendingCoverFile !== null;
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await updateMyProfile({
+        display_name: editDisplayName.trim(),
+        bio: editBio.trim() || null,
+        location: editLocation.trim() || null,
+        website: editWebsite.trim() || null,
+      });
+      if (pendingAvatarFile) {
+        try {
+          await uploadAvatar(pendingAvatarFile);
+        } catch (err) {
+          console.warn("[edit-profile] avatar upload failed:", err);
+          toast.warning("Profil diperbarui, tapi avatar gagal diupload");
+        }
+      }
+      if (pendingCoverFile) {
+        try {
+          await uploadCover(pendingCoverFile);
+        } catch (err) {
+          console.warn("[edit-profile] cover upload failed:", err);
+          toast.warning("Profil diperbarui, tapi cover gagal diupload");
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: ["user", username] });
+      await queryClient.invalidateQueries({ queryKey: ["user-books", username] });
+
+      const freshUser = await getUserByUsername(username);
+      useAuthStore.setState((state) => ({
+        user: state.user ? { ...state.user, ...freshUser } : state.user,
+      }));
+
+      toast.success("Profil berhasil diperbarui");
+      setIsEditing(false);
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+      setPendingAvatarFile(null);
+      setPendingCoverFile(null);
+      setAvatarPreview(null);
+      setCoverPreview(null);
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.code === 0
+            ? "Server tidak dapat dijangkau."
+            : err.message
+          : "Gagal memperbarui profil.";
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <>
-      <Navbar />
+      {isEditing ? (
+        <EditNavbar
+          onSave={handleSave}
+          onCancel={handleCancelEdit}
+          saving={saving}
+          hasChanges={hasChanges}
+        />
+      ) : (
+        <Navbar />
+      )}
       <main className="flex-1 bg-zinc-50 dark:bg-zinc-950">
         {/* ── Hero (cover + avatar + name) ── */}
-        <ProfileHero user={user} />
-
-        {/* ── Navigation tabs ── */}
-        <ProfileNav
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          isOwnProfile={isOwnProfile}
-          isAuthenticated={isAuthenticated}
-          isFollowing={isFollowing}
-          followPending={followPending}
-          onToggleFollow={() => followMutation.mutate()}
+        <ProfileHero
+          user={user}
+          isEditing={isEditing}
+          editDisplayName={editDisplayName}
+          onEditDisplayNameChange={setEditDisplayName}
+          avatarPreview={avatarPreview}
+          coverPreview={coverPreview}
+          onAvatarSelect={handleAvatarSelect}
+          onCoverSelect={handleCoverSelect}
         />
+
+        {isEditing ? (
+          /* ── Edit form (replaces nav + content) ── */
+          <EditProfileForm
+            bio={editBio}
+            location={editLocation}
+            website={editWebsite}
+            onBioChange={setEditBio}
+            onLocationChange={setEditLocation}
+            onWebsiteChange={setEditWebsite}
+          />
+        ) : (
+          <>
+            {/* ── Navigation tabs ── */}
+            <ProfileNav
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              isOwnProfile={isOwnProfile}
+              isAuthenticated={isAuthenticated}
+              isFollowing={isFollowing}
+              followPending={followPending}
+              onToggleFollow={() => followMutation.mutate()}
+              onEditProfile={handleStartEdit}
+            />
 
         {/* ── Content area ── */}
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -268,6 +418,19 @@ export default function UserProfilePage() {
                   </div>
                 )}
               </div>
+            </div>
+          ) : activeTab === "bookmark" ? (
+            /* ── Bookmark tab: empty for now ── */
+            <div className="flex flex-col items-center justify-center gap-3 py-16 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
+              <div className="rounded-full bg-zinc-100 dark:bg-zinc-900 p-4">
+                <Inbox className="h-8 w-8 text-zinc-400" />
+              </div>
+              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+                Belum ada bookmark
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Fitur bookmark akan segera hadir.
+              </p>
             </div>
           ) : (
             /* ── Following tab: followers (own profile) + following ── */
@@ -340,6 +503,8 @@ export default function UserProfilePage() {
             </div>
           )}
         </div>
+          </>
+        )}
       </main>
     </>
   );

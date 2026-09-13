@@ -5,6 +5,9 @@ export interface UserResponse {
   display_name?: string | null;
   bio?: string | null;
   avatar_url?: string | null;
+  location?: string | null;
+  website?: string | null;
+  cover_profile_url?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -60,6 +63,7 @@ export interface BookResponse {
   language?: string;
   user_id?: string;
   author_name?: string;
+  author_username?: string;
   author_picture?: string;
   categories?: CategorySummary[] | string[];
   tags?: TagSummary[] | string[];

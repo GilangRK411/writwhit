@@ -1,24 +1,82 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Check, UserPlus, Share2 } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, UserPlus, UserCheck, Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth-store";
+import {
+  getFollowStatus,
+  toggleFollow,
+  QK_FOLLOW_STATUS,
+} from "@/lib/api/follows";
+import { ApiError } from "@/types/api";
 
 interface ChapterSidebarProps {
   authorName?: string | null;
+  authorUserId?: string | null;
   authorPicture?: string | null;
 }
 
 export function ChapterSidebar({
   authorName,
+  authorUserId,
   authorPicture,
 }: ChapterSidebarProps) {
   const [copied, setCopied] = useState(false);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const currentUser = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
 
   const displayName = authorName || "Author";
   const initials = displayName.slice(0, 2).toUpperCase();
+  const userId = authorUserId ?? "";
+  const isOwnProfile = currentUser?.id === userId;
+
+  // ── Fetch follow status ──
+  const { data: followStatus } = useQuery({
+    queryKey: QK_FOLLOW_STATUS(userId),
+    queryFn: () => getFollowStatus(userId),
+    enabled: Boolean(userId) && isAuthenticated && !isOwnProfile,
+    staleTime: 30_000,
+    retry: 1,
+    throwOnError: false,
+  });
+
+  // ── Optimistic follow state ──
+  const [optimisticFollowing, setOptimisticFollowing] = useState<boolean | null>(null);
+  const [followPending, setFollowPending] = useState(false);
+
+  const baseFollowing = followStatus?.following ?? false;
+  const isFollowing = optimisticFollowing ?? baseFollowing;
+
+  const handleToggleFollow = useCallback(async () => {
+    if (!userId || followPending) return;
+    setFollowPending(true);
+    const wasFollowing = isFollowing;
+    setOptimisticFollowing(!wasFollowing);
+    try {
+      await toggleFollow(userId);
+      const freshStatus = await getFollowStatus(userId);
+      setOptimisticFollowing(freshStatus.following);
+      queryClient.setQueryData(QK_FOLLOW_STATUS(userId), freshStatus);
+      toast.success(freshStatus.following ? "Mengikuti pengguna" : "Berhenti mengikuti");
+    } catch (err) {
+      setOptimisticFollowing(null);
+      const message =
+        err instanceof ApiError
+          ? err.code === 0
+            ? "Server tidak dapat dijangkau."
+            : err.message
+          : "Gagal mengubah status ikutan.";
+      toast.error(message);
+    } finally {
+      setFollowPending(false);
+    }
+  }, [userId, isFollowing, followPending, queryClient]);
 
   const handleCopyLink = useCallback(async () => {
     if (typeof window === "undefined") return;
@@ -27,7 +85,6 @@ export function ChapterSidebar({
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
       } else {
-        // Legacy fallback for browsers without the async clipboard API.
         const ta = document.createElement("textarea");
         ta.value = url;
         ta.style.position = "fixed";
@@ -101,25 +158,37 @@ export function ChapterSidebar({
             {initials}
           </AvatarFallback>
         </Avatar>
-        <div className="flex flex-col items-center gap-0.5 min-w-0 w-full">
+        <a
+          href={userId ? undefined : undefined}
+          className="flex flex-col items-center gap-0.5 min-w-0 w-full"
+        >
           <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-full">
             {displayName}
           </span>
-        </div>
+        </a>
         {/* Follow button. */}
-        <Button
-          size="sm"
-          variant="outline"
-          className="w-auto inline-flex justify-center px-4 border-orange-200 dark:border-orange-900/50 text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-500/10 hover:border-orange-300 dark:hover:border-orange-700"
-          onClick={() =>
-            toast.info("Follow is coming soon", {
-              description: "We are still developing that system..",
-            })
-          }
-        >
-          <UserPlus className="h-3.5 w-3.5" />
-          Follow
-        </Button>
+        {!isOwnProfile && (
+          <Button
+            size="sm"
+            onClick={handleToggleFollow}
+            disabled={followPending || !userId}
+            className={cn(
+              "w-auto inline-flex justify-center px-4 gap-1.5 transition-all",
+              isFollowing
+                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700"
+                : "bg-orange-500 hover:bg-orange-600 text-white border-0"
+            )}
+          >
+            {followPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : isFollowing ? (
+              <UserCheck className="h-3.5 w-3.5" />
+            ) : (
+              <UserPlus className="h-3.5 w-3.5" />
+            )}
+            {isFollowing ? "Mengikuti" : "Ikuti"}
+          </Button>
+        )}
       </section>
 
       {/* Share section. */}

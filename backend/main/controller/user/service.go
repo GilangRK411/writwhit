@@ -518,6 +518,15 @@ func (s *Service) UpdateProfile(ctx context.Context, userID string, req dto.Upda
         if req.Bio != nil {
                 user.Bio = *req.Bio
         }
+        if req.Description != nil {
+                user.Description = *req.Description
+        }
+        if req.Location != nil {
+                user.Location = strings.TrimSpace(*req.Location)
+        }
+        if req.Website != nil {
+                user.Website = strings.TrimSpace(*req.Website)
+        }
         if req.AvatarURL != nil {
                 user.AvatarURL = *req.AvatarURL
         }
@@ -765,7 +774,7 @@ func (s *Service) ConfirmEmailVerification(ctx context.Context, token string) er
         if s.authTokenRepo == nil {
                 return utils.New(http.StatusServiceUnavailable, "email verification not configured")
         }
-        tokenHash := utils.HashAPIKey(token) 
+        tokenHash := utils.HashAPIKey(token)
         at, err := s.authTokenRepo.FindByTokenHash(ctx, tokenHash, authtoken.PurposeEmailVerify)
         if err != nil {
                 return utils.ErrNotFound
@@ -801,7 +810,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
                 return err
         }
         if !user.EmailVerified {
-                return nil 
+                return nil
         }
         return s.dispatchPasswordResetEmail(ctx, user)
 }

@@ -4,7 +4,7 @@ import { Loader2, UserPlus, UserCheck, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-type ProfileTab = "about" | "following";
+type ProfileTab = "about" | "bookmark" | "following";
 
 interface ProfileNavProps {
   activeTab: ProfileTab;
@@ -14,6 +14,7 @@ interface ProfileNavProps {
   isFollowing: boolean;
   followPending: boolean;
   onToggleFollow: () => void;
+  onEditProfile?: () => void;
 }
 
 export function ProfileNav({
@@ -24,9 +25,11 @@ export function ProfileNav({
   isFollowing,
   followPending,
   onToggleFollow,
+  onEditProfile,
 }: ProfileNavProps) {
   const tabs: { value: ProfileTab; label: string }[] = [
     { value: "about", label: "Perihal" },
+    { value: "bookmark", label: "Bookmark" },
     { value: "following", label: "Mengikuti" },
   ];
 
@@ -62,9 +65,8 @@ export function ProfileNav({
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-1.5 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700"
-                disabled
-                title="Coming soon"
+                className="gap-1.5 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-orange-300 dark:hover:border-orange-700 hover:text-orange-600 dark:hover:text-orange-400"
+                onClick={onEditProfile}
               >
                 <Settings className="h-4 w-4" />
                 <span className="hidden sm:inline">Edit Profil</span>

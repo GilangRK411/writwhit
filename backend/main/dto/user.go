@@ -34,6 +34,9 @@ type RefreshRequest struct {
 type UpdateProfileRequest struct {
         DisplayName     *string     `json:"display_name,omitempty"`
         Bio             *string     `json:"bio,omitempty"`
+        Description     *string     `json:"description,omitempty"`
+        Location        *string     `json:"location,omitempty"`
+        Website         *string     `json:"website,omitempty"`
         AvatarURL       *string     `json:"avatar_url,omitempty"`
         CoverProfileURL *string     `json:"cover_profile_url,omitempty"`
         BirthDate       **time.Time `json:"birth_date,omitempty"`
@@ -47,6 +50,9 @@ type UserResponse struct {
         Email           string    `json:"email"`
         DisplayName     string    `json:"display_name"`
         Bio             string    `json:"bio"`
+        Description     string    `json:"description"`
+        Location        string    `json:"location"`
+        Website         string    `json:"website"`
         AvatarURL       string    `json:"avatar_url"`
         CoverProfileURL string    `json:"cover_profile_url"`
         BirthDate       *time.Time `json:"birth_date,omitempty"`
