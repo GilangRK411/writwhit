@@ -27,11 +27,12 @@ import (
         "github.com/writwhit/backend/main/utils"
 )
 
-// AuthorResolver resolves a user ID to a display name + avatar URL. The
-// wiring layer supplies a concrete implementation; when nil,
-// BookResponse.AuthorName + AuthorPicture are left empty.
+// AuthorResolver resolves a user ID to a display name + username + avatar
+// URL. The wiring layer supplies a concrete implementation; when nil,
+// BookResponse.AuthorName + AuthorUsername + AuthorPicture are left empty.
 type AuthorResolver interface {
         AuthorName(ctx context.Context, userID string) (string, error)
+        AuthorUsername(ctx context.Context, userID string) (string, error)
         AuthorPicture(ctx context.Context, userID string) (string, error)
 }
 
@@ -113,7 +114,7 @@ func (s *Service) SetRatingService(rc RatingCleaner) *Service {
 }
 
 // NewService wires the service with its repository + logger. authors may
-// be nil (AuthorName left blank in responses).
+// be nil (AuthorName + AuthorUsername left blank in responses).
 func NewService(repo Repository, authors AuthorResolver, log *zap.Logger) *Service {
         if log == nil {
                 log = logger.L
@@ -646,9 +647,9 @@ func (s *Service) Search(ctx context.Context, viewerID, query string, page, page
         return out, total, nil
 }
 
-// toDTO converts a Book model to a BookResponse, populating AuthorName via
-// the AuthorResolver (when wired) and the engagement counters via the
-// StatisticsFetcher (when wired). Missing statistics rows default to
+// toDTO converts a Book model to a BookResponse, populating AuthorName +
+// AuthorUsername via the AuthorResolver (when wired) and the engagement
+// counters via the StatisticsFetcher (when wired). Missing statistics rows default to
 // zero — the response is always valid.
 func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
         resp := b.ToDTO()
@@ -657,6 +658,11 @@ func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
                         resp.AuthorName = name
                 } else if !errors.Is(err, utils.ErrNotFound) {
                         s.logger.Warn("book.toDTO: author name lookup failed", zap.Error(err))
+                }
+                if uname, err := s.authors.AuthorUsername(ctx, b.AuthorID); err == nil {
+                        resp.AuthorUsername = uname
+                } else if !errors.Is(err, utils.ErrNotFound) {
+                        s.logger.Warn("book.toDTO: author username lookup failed", zap.Error(err))
                 }
                 if pic, err := s.authors.AuthorPicture(ctx, b.AuthorID); err == nil {
                         resp.AuthorPicture = pic
@@ -676,9 +682,9 @@ func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
 }
 
 // toDTOBatch converts a slice of Book models to BookResponses, populating
-// AuthorName + engagement counters via batched lookups to avoid N+1.
-// AuthorName resolution remains per-book (the AuthorResolver interface
-// does not expose a batch method.
+// AuthorName + AuthorUsername + engagement counters via batched lookups to
+// avoid N+1. AuthorName / AuthorUsername resolution remains per-book (the
+// AuthorResolver interface does not expose a batch method.
 func (s *Service) toDTOBatch(ctx context.Context, books []Book) []dto.BookResponse {
         out := make([]dto.BookResponse, 0, len(books))
         if len(books) == 0 {
@@ -704,6 +710,12 @@ func (s *Service) toDTOBatch(ctx context.Context, books []Book) []dto.BookRespon
                                 resp.AuthorName = name
                         } else if !errors.Is(err, utils.ErrNotFound) {
                                 s.logger.Warn("book.toDTOBatch: author name lookup failed",
+                                        zap.String("book_id", books[i].ID), zap.Error(err))
+                        }
+                        if uname, err := s.authors.AuthorUsername(ctx, books[i].AuthorID); err == nil {
+                                resp.AuthorUsername = uname
+                        } else if !errors.Is(err, utils.ErrNotFound) {
+                                s.logger.Warn("book.toDTOBatch: author username lookup failed",
                                         zap.String("book_id", books[i].ID), zap.Error(err))
                         }
                         if pic, err := s.authors.AuthorPicture(ctx, books[i].AuthorID); err == nil {

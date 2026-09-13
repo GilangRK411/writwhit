@@ -80,6 +80,15 @@ func (a *bookAuthorNameAdapter) AuthorName(ctx context.Context, userID string) (
         return u.Username, nil
 }
 
+// AuthorUsername returns the user's username (the canonical handle).
+func (a *bookAuthorNameAdapter) AuthorUsername(ctx context.Context, userID string) (string, error) {
+        u, err := a.users.FindByID(ctx, userID)
+        if err != nil {
+                return "", err
+        }
+        return u.Username, nil
+}
+
 // AuthorPicture returns the user's avatar URL (empty string when the user has
 // no avatar set — the frontend should render a default placeholder).
 func (a *bookAuthorNameAdapter) AuthorPicture(ctx context.Context, userID string) (string, error) {
@@ -522,6 +531,7 @@ func (a *commentUserResolverAdapter) GetByID(ctx context.Context, userID string)
         }
         return dto.UserSummary{
                 ID:          u.ID,
+                Username:    u.Username,
                 DisplayName: u.DisplayName,
                 AvatarURL:   u.AvatarURL,
         }, nil

@@ -99,9 +99,9 @@ func (r *gormRepository) ListFollowers(ctx context.Context, userID string, page,
         offset := (page - 1) * pageSize
         err := r.db.WithContext(ctx).
                 Table("users").
-                Joins("JOIN follows ON follows.follower_id = users.id").
-                Where("follows.followee_id = ? AND users.deleted_at IS NULL", userID).
-                Order("follows.created_at DESC").
+		Joins("JOIN user_followers ON user_followers.follower_id = users.id").
+		Where("user_followers.followee_id = ? AND users.deleted_at IS NULL", userID).
+		Order("user_followers.created_at DESC").
                 Offset(offset).Limit(pageSize).
                 Find(&users).Error
         if err != nil {
@@ -123,9 +123,9 @@ func (r *gormRepository) ListFollowing(ctx context.Context, userID string, page,
         offset := (page - 1) * pageSize
         err := r.db.WithContext(ctx).
                 Table("users").
-                Joins("JOIN follows ON follows.followee_id = users.id").
-                Where("follows.follower_id = ? AND users.deleted_at IS NULL", userID).
-                Order("follows.created_at DESC").
+                Joins("JOIN user_followers ON user_followers.followee_id = users.id").
+                Where("user_followers.follower_id = ? AND users.deleted_at IS NULL", userID).
+                Order("user_followers.created_at DESC").
                 Offset(offset).Limit(pageSize).
                 Find(&users).Error
         if err != nil {

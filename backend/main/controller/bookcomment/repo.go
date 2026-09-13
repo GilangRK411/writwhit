@@ -114,7 +114,6 @@ func (r *gormRepository) ListReplies(ctx context.Context, bookID, parentID strin
     page, pageSize = clampPaging(page, pageSize)
     offset := (page - 1) * pageSize
 
-    // Single recursive query — fetch all descendants + total count via window function
     query := `
         WITH RECURSIVE thread AS (
             -- Anchor: direct children of parentID

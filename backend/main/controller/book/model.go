@@ -76,6 +76,7 @@ func (b *Book) ToDTO() dto.BookResponse {
                 TargetAudience: b.TargetAudience,
                 AuthorID:       b.AuthorID,
                 AuthorName:     "",
+                AuthorUsername: "",
                 AuthorPicture:  "",
                 Categories:     cats,
                 Tags:           tags,

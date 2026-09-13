@@ -253,7 +253,6 @@ func (h *Handler) AdultMode(c *gin.Context) {
         }
         var req dto.SetAdultModeRequest
         if err := c.ShouldBindJSON(&req); err == nil && req.AdultMode != nil {
-                // Explicit On/Off set.
                 resp, err := h.svc.SetAdultMode(c.Request.Context(), middleware.UserID(c), id, *req.AdultMode)
                 if err != nil {
                         utils.Error(c, err)
@@ -262,7 +261,6 @@ func (h *Handler) AdultMode(c *gin.Context) {
                 utils.OK(c, resp)
                 return
         }
-        // Empty body (or body without adult_mode) → toggle, like Complete.
         resp, err := h.svc.ToggleAdultMode(c.Request.Context(), middleware.UserID(c), id)
         if err != nil {
                 utils.Error(c, err)

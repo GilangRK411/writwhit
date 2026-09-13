@@ -40,8 +40,8 @@ type SetAdultModeRequest struct {
         AdultMode *bool `json:"adult_mode"`
 }
 
-// BookResponse is the canonical book representation. AuthorID + AuthorName
-// are denormalized for client convenience.
+// BookResponse is the canonical book representation. AuthorID + AuthorName +
+// AuthorUsername are denormalized for client convenience.
 type BookResponse struct {
         ID            string    `json:"id"`
         Title         string    `json:"title"`
@@ -51,6 +51,7 @@ type BookResponse struct {
         TargetAudience string   `json:"target_audience"`
         AuthorID      string    `json:"user_id"`
         AuthorName    string    `json:"author_name"`
+        AuthorUsername string   `json:"author_username"`
         AuthorPicture string    `json:"author_picture"`
         Categories    []CategorySummary `json:"categories"`
         Tags          []TagSummary      `json:"tags"`
