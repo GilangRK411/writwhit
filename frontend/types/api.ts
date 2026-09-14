@@ -8,6 +8,7 @@ export interface UserResponse {
   location?: string | null;
   website?: string | null;
   cover_profile_url?: string | null;
+  birth_date?: string | null;
   created_at?: string;
   updated_at?: string;
 }

@@ -70,8 +70,7 @@ function displayName(comment: ParagraphCommentResponse): string {
   return comment.user?.display_name || comment.user?.username || "User";
 }
 
-function profileHref(comment: ParagraphCommentResponse, isOwner: boolean): string {
-  if (isOwner) return "/";
+function profileHref(comment: ParagraphCommentResponse): string {
   return comment.user?.username ? buildUserPath(comment.user.username) : "/";
 }
 
@@ -135,12 +134,8 @@ function CommentItem({
       className="flex flex-col gap-2"
     >
       <div className="flex items-start gap-3 rounded-md -mx-1.5 px-1.5 py-1.5 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
-        <a
-          href={profileHref(comment, isOwner)}
-          className="shrink-0"
-          aria-label={`View ${displayName(comment)}'s profile`}
-        >
-          <Avatar className="h-9 w-9 shrink-0">
+        {isOwner ? (
+          <Avatar className="h-9 w-9 shrink-0" aria-hidden>
             {comment.user?.avatar_url && (
               <AvatarImage src={comment.user.avatar_url} alt={displayName(comment)} />
             )}
@@ -150,7 +145,24 @@ function CommentItem({
                 : (comment.user_id || "U").slice(0, 2).toUpperCase()}
             </AvatarFallback>
           </Avatar>
-        </a>
+        ) : (
+          <a
+            href={profileHref(comment)}
+            className="shrink-0"
+            aria-label={`View ${displayName(comment)}'s profile`}
+          >
+            <Avatar className="h-9 w-9 shrink-0">
+              {comment.user?.avatar_url && (
+                <AvatarImage src={comment.user.avatar_url} alt={displayName(comment)} />
+              )}
+              <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[11px] font-semibold">
+                {comment.user?.display_name
+                  ? comment.user.display_name.slice(0, 2).toUpperCase()
+                  : (comment.user_id || "U").slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+          </a>
+        )}
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
           <div className="flex items-center gap-2 flex-wrap text-xs">
             {isOwner ? (
@@ -159,8 +171,8 @@ function CommentItem({
               </span>
             ) : (
               <a
-                href={profileHref(comment, isOwner)}
-                className="font-semibold text-orange-600 dark:text-orange-400 hover:underline"
+                href={profileHref(comment)}
+                className="font-semibold text-zinc-900 dark:text-zinc-100 hover:underline"
               >
                 {displayName(comment)}
               </a>

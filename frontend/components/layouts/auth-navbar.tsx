@@ -127,9 +127,11 @@ export function AuthNavbar() {
                 <Bookmark className="h-4 w-4" />
                 Bookmarks
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Settings className="h-4 w-4" />
-                Settings
+              <DropdownMenuItem asChild>
+                <a href={ROUTES.SETTING}>
+                  <Settings className="h-4 w-4" />
+                  Settings
+                </a>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -223,9 +225,11 @@ export function AuthNavbar() {
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>
-                  <Button variant="ghost" className="w-full justify-start text-zinc-700 dark:text-zinc-300">
-                    <Settings className="h-4 w-4" />
-                    Settings
+                  <Button asChild variant="ghost" className="w-full justify-start text-zinc-700 dark:text-zinc-300">
+                    <a href={ROUTES.SETTING}>
+                      <Settings className="h-4 w-4" />
+                      Settings
+                    </a>
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>

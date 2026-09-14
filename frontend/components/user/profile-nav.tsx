@@ -1,8 +1,9 @@
 "use client";
 
-import { Loader2, UserPlus, UserCheck, Settings } from "lucide-react";
+import { Loader2, UserPlus, UserCheck, Settings, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ROUTES } from "@/lib/router";
 
 type ProfileTab = "about" | "bookmark" | "following";
 
@@ -62,15 +63,30 @@ export function ProfileNav({
           {/* Action buttons (right) */}
           <div className="flex items-center gap-2">
             {isOwnProfile ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-orange-300 dark:hover:border-orange-700 hover:text-orange-600 dark:hover:text-orange-400"
-                onClick={onEditProfile}
-              >
-                <Settings className="h-4 w-4" />
-                <span className="hidden sm:inline">Edit Profil</span>
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-orange-300 dark:hover:border-orange-700 hover:text-orange-600 dark:hover:text-orange-400"
+                  onClick={onEditProfile}
+                >
+                  <Pencil className="h-4 w-4" />
+                  <span className="hidden sm:inline">Edit Profil</span>
+                </Button>
+                {/* Settings button (icon-only) — links to the current user's Setting page */}
+                <Button
+                  asChild
+                  variant="outline"
+                  size="icon"
+                  className="text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-orange-300 dark:hover:border-orange-700 hover:text-orange-600 dark:hover:text-orange-400"
+                  aria-label="Pengaturan"
+                  title="Pengaturan"
+                >
+                  <a href={ROUTES.SETTING}>
+                    <Settings className="h-4 w-4" />
+                  </a>
+                </Button>
+              </>
             ) : isAuthenticated ? (
               <Button
                 size="sm"

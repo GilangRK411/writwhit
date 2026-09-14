@@ -573,6 +573,7 @@ export function ChapterView({
                     authorName={book?.author_name}
                     authorUserId={book?.user_id}
                     authorPicture={book?.author_picture}
+                    authorUsername={book?.author_username}
                   />
                 )}
               </div>

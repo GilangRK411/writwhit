@@ -75,17 +75,29 @@ function displayName(comment: ChapterCommentResponse): string {
   return comment.user?.display_name || comment.user?.username || "User";
 }
 
-function profileHref(comment: ChapterCommentResponse, isOwner: boolean): string {
-  if (isOwner) return "/";
+function profileHref(comment: ChapterCommentResponse): string {
   return comment.user?.username ? buildUserPath(comment.user.username) : "/";
 }
 
 // ─── Avatar (shared) ────────────────────────────────────────────────────
-
 function CommentAvatar({ comment, isOwner }: { comment: ChapterCommentResponse; isOwner: boolean }) {
+  if (isOwner) {
+    return (
+      <Avatar className="h-9 w-9 shrink-0" aria-hidden>
+        {comment.user?.avatar_url && (
+          <AvatarImage src={comment.user.avatar_url} alt={displayName(comment)} />
+        )}
+        <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[11px] font-semibold">
+          {comment.user?.display_name
+            ? comment.user.display_name.slice(0, 2).toUpperCase()
+            : userInitials(comment.user_id)}
+        </AvatarFallback>
+      </Avatar>
+    );
+  }
   return (
     <a
-      href={profileHref(comment, isOwner)}
+      href={profileHref(comment)}
       className="shrink-0"
       aria-label={`View ${displayName(comment)}'s profile`}
     >
@@ -104,7 +116,6 @@ function CommentAvatar({ comment, isOwner }: { comment: ChapterCommentResponse; 
 }
 
 // ─── Name (shared) ─────────────────────────────────────────────────────
-
 function CommentName({ comment, isOwner }: { comment: ChapterCommentResponse; isOwner: boolean }) {
   if (isOwner) {
     return (
@@ -115,8 +126,8 @@ function CommentName({ comment, isOwner }: { comment: ChapterCommentResponse; is
   }
   return (
     <a
-      href={profileHref(comment, isOwner)}
-      className="font-semibold text-orange-600 dark:text-orange-400 hover:underline"
+      href={profileHref(comment)}
+      className="font-semibold text-zinc-900 dark:text-zinc-100 hover:underline"
     >
       {displayName(comment)}
     </a>
@@ -124,7 +135,6 @@ function CommentName({ comment, isOwner }: { comment: ChapterCommentResponse; is
 }
 
 // ─── Share bar ──────────────────────────────────────────────────────────
-
 function ShareBar() {
   const [copied, setCopied] = useState(false);
 
@@ -191,7 +201,6 @@ function ShareBar() {
 }
 
 // ─── Chapter Notes ─────────────────────────────────────────────────────
-
 function ChapterNotes() {
   return (
     <div className="flex items-center gap-2">
@@ -216,7 +225,6 @@ function ChapterNotes() {
 }
 
 // ─── Reply item (depth 1 — no Reply button) ────────────────────────────
-
 function ReplyItem({
   reply,
   currentUserId,
@@ -320,7 +328,6 @@ function ReplyItem({
 }
 
 // ─── Top-level comment item (depth 0 — has Reply button) ───────────────
-
 function TopLevelCommentItem({
   comment,
   currentUserId,
@@ -336,7 +343,6 @@ function TopLevelCommentItem({
   isAuthenticated: boolean;
   onDelete: () => void;
   deleting: boolean;
-  /** Called when this comment's reply count changes (lazy-loaded). */
   onRepliesCountChange?: (commentId: string, count: number) => void;
 }) {
   const isOwner = Boolean(currentUserId && comment.user_id === currentUserId);
@@ -403,7 +409,6 @@ function TopLevelCommentItem({
     throwOnError: false,
   });
 
-  // Report reply count up to parent so the header total includes replies.
   useEffect(() => {
     onRepliesCountChange?.(comment.id, replyTotal);
   }, [comment.id, replyTotal, onRepliesCountChange]);
@@ -616,7 +621,6 @@ function TopLevelCommentItem({
 }
 
 // ─── Comment skeleton ───────────────────────────────────────────────────
-
 function CommentSkeleton() {
   return (
     <div className="flex flex-col gap-4">
@@ -635,7 +639,6 @@ function CommentSkeleton() {
 }
 
 // ─── Main component ─────────────────────────────────────────────────────
-
 interface ChapterCommentSectionProps {
   chapterId: string;
 }
@@ -659,7 +662,6 @@ export function ChapterCommentSection({ chapterId }: ChapterCommentSectionProps)
     []
   );
 
-  // Total = top-level comments + all replies across all top-level comments.
   const totalWithReplies =
     totalCount +
     Object.values(replyCounts).reduce((sum, n) => sum + n, 0);

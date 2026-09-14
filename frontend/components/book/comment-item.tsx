@@ -63,10 +63,6 @@ function userInitials(userId: string) {
   return userId.slice(0, 2).toUpperCase();
 }
 
-/**
- * Build a reply tree from a flat list of ALL descendant replies (returned
- * by the backend's recursive CTE in ListReplies).
- */
 function buildReplyTree(
   replies: BookCommentResponse[]
 ): Map<string, BookCommentResponse[]> {
@@ -142,13 +138,11 @@ function CommentItemInner({
     [repliesData]
   );
 
-  // Direct children of THIS comment.
   const directReplies =
     depth === 0
       ? replyTree.get(comment.id) ?? []
       : parentReplyTree?.get(comment.id) ?? [];
 
-  // The slice currently visible (display pagination).
   const visibleDirectReplies = directReplies.slice(0, visibleReplies);
   const hiddenCount = Math.max(0, directReplies.length - visibleReplies);
   const nextBatch = Math.min(getReplyDisplayLimit(depth), hiddenCount);
@@ -246,13 +240,10 @@ function CommentItemInner({
     <div className="flex flex-col gap-2">
       {/* Comment row. */}
       <div className="flex items-start gap-3 rounded-md -mx-1.5 px-1.5 py-1.5 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
-        {/* Avatar. */}
-        <a
-          href={isOwner ? "/" : (comment.user?.username ? buildUserPath(comment.user.username) : "/")}
-          className="shrink-0"
-          aria-label={`View ${comment.user?.display_name || "user"}'s profile`}
-        >
-          <Avatar className="h-9 w-9 shrink-0">
+        {/* Avatar. When the comment belongs to the current user, render
+            a plain non-clickable Avatar (no profile redirect). */}
+        {isOwner ? (
+          <Avatar className="h-9 w-9 shrink-0" aria-hidden>
             {comment.user?.avatar_url && (
               <AvatarImage src={comment.user.avatar_url} alt={comment.user?.display_name || "User"} />
             )}
@@ -262,7 +253,24 @@ function CommentItemInner({
                 : userInitials(comment.user_id)}
             </AvatarFallback>
           </Avatar>
-        </a>
+        ) : (
+          <a
+            href={comment.user?.username ? buildUserPath(comment.user.username) : "/"}
+            className="shrink-0"
+            aria-label={`View ${comment.user?.display_name || "user"}'s profile`}
+          >
+            <Avatar className="h-9 w-9 shrink-0">
+              {comment.user?.avatar_url && (
+                <AvatarImage src={comment.user.avatar_url} alt={comment.user?.display_name || "User"} />
+              )}
+              <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[11px] font-semibold">
+                {comment.user?.display_name
+                  ? comment.user.display_name.slice(0, 2).toUpperCase()
+                  : userInitials(comment.user_id)}
+              </AvatarFallback>
+            </Avatar>
+          </a>
+        )}
 
         {/* Comment body */}
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">

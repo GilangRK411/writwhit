@@ -20,7 +20,6 @@ export function middleware(request: NextRequest) {
   return NextResponse.next();
 }
 
-// Only run middleware for /create-book paths (not every route)
 export const config = {
-  matcher: ["/create-book/:path*"],
+  matcher: ["/create-book/:path*", "/users/setting/:path*"],
 };

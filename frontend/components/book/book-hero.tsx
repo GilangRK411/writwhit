@@ -48,7 +48,7 @@ import {
   likeBook,
   unlikeBook,
 } from "@/lib/api/likes";
-import { ANCHORS, ROUTES, buildChapterPath } from "@/lib/router";
+import { ANCHORS, ROUTES, buildChapterPath, buildUserPath } from "@/lib/router";
 import { listChaptersByBook } from "@/lib/api/chapter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { BookResponse } from "@/types/api";
@@ -124,6 +124,9 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
   const authorDisplayName = book.author_name || "Unknown";
   const authorInitials = authorDisplayName.slice(0, 2).toUpperCase();
   const authorPicture = book.author_picture;
+  const authorProfileUrl = book.author_username
+    ? buildUserPath(book.author_username)
+    : null;
 
   // Cover preview during edit mode — use the pending upload preview if set.
   const displayCover =
@@ -416,8 +419,14 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
 
             {/* Author row — glass when editing */}
             <div className={glassClass}>
-              <div className="flex items-center gap-3">
-                <Avatar>
+              <a
+                href={authorProfileUrl ?? undefined}
+                className={`inline-flex items-center gap-3 rounded-lg transition-opacity w-fit max-w-full ${
+                  authorProfileUrl ? "hover:opacity-80 cursor-pointer" : ""
+                }`}
+                aria-label={authorProfileUrl ? `View ${authorDisplayName}'s profile` : undefined}
+              >
+                <Avatar className="h-10 w-10 shrink-0">
                   {authorPicture && (
                     <AvatarImage src={authorPicture} alt={authorDisplayName} />
                   )}
@@ -425,15 +434,14 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                     {authorInitials}
                   </AvatarFallback>
                 </Avatar>
-                <div className="flex flex-col">
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400">by</span>
-                  <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">by</span>
+                  <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                     {authorDisplayName}
                   </span>
                 </div>
-              </div>
+              </a>
             </div>
-
             {/* Stats — always show (not editable here) — glass when editing */}
             <div className={glassClass}>
               <BookStats book={book} />

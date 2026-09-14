@@ -21,6 +21,8 @@ import {
   updateMyProfile,
   uploadAvatar,
   uploadCover,
+  deleteAvatar,
+  deleteCover,
   type UserProfileResponse,
 } from "@/lib/api/users";
 import {
@@ -55,8 +57,10 @@ export default function UserProfilePage() {
   const [editWebsite, setEditWebsite] = useState("");
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarDeleted, setAvatarDeleted] = useState(false);
   const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverDeleted, setCoverDeleted] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // ── Fetch user profile ──
@@ -70,7 +74,6 @@ export default function UserProfilePage() {
     queryKey: ["user", username],
     queryFn: () => getUserByUsername(username),
     enabled: Boolean(username),
-    retry: 1,
     throwOnError: false,
   });
 
@@ -79,7 +82,6 @@ export default function UserProfilePage() {
     queryKey: ["user-books", username],
     queryFn: () => getUserBooks(username),
     enabled: Boolean(username) && Boolean(user),
-    retry: 1,
     throwOnError: false,
   });
 
@@ -89,8 +91,6 @@ export default function UserProfilePage() {
     queryKey: QK_FOLLOW_STATUS(authorId),
     queryFn: () => getFollowStatus(authorId),
     enabled: Boolean(authorId) && isAuthenticated && !isOwnProfile,
-    staleTime: 30_000,
-    retry: 1,
     throwOnError: false,
   });
 
@@ -121,18 +121,18 @@ export default function UserProfilePage() {
 
   // ── Fetch followers (for "Mengikuti" tab, own profile only) ──
   const { data: followersData, isLoading: followersLoading } = useQuery({
-    queryKey: ["followers", authorId],
+    queryKey: ["followers", username],
     queryFn: () => getFollowers(username),
-    enabled: Boolean(authorId) && activeTab === "following" && isOwnProfile,
+    enabled: Boolean(username) && activeTab === "following" && isOwnProfile,
     retry: 1,
     throwOnError: false,
   });
 
   // ── Fetch following ──
   const { data: followingData, isLoading: followingLoading } = useQuery({
-    queryKey: ["following", authorId],
+    queryKey: ["following", username],
     queryFn: () => getFollowing(username),
-    enabled: Boolean(authorId) && activeTab === "following",
+    enabled: Boolean(username) && activeTab === "following",
     retry: 1,
     throwOnError: false,
   });
@@ -221,8 +221,10 @@ export default function UserProfilePage() {
     setEditWebsite(user.website || "");
     setPendingAvatarFile(null);
     setAvatarPreview(null);
+    setAvatarDeleted(false);
     setPendingCoverFile(null);
     setCoverPreview(null);
+    setCoverDeleted(false);
     setIsEditing(true);
   }
 
@@ -231,21 +233,39 @@ export default function UserProfilePage() {
     setPendingAvatarFile(null);
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     setAvatarPreview(null);
+    setAvatarDeleted(false);
     setPendingCoverFile(null);
     if (coverPreview) URL.revokeObjectURL(coverPreview);
     setCoverPreview(null);
+    setCoverDeleted(false);
   }
 
   function handleAvatarSelect(file: File) {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     setPendingAvatarFile(file);
     setAvatarPreview(URL.createObjectURL(file));
+    setAvatarDeleted(false);
   }
 
   function handleCoverSelect(file: File) {
     if (coverPreview) URL.revokeObjectURL(coverPreview);
     setPendingCoverFile(file);
     setCoverPreview(URL.createObjectURL(file));
+    setCoverDeleted(false);
+  }
+
+  function handleAvatarDelete() {
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    setPendingAvatarFile(null);
+    setAvatarPreview(null);
+    setAvatarDeleted(true);
+  }
+
+  function handleCoverDelete() {
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+    setPendingCoverFile(null);
+    setCoverPreview(null);
+    setCoverDeleted(true);
   }
 
   const hasChanges =
@@ -254,7 +274,9 @@ export default function UserProfilePage() {
     editLocation !== (user.location || "") ||
     editWebsite !== (user.website || "") ||
     pendingAvatarFile !== null ||
-    pendingCoverFile !== null;
+    pendingCoverFile !== null ||
+    avatarDeleted ||
+    coverDeleted;
 
   async function handleSave() {
     setSaving(true);
@@ -273,12 +295,29 @@ export default function UserProfilePage() {
           toast.warning("Profil diperbarui, tapi avatar gagal diupload");
         }
       }
+      if (avatarDeleted) {
+        try {
+          await deleteAvatar();
+        } catch (err) {
+          console.warn("[edit-profile] avatar delete failed:", err);
+          toast.warning("Profil diperbarui, tapi avatar gagal dihapus");
+        }
+      }
+
       if (pendingCoverFile) {
         try {
           await uploadCover(pendingCoverFile);
         } catch (err) {
           console.warn("[edit-profile] cover upload failed:", err);
           toast.warning("Profil diperbarui, tapi cover gagal diupload");
+        }
+      }
+      if (coverDeleted) {
+        try {
+          await deleteCover();
+        } catch (err) {
+          console.warn("[edit-profile] cover delete failed:", err);
+          toast.warning("Profil diperbarui, tapi cover gagal dihapus");
         }
       }
       await queryClient.invalidateQueries({ queryKey: ["user", username] });
@@ -297,6 +336,8 @@ export default function UserProfilePage() {
       setPendingCoverFile(null);
       setAvatarPreview(null);
       setCoverPreview(null);
+      setAvatarDeleted(false);
+      setCoverDeleted(false);
     } catch (err) {
       const message =
         err instanceof ApiError
@@ -331,8 +372,12 @@ export default function UserProfilePage() {
           onEditDisplayNameChange={setEditDisplayName}
           avatarPreview={avatarPreview}
           coverPreview={coverPreview}
+          avatarDeleted={avatarDeleted}
+          coverDeleted={coverDeleted}
           onAvatarSelect={handleAvatarSelect}
           onCoverSelect={handleCoverSelect}
+          onAvatarDelete={handleAvatarDelete}
+          onCoverDelete={handleCoverDelete}
         />
 
         {isEditing ? (

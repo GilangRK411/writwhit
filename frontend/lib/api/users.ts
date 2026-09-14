@@ -1,6 +1,6 @@
 "use client";
 
-import { apiGet, apiPatch } from "@/lib/api/client";
+import { apiGet, apiPatch, apiDelete } from "@/lib/api/client";
 import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken } from "@/lib/api/csrf";
 import { getFingerprint } from "@/lib/api/fingerprint";
@@ -84,9 +84,9 @@ export async function uploadAvatar(
   }
 
   const body = await res.json().catch(() => null);
-  if (body && body.data && body.data.id) return body.data as UserResponse;
-  if (body && body.id) return body as UserResponse;
-  throw new Error("Avatar upload succeeded but response shape was unexpected");
+  if (body && body.data) return body.data as UserResponse;
+  if (body) return body as UserResponse;
+  return null as unknown as UserResponse;
 }
 
 export async function uploadCover(
@@ -121,7 +121,15 @@ export async function uploadCover(
   }
 
   const body = await res.json().catch(() => null);
-  if (body && body.data && body.data.id) return body.data as UserResponse;
-  if (body && body.id) return body as UserResponse;
-  throw new Error("Cover upload succeeded but response shape was unexpected");
+  if (body && body.data) return body.data as UserResponse;
+  if (body) return body as UserResponse;
+  return null as unknown as UserResponse;
+}
+
+export async function deleteAvatar(): Promise<void> {
+  return apiDelete<void>(`/users/me/avatar`);
+}
+
+export async function deleteCover(): Promise<void> {
+  return apiDelete<void>(`/users/me/cover`);
 }

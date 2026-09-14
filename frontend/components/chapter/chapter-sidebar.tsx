@@ -13,18 +13,21 @@ import {
   toggleFollow,
   QK_FOLLOW_STATUS,
 } from "@/lib/api/follows";
+import { buildUserPath } from "@/lib/router";
 import { ApiError } from "@/types/api";
 
 interface ChapterSidebarProps {
   authorName?: string | null;
   authorUserId?: string | null;
   authorPicture?: string | null;
+  authorUsername?: string | null;
 }
 
 export function ChapterSidebar({
   authorName,
   authorUserId,
   authorPicture,
+  authorUsername,
 }: ChapterSidebarProps) {
   const [copied, setCopied] = useState(false);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -35,6 +38,10 @@ export function ChapterSidebar({
   const initials = displayName.slice(0, 2).toUpperCase();
   const userId = authorUserId ?? "";
   const isOwnProfile = currentUser?.id === userId;
+
+  const authorProfileUrl = authorUsername
+    ? buildUserPath(authorUsername)
+    : null;
 
   // ── Fetch follow status ──
   const { data: followStatus } = useQuery({
@@ -143,6 +150,22 @@ export function ChapterSidebar({
     );
   }, [openShare, shareChapterUrl]);
 
+  const authorBlockInner = (
+    <>
+      <Avatar className="h-16 w-16 ring-2 ring-orange-100 dark:ring-orange-500/20">
+        {authorPicture && (
+          <AvatarImage src={authorPicture} alt={displayName} />
+        )}
+        <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-lg font-semibold">
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+      <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-full">
+        {displayName}
+      </span>
+    </>
+  );
+
   return (
     <aside
       className="hidden lg:flex flex-col gap-4 sticky top-20 self-start w-56 shrink-0"
@@ -150,22 +173,21 @@ export function ChapterSidebar({
     >
       {/* Author profile. */}
       <section className="flex flex-col items-center text-center gap-3 p-2">
-        <Avatar className="h-16 w-16 ring-2 ring-orange-100 dark:ring-orange-500/20">
-          {authorPicture && (
-            <AvatarImage src={authorPicture} alt={displayName} />
-          )}
-          <AvatarFallback className="bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-lg font-semibold">
-            {initials}
-          </AvatarFallback>
-        </Avatar>
-        <a
-          href={userId ? undefined : undefined}
-          className="flex flex-col items-center gap-0.5 min-w-0 w-full"
-        >
-          <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-full">
-            {displayName}
-          </span>
-        </a>
+        {authorProfileUrl ? (
+          <a
+            href={authorProfileUrl}
+            className="flex flex-col items-center gap-3 min-w-0 w-full rounded-lg transition-opacity hover:opacity-80"
+            aria-label={`Lihat profil ${displayName}`}
+            title={`Lihat profil ${displayName}`}
+          >
+            {authorBlockInner}
+          </a>
+        ) : (
+          <div className="flex flex-col items-center gap-3 min-w-0 w-full">
+            {authorBlockInner}
+          </div>
+        )}
+
         {/* Follow button. */}
         {!isOwnProfile && (
           <Button
