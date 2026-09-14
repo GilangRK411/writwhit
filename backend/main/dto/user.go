@@ -48,6 +48,7 @@ type UserResponse struct {
         ID              string    `json:"id"`
         Username        string    `json:"username"`
         Email           string    `json:"email"`
+        EmailVerified   bool      `json:"email_verified"`
         DisplayName     string    `json:"display_name"`
         Bio             string    `json:"bio"`
         Description     string    `json:"description"`

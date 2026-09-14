@@ -59,6 +59,7 @@ func (u *User) ToDTO() dto.UserResponse {
                 ID:              u.ID,
                 Username:        u.Username,
                 Email:           u.Email,
+                EmailVerified:   u.EmailVerified,
                 DisplayName:     u.DisplayName,
                 Bio:             u.Bio,
                 Description:     u.Description,
