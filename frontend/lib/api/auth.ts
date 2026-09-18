@@ -54,6 +54,20 @@ export async function getMe(): Promise<UserResponse> {
   return apiGet<UserResponse>("/users/me");
 }
 
+export async function sendVerificationEmail(): Promise<void> {
+  await apiPost<void>("/auth/send-verification", {});
+}
+
+export async function verifyEmail(
+  token: string
+): Promise<{ verified: boolean }> {
+  return apiPost<{ verified: boolean }>(
+    "/auth/verify-email",
+    { token },
+    { skipAuth: true }
+  );
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 
 export function refreshAccessToken(): Promise<string | null> {

@@ -5,6 +5,7 @@ export const ROUTES = {
   CREATE_BOOK: "/create-book",
   CREATE_BOOK_CHAPTER: "/create-chapter",
   SETTING: "/users/setting",
+  VERIFY_EMAIL: "/verify-email",
 } as const;
 
 // In-page anchors; these do not trigger a full reload.

@@ -9,6 +9,7 @@ export interface UserResponse {
   website?: string | null;
   cover_profile_url?: string | null;
   birth_date?: string | null;
+  email_verified?: boolean;
   created_at?: string;
   updated_at?: string;
 }

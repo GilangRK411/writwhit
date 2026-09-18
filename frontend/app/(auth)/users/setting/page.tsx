@@ -5,6 +5,7 @@ import { ChevronRight, ArrowUpRight, Loader2 } from "lucide-react";
 import { Navbar } from "@/components/layouts/navbar";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
+import { EmailSection } from "@/components/user-setting/email-section";
 
 // ─── Hydration guard ─────────────────────────────────────────────────────
 function subscribe(callback: () => void) {
@@ -46,20 +47,7 @@ function formatBirthDate(iso?: string | null): string {
   }
 }
 
-// ─── Sub-components ──────────────────────────────────────────────────────
-function EmptyTab({ name }: { name: string }) {
-  return (
-    <section className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 px-6 py-16 text-center">
-      <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
-        {name} — coming soon
-      </h3>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-        This section is still being worked on.
-      </p>
-    </section>
-  );
-}
-
+// ─── Inline sub-components (private to this page) ────────────────────────
 function SettingRow({
   label,
   description,
@@ -88,6 +76,19 @@ function SettingRow({
       </div>
       <div className="shrink-0 self-center">{children}</div>
     </div>
+  );
+}
+
+function EmptyTab({ name }: { name: string }) {
+  return (
+    <section className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 px-6 py-16 text-center">
+      <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+        {name} — coming soon
+      </h3>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+        This section is still being worked on.
+      </p>
+    </section>
   );
 }
 
@@ -158,15 +159,8 @@ export default function SettingPage() {
                   </span>
                 </SettingRow>
 
-                {/* Email Address */}
-                <SettingRow
-                  label="Email Address"
-                  description="Edit the email address you use to sign in."
-                >
-                  <span className="text-sm text-zinc-700 dark:text-zinc-300 break-all">
-                    {user?.email ?? "-"}
-                  </span>
-                </SettingRow>
+                {/* Email Address . */}
+                <EmailSection user={user} />
 
                 {/* Password */}
                 <SettingRow
