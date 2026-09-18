@@ -153,7 +153,11 @@ func (h *Handler) ListBookmarks(c *gin.Context) {
 }
 
 // Bookmark handles POST /books/:id/bookmark. Requires auth. Body:
-// dto.BookmarkRequest (optional folder_id).
+// dto.BookmarkRequest (optional folder_id). Multi-folder: the same book
+// may be bookmarked in MULTIPLE folders (one row per folder). Re-posting
+// with the same folder_id is idempotent (no-op); posting with a different
+// folder_id creates a new bookmark row (the book is now in both folders).
+// Returns {"bookmarked": true}.
 func (h *Handler) Bookmark(c *gin.Context) {
 	bookID := c.Param("id")
 	if bookID == "" {
@@ -174,7 +178,11 @@ func (h *Handler) Bookmark(c *gin.Context) {
 	utils.OK(c, gin.H{"bookmarked": true})
 }
 
-// Unbookmark handles DELETE /books/:id/bookmark. Requires auth. Idempotent.
+// Unbookmark handles DELETE /books/:id/bookmark. Requires auth. Accepts an
+// optional ?folder_id= query param: when present, only the bookmark in
+// that specific folder is removed (the book may remain bookmarked in other
+// folders); when absent, EVERY bookmark row for the book is removed (full
+// unbookmark across all folders). Idempotent.
 func (h *Handler) Unbookmark(c *gin.Context) {
 	bookID := c.Param("id")
 	if bookID == "" {
@@ -186,7 +194,8 @@ func (h *Handler) Unbookmark(c *gin.Context) {
 		utils.Error(c, utils.ErrUnauthorized)
 		return
 	}
-	if err := h.svc.Unbookmark(c.Request.Context(), userID, bookID); err != nil {
+	folderID := c.Query("folder_id")
+	if err := h.svc.Unbookmark(c.Request.Context(), userID, bookID, folderID); err != nil {
 		utils.Error(c, err)
 		return
 	}
@@ -194,8 +203,9 @@ func (h *Handler) Unbookmark(c *gin.Context) {
 }
 
 // IsBookmarked handles GET /books/:id/bookmark. Requires auth. Returns
-// {"bookmarked": bool, "folder_id": string} — folder_id is "" when not
-// bookmarked.
+// {"bookmarked": bool, "folder_ids": []string} — folder_ids lists every
+// folder the book is bookmarked in (may be empty when not bookmarked, or
+// contain multiple entries when the book is in several folders).
 func (h *Handler) IsBookmarked(c *gin.Context) {
 	bookID := c.Param("id")
 	if bookID == "" {
@@ -207,12 +217,12 @@ func (h *Handler) IsBookmarked(c *gin.Context) {
 		utils.Error(c, utils.ErrUnauthorized)
 		return
 	}
-	ok, folderID, err := h.svc.IsBookmarked(c.Request.Context(), userID, bookID)
+	ok, folderIDs, err := h.svc.IsBookmarked(c.Request.Context(), userID, bookID)
 	if err != nil {
 		utils.Error(c, err)
 		return
 	}
-	utils.OK(c, gin.H{"bookmarked": ok, "folder_id": folderID})
+	utils.OK(c, gin.H{"bookmarked": ok, "folder_ids": folderIDs})
 }
 
 // parsePaging extracts page + page_size from query params. Defaults: page=1,

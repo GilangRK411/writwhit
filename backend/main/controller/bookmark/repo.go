@@ -58,21 +58,17 @@ type Repository interface {
 	// --- Bookmarks ---
 
 	// Create inserts a bookmark. Returns utils.ErrConflict when a bookmark
-	// with the same (user_id, book_id) already exists; the service resolves
-	// this by moving the existing bookmark into the requested folder
-	// (upsert — see service.Bookmark).
+	// with the same (user_id, book_id, folder_id) already exists (the same
+	// book in the same folder).
 	Create(ctx context.Context, b *Bookmark) error
-	// Delete removes the bookmark identified by (userID, bookID). Idempotent
-	// — a missing row is not an error (the desired state "not bookmarked"
-	// is achieved).
-	Delete(ctx context.Context, userID, bookID string) error
-	// FindByUserAndBook loads the bookmark for (userID, bookID). Returns
-	// utils.ErrNotFound when the user hasn't bookmarked the book.
-	FindByUserAndBook(ctx context.Context, userID, bookID string) (*Bookmark, error)
-	// Update persists changes (e.g. moving between folders) to an
-	// already-loaded bookmark. Used by the service to relocate a bookmark
-	// when a Create surfaces ErrConflict (upsert — see service.Bookmark).
-	Update(ctx context.Context, b *Bookmark) error
+	// Delete removes bookmark rows for (userID, bookID). When folderID is
+	// non-empty, only the row in that specific folder is removed; when
+	// empty, EVERY row for (userID, bookID) is removed (full unbookmark
+	// across all folders).
+	Delete(ctx context.Context, userID, bookID, folderID string) error
+	// ListByUserAndBook returns every bookmark row for (userID, bookID)
+	// — one entry per folder the book is bookmarked in (may be 0, 1, or many).
+	ListByUserAndBook(ctx context.Context, userID, bookID string) ([]Bookmark, error)
 	// ListByUser returns a page of the user's bookmarks, optionally
 	// filtered by folderID (pass "" for "all folders"). Newest first.
 	ListByUser(ctx context.Context, userID, folderID string, page, pageSize int) ([]Bookmark, int64, error)
@@ -205,33 +201,25 @@ func (r *gormRepository) Create(ctx context.Context, b *Bookmark) error {
 	return nil
 }
 
-// Delete removes the bookmark identified by (userID, bookID). Idempotent.
-func (r *gormRepository) Delete(ctx context.Context, userID, bookID string) error {
-	return r.db.WithContext(ctx).
-		Where("user_id = ? AND book_id = ?", userID, bookID).
-		Delete(&Bookmark{}).Error
+// Delete removes bookmark rows for (userID, bookID).
+func (r *gormRepository) Delete(ctx context.Context, userID, bookID, folderID string) error {
+	q := r.db.WithContext(ctx).Where("user_id = ? AND book_id = ?", userID, bookID)
+	if folderID != "" {
+		q = q.Where("folder_id = ?", folderID)
+	}
+	return q.Delete(&Bookmark{}).Error
 }
 
-// FindByUserAndBook loads the bookmark for (userID, bookID).
-func (r *gormRepository) FindByUserAndBook(ctx context.Context, userID, bookID string) (*Bookmark, error) {
-	var b Bookmark
+// ListByUserAndBook returns every bookmark row for (userID, bookID) —
+// one entry per folder the book is bookmarked in. May be empty.
+func (r *gormRepository) ListByUserAndBook(ctx context.Context, userID, bookID string) ([]Bookmark, error) {
+	var items []Bookmark
 	if err := r.db.WithContext(ctx).
 		Where("user_id = ? AND book_id = ?", userID, bookID).
-		First(&b).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, utils.ErrNotFound
-		}
+		Find(&items).Error; err != nil {
 		return nil, err
 	}
-	return &b, nil
-}
-// Update persists changes (e.g. a folder move) to an already-loaded
-// bookmark. Full-record save (gorm Save) — callers should load the
-// bookmark first (e.g. via FindByUserAndBook), then mutate the field(s)
-// they want to change. The (user_id, book_id) unique index is preserved
-// because those fields are not mutated on a move.
-func (r *gormRepository) Update(ctx context.Context, b *Bookmark) error {
-	return r.db.WithContext(ctx).Save(b).Error
+	return items, nil
 }
 
 // ListByUser returns a page of the user's bookmarks, optionally filtered by

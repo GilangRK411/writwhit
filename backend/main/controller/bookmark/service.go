@@ -255,17 +255,6 @@ func (s *Service) Bookmark(ctx context.Context, userID, bookID, folderID string)
         }
         if err := s.repo.Create(ctx, b); err != nil {
                 if errors.Is(err, utils.ErrConflict) {
-                        existing, ferr := s.repo.FindByUserAndBook(ctx, userID, bookID)
-                        if ferr != nil {
-                                return ferr
-                        }
-                        if existing.FolderID == target {
-                                return nil
-                        }
-                        existing.FolderID = target
-                        if err := s.repo.Update(ctx, existing); err != nil {
-                                return err
-                        }
                         return nil
                 }
                 return err
@@ -276,15 +265,15 @@ func (s *Service) Bookmark(ctx context.Context, userID, bookID, folderID string)
         return nil
 }
 
-// Unbookmark removes the bookmark from userID on bookID. Idempotent.
-func (s *Service) Unbookmark(ctx context.Context, userID, bookID string) error {
+// Unbookmark removes bookmark(s) from userID on bookID.
+func (s *Service) Unbookmark(ctx context.Context, userID, bookID, folderID string) error {
         if userID == "" {
                 return utils.ErrUnauthorized
         }
         if bookID == "" {
                 return utils.ErrBadRequest
         }
-        if err := s.repo.Delete(ctx, userID, bookID); err != nil {
+        if err := s.repo.Delete(ctx, userID, bookID, folderID); err != nil {
                 return err
         }
         if s.publisher != nil {
@@ -294,27 +283,31 @@ func (s *Service) Unbookmark(ctx context.Context, userID, bookID string) error {
 }
 
 // IsBookmarked reports whether userID has bookmarked bookID, and if so,
-// the folder_id of the containing folder. folderID is "" when not
-// bookmarked. Also ensures the default "Reading List" folder exists.
-func (s *Service) IsBookmarked(ctx context.Context, userID, bookID string) (bool, string, error) {
+// the list of folder_ids the book is bookmarked in (the book may be in 0,
+// 1, or many folders).
+func (s *Service) IsBookmarked(ctx context.Context, userID, bookID string) (bool, []string, error) {
         if userID == "" {
-                return false, "", utils.ErrUnauthorized
+                return false, nil, utils.ErrUnauthorized
         }
         if bookID == "" {
-                return false, "", utils.ErrBadRequest
+                return false, nil, utils.ErrBadRequest
         }
         if _, err := s.EnsureDefaultFolder(ctx, userID); err != nil {
                 s.logger.Warn("IsBookmarked: ensure default folder failed",
                         zap.String("user_id", userID), zap.Error(err))
         }
-        b, err := s.repo.FindByUserAndBook(ctx, userID, bookID)
+        items, err := s.repo.ListByUserAndBook(ctx, userID, bookID)
         if err != nil {
-                if errors.Is(err, utils.ErrNotFound) {
-                        return false, "", nil
-                }
-                return false, "", err
+                return false, nil, err
         }
-        return true, b.FolderID, nil
+        if len(items) == 0 {
+                return false, nil, nil
+        }
+        ids := make([]string, 0, len(items))
+        for i := range items {
+                ids = append(ids, items[i].FolderID)
+        }
+        return true, ids, nil
 }
 
 // ListBookmarks returns a page of the user's bookmarks, optionally filtered

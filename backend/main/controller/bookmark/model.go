@@ -7,10 +7,10 @@
 //   - bookmark_folders  — a folder owned by a user. The default folder
 //     ("Reading List") is created lazily on the user's first bookmark
 //     operation; it cannot be renamed or deleted (IsDefault=true).
-//   - bookmarks         — a (user, book) tuple scoped to a folder. The
-//     composite unique index on (user_id, book_id) enforces "one bookmark
-//     per book per user" — moving a bookmark between folders is an UPDATE,
-//     not a duplicate insert.
+//   - bookmarks         — a (user, book, folder) tuple. The composite
+//     unique index on (user_id, book_id, folder_id) allows a single book to
+//     be bookmarked in MULTIPLE folders per user (one row per folder), while
+//     preventing duplicates within the same folder.
 //
 // Both models self-register with the database package via init() so
 // AutoMigrate picks them up.
@@ -45,12 +45,12 @@ func (f *BookmarkFolder) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-// Bookmark is the GORM model for the bookmarks table.
+// Bookmark is the GORM model for the bookmarks table. Hard delete (no DeletedAt).
 type Bookmark struct {
 	ID        string         `gorm:"primaryKey;type:text" json:"id"`
-	UserID    string         `gorm:"size:36;not null;uniqueIndex:idx_bookmark_user_book,priority:1;index:idx_bookmarks_user_id" json:"user_id"`
-	BookID    string         `gorm:"size:36;not null;uniqueIndex:idx_bookmark_user_book,priority:2;index:idx_bookmarks_book_id" json:"book_id"`
-	FolderID  string         `gorm:"size:36;not null;index:idx_bookmarks_folder_id" json:"folder_id"`
+	UserID    string         `gorm:"size:36;not null;uniqueIndex:idx_bookmark_user_book_folder,priority:1;index:idx_bookmarks_user_id" json:"user_id"`
+	BookID    string         `gorm:"size:36;not null;uniqueIndex:idx_bookmark_user_book_folder,priority:2;index:idx_bookmarks_book_id" json:"book_id"`
+	FolderID  string         `gorm:"size:36;not null;uniqueIndex:idx_bookmark_user_book_folder,priority:3;index:idx_bookmarks_folder_id" json:"folder_id"`
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 }
