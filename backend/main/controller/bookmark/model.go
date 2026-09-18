@@ -32,7 +32,6 @@ type BookmarkFolder struct {
 	IsDefault bool           `gorm:"default:false" json:"is_default"`
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
-	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 // TableName returns the bookmark_folders table name.
@@ -54,7 +53,6 @@ type Bookmark struct {
 	FolderID  string         `gorm:"size:36;not null;index:idx_bookmarks_folder_id" json:"folder_id"`
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
-	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 // TableName returns the bookmarks table name.

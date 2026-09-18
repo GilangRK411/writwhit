@@ -9,10 +9,6 @@
 //     The composite unique index on (user_id, book_id) enforces one
 //     bookmark per book per user; moving a bookmark between folders is an
 //     UPDATE, not a second insert.
-//
-// Duplicate-key errors from CreateFolder / Create are translated to
-// utils.ErrConflict so the service layer can treat "already exists" as an
-// idempotent success.
 package bookmark
 
 import (
@@ -62,8 +58,9 @@ type Repository interface {
 	// --- Bookmarks ---
 
 	// Create inserts a bookmark. Returns utils.ErrConflict when a bookmark
-	// with the same (user_id, book_id) already exists (the service treats
-	// this as idempotent success).
+	// with the same (user_id, book_id) already exists; the service resolves
+	// this by moving the existing bookmark into the requested folder
+	// (upsert — see service.Bookmark).
 	Create(ctx context.Context, b *Bookmark) error
 	// Delete removes the bookmark identified by (userID, bookID). Idempotent
 	// — a missing row is not an error (the desired state "not bookmarked"
@@ -72,6 +69,10 @@ type Repository interface {
 	// FindByUserAndBook loads the bookmark for (userID, bookID). Returns
 	// utils.ErrNotFound when the user hasn't bookmarked the book.
 	FindByUserAndBook(ctx context.Context, userID, bookID string) (*Bookmark, error)
+	// Update persists changes (e.g. moving between folders) to an
+	// already-loaded bookmark. Used by the service to relocate a bookmark
+	// when a Create surfaces ErrConflict (upsert — see service.Bookmark).
+	Update(ctx context.Context, b *Bookmark) error
 	// ListByUser returns a page of the user's bookmarks, optionally
 	// filtered by folderID (pass "" for "all folders"). Newest first.
 	ListByUser(ctx context.Context, userID, folderID string, page, pageSize int) ([]Bookmark, int64, error)
@@ -223,6 +224,14 @@ func (r *gormRepository) FindByUserAndBook(ctx context.Context, userID, bookID s
 		return nil, err
 	}
 	return &b, nil
+}
+// Update persists changes (e.g. a folder move) to an already-loaded
+// bookmark. Full-record save (gorm Save) — callers should load the
+// bookmark first (e.g. via FindByUserAndBook), then mutate the field(s)
+// they want to change. The (user_id, book_id) unique index is preserved
+// because those fields are not mutated on a move.
+func (r *gormRepository) Update(ctx context.Context, b *Bookmark) error {
+	return r.db.WithContext(ctx).Save(b).Error
 }
 
 // ListByUser returns a page of the user's bookmarks, optionally filtered by

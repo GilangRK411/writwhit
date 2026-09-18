@@ -79,14 +79,11 @@ func (s *Service) EnsureDefaultFolder(ctx context.Context, userID string) (*Book
         if userID == "" {
                 return nil, utils.ErrBadRequest
         }
-        // Fast path: default folder already exists.
         if f, err := s.repo.FindDefaultFolder(ctx, userID); err == nil {
                 return f, nil
         } else if !errors.Is(err, utils.ErrNotFound) {
                 return nil, err
         }
-        // Slow path: create it. A concurrent create (race) surfaces as
-        // ErrConflict from CreateFolder; we re-read in that case.
         f := &BookmarkFolder{
                 UserID:    userID,
                 Name:      DefaultFolderName,
@@ -94,7 +91,6 @@ func (s *Service) EnsureDefaultFolder(ctx context.Context, userID string) (*Book
         }
         if err := s.repo.CreateFolder(ctx, f); err != nil {
                 if errors.Is(err, utils.ErrConflict) {
-                        // Another request created it in the race window — re-read.
                         return s.repo.FindDefaultFolder(ctx, userID)
                 }
                 return nil, err
@@ -138,12 +134,7 @@ func (s *Service) ListFolders(ctx context.Context, userID string) ([]dto.Bookmar
         if userID == "" {
                 return nil, utils.ErrUnauthorized
         }
-        // Ensure the default "Reading List" folder exists before listing.
-        // This makes GET /users/me/bookmarks/folders auto-create the default
-        // folder on first access (lazy initialization).
         if _, err := s.EnsureDefaultFolder(ctx, userID); err != nil {
-                // Non-fatal — log and continue so the user still gets the list
-                // (which may be empty if the default folder couldn't be created).
                 s.logger.Warn("ListFolders: ensure default folder failed",
                         zap.String("user_id", userID), zap.Error(err))
         }
@@ -181,7 +172,6 @@ func (s *Service) RenameFolder(ctx context.Context, userID, folderID, name strin
                 return dto.BookmarkFolderResponse{}, err
         }
         if f.UserID != userID {
-                // Don't leak existence — return NotFound rather than Forbidden.
                 return dto.BookmarkFolderResponse{}, utils.ErrNotFound
         }
         if f.IsDefault {
@@ -189,8 +179,6 @@ func (s *Service) RenameFolder(ctx context.Context, userID, folderID, name strin
         }
         f.Name = name
         if err := s.repo.UpdateFolder(ctx, f); err != nil {
-                // The unique index on (user_id, name) may surface a duplicate-key
-                // error on Update — translate it to a friendly conflict.
                 if isDuplicateKeyErr(err) {
                         return dto.BookmarkFolderResponse{}, utils.New(http.StatusConflict, "you already have a folder with this name")
                 }
@@ -221,14 +209,10 @@ func (s *Service) DeleteFolder(ctx context.Context, userID, folderID string) err
         if f.IsDefault {
                 return utils.New(http.StatusBadRequest, "cannot delete default folder")
         }
-        // Ensure the default folder exists so we have a migration target.
         def, err := s.EnsureDefaultFolder(ctx, userID)
         if err != nil {
                 return err
         }
-        // Re-parent the folder's bookmarks to the default folder before
-        // deleting the source folder. Best-effort: log on failure but still
-        // attempt the delete so we don't leak the (now-empty-named) folder.
         if err := s.repo.MoveBookmarksToFolder(ctx, userID, folderID, def.ID); err != nil {
                 s.logger.Warn("DeleteFolder: move bookmarks to default failed",
                         zap.String("from_folder_id", folderID),
@@ -240,8 +224,7 @@ func (s *Service) DeleteFolder(ctx context.Context, userID, folderID string) err
 
 // Bookmark creates a bookmark from userID on bookID inside folderID. When
 // folderID is empty, the user's default folder is used (created lazily via
-// EnsureDefaultFolder). Idempotent — an existing bookmark (ErrConflict)
-// is treated as success. Returns the created/existing bookmark.
+// EnsureDefaultFolder).
 func (s *Service) Bookmark(ctx context.Context, userID, bookID, folderID string) error {
         if userID == "" {
                 return utils.ErrUnauthorized
@@ -249,8 +232,6 @@ func (s *Service) Bookmark(ctx context.Context, userID, bookID, folderID string)
         if bookID == "" {
                 return utils.ErrBadRequest
         }
-        // Resolve the target folder. Empty folderID = default folder (created
-        // lazily). Non-empty folderID = must exist + belong to the user.
         target := folderID
         if target == "" {
                 def, err := s.EnsureDefaultFolder(ctx, userID)
@@ -264,7 +245,7 @@ func (s *Service) Bookmark(ctx context.Context, userID, bookID, folderID string)
                         return err
                 }
                 if f.UserID != userID {
-                        return utils.ErrNotFound // don't leak existence
+                        return utils.ErrNotFound
                 }
         }
         b := &Bookmark{
@@ -274,9 +255,17 @@ func (s *Service) Bookmark(ctx context.Context, userID, bookID, folderID string)
         }
         if err := s.repo.Create(ctx, b); err != nil {
                 if errors.Is(err, utils.ErrConflict) {
-                        // Already bookmarked — desired state achieved. Optionally we
-                        // could move the existing bookmark into the requested folder,
-                        // but the spec treats this as idempotent success.
+                        existing, ferr := s.repo.FindByUserAndBook(ctx, userID, bookID)
+                        if ferr != nil {
+                                return ferr
+                        }
+                        if existing.FolderID == target {
+                                return nil
+                        }
+                        existing.FolderID = target
+                        if err := s.repo.Update(ctx, existing); err != nil {
+                                return err
+                        }
                         return nil
                 }
                 return err
@@ -314,7 +303,6 @@ func (s *Service) IsBookmarked(ctx context.Context, userID, bookID string) (bool
         if bookID == "" {
                 return false, "", utils.ErrBadRequest
         }
-        // Ensure the default folder exists (lazy init on any bookmark endpoint access).
         if _, err := s.EnsureDefaultFolder(ctx, userID); err != nil {
                 s.logger.Warn("IsBookmarked: ensure default folder failed",
                         zap.String("user_id", userID), zap.Error(err))
@@ -359,9 +347,6 @@ func (s *Service) ListBookmarks(ctx context.Context, userID, folderID string, pa
                 if s.bookRepo != nil {
                         book, ferr := s.bookRepo.FetchBook(ctx, items[i].BookID)
                         if ferr != nil {
-                                // Log and leave the Book field zero — the row is still
-                                // returned so the user sees the bookmark exists even if
-                                // the underlying book is gone.
                                 if !errors.Is(ferr, utils.ErrNotFound) {
                                         s.logger.Warn("ListBookmarks: enrich book failed",
                                                 zap.String("book_id", items[i].BookID),

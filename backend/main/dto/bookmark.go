@@ -35,8 +35,7 @@ type BookmarkFolderResponse struct {
 // --- Bookmarks ---
 
 // BookmarkRequest is the body of POST /books/:id/bookmark. FolderID is
-// optional — when empty, the bookmark lands in the user's default
-// "Reading List" folder.
+// optional — when empty, the bookmark lands in the user's default "Reading List" folder.
 type BookmarkRequest struct {
 	FolderID string `json:"folder_id,omitempty"`
 }

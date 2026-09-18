@@ -153,8 +153,7 @@ func (h *Handler) ListBookmarks(c *gin.Context) {
 }
 
 // Bookmark handles POST /books/:id/bookmark. Requires auth. Body:
-// dto.BookmarkRequest (optional folder_id). Idempotent — bookmarking an
-// already-bookmarked book is a success.
+// dto.BookmarkRequest (optional folder_id).
 func (h *Handler) Bookmark(c *gin.Context) {
 	bookID := c.Param("id")
 	if bookID == "" {
@@ -166,9 +165,6 @@ func (h *Handler) Bookmark(c *gin.Context) {
 		utils.Error(c, utils.ErrUnauthorized)
 		return
 	}
-	// Body is optional — an empty body just bookmarks into the default
-	// folder. ShouldBindJSON tolerates a missing body when no fields are
-	// required.
 	var req dto.BookmarkRequest
 	_ = c.ShouldBindJSON(&req)
 	if err := h.svc.Bookmark(c.Request.Context(), userID, bookID, req.FolderID); err != nil {
