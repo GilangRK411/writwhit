@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronRight, ArrowUpRight, Loader2 } from "lucide-react";
+import { ArrowUpRight, Loader2 } from "lucide-react";
 import { Navbar } from "@/components/layouts/navbar";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
 import { EmailSection } from "@/components/user-setting/email-section";
+import { PasswordSection } from "@/components/user-setting/password-section";
 
 // ─── Hydration guard ─────────────────────────────────────────────────────
 function subscribe(callback: () => void) {
@@ -159,25 +160,11 @@ export default function SettingPage() {
                   </span>
                 </SettingRow>
 
-                {/* Email Address . */}
+                {/* Email Address. */}
                 <EmailSection user={user} />
 
-                {/* Password */}
-                <SettingRow
-                  label="Password"
-                  description="Edit your password."
-                >
-                  {/* Non-functional for now (display only) — disabled button */}
-                  <button
-                    type="button"
-                    disabled
-                    title="Coming soon"
-                    className="text-sm font-medium text-orange-600 dark:text-orange-400 flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    Ganti kata sandi
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </SettingRow>
+                {/* Password. */}
+                <PasswordSection />
 
                 {/* Birth Date */}
                 <SettingRow

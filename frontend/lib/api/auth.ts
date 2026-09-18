@@ -68,6 +68,35 @@ export async function verifyEmail(
   );
 }
 
+export interface ChangeEmailPayload {
+  current_password: string;
+  new_email: string;
+  confirm_email: string;
+}
+
+export async function changeEmail(
+  payload: ChangeEmailPayload
+): Promise<UserResponse> {
+  return apiPost<UserResponse>("/users/me/email", payload);
+}
+
+export interface ChangePasswordPayload {
+  old_password: string;
+  new_password: string;
+}
+
+export async function changePassword(
+  payload: ChangePasswordPayload
+): Promise<void> {
+  await apiPost<void>("/users/me/password", payload);
+}
+
+export function clearLocalAuthState() {
+  useAuthStore.getState().logout();
+  clearCsrfToken();
+  clearAuthCookie();
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 
 export function refreshAccessToken(): Promise<string | null> {
@@ -126,9 +155,7 @@ export async function logout(
     );
   }
 
-  useAuthStore.getState().logout();
-  clearCsrfToken();
-  clearAuthCookie();
+  clearLocalAuthState();
 
   return { success, logged_out: true };
 }
