@@ -11,6 +11,7 @@ import (
 
         "github.com/writwhit/backend/main/controller/arc"
         "github.com/writwhit/backend/main/controller/book"
+        "github.com/writwhit/backend/main/controller/bookmark"
         "github.com/writwhit/backend/main/modules/bookstatistics"
         "github.com/writwhit/backend/main/modules/chapterstatistics"
         "github.com/writwhit/backend/main/controller/category"
@@ -131,7 +132,6 @@ func (a *viewerAdultPolicyAdapter) CanViewAdult(ctx context.Context, userID stri
         u, err := a.users.FindByID(ctx, userID)
         if err != nil {
                 if errors.Is(err, utils.ErrNotFound) {
-                        // Unknown viewer → not an adult (fail-closed).
                         return false, nil
                 }
                 return false, err
@@ -519,8 +519,8 @@ type commentUserResolverAdapter struct {
 
 // GetByID returns the lightweight user summary for userID. When the user
 // does not exist (soft-deleted or unknown), returns a zero-value summary
-// keyed by userID with empty display_name + avatar_url — the caller
-// treats an empty display_name as "Unknown user".
+// keyed by userID with empty username + display_name + avatar_url — the
+// caller treats an empty display_name as "Unknown user".
 func (a *commentUserResolverAdapter) GetByID(ctx context.Context, userID string) (dto.UserSummary, error) {
         if userID == "" {
                 return dto.UserSummary{}, nil
@@ -536,6 +536,18 @@ func (a *commentUserResolverAdapter) GetByID(ctx context.Context, userID string)
                 AvatarURL:   u.AvatarURL,
         }, nil
 }
+
+// bookmarkBookFetcherAdapter wraps book.Service to satisfy bookmark.BookFetcher.
+type bookmarkBookFetcherAdapter struct {
+        books *book.Service
+}
+
+func (a *bookmarkBookFetcherAdapter) FetchBook(ctx context.Context, bookID string) (dto.BookResponse, error) {
+        return a.books.FetchByID(ctx, bookID)
+}
+
+// Compile-time guard: the adapter satisfies bookmark.BookFetcher.
+var _ bookmark.BookFetcher = (*bookmarkBookFetcherAdapter)(nil)
 
 // Compile-time guards: the adapter satisfies the UserResolver interface
 // declared by every comment service.

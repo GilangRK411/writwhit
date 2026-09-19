@@ -13,6 +13,7 @@ import { ProfileHero } from "@/components/user/profile-hero";
 import { ProfileNav } from "@/components/user/profile-nav";
 import { ProfileSidebar } from "@/components/user/profile-sidebar";
 import { UserBookCard } from "@/components/user/user-book-card";
+import { BookmarkSection } from "@/components/user/bookmark-section";
 import { EditNavbar } from "@/components/user/edit-navbar";
 import { EditProfileForm } from "@/components/user/edit-profile-form";
 import {
@@ -465,18 +466,11 @@ export default function UserProfilePage() {
               </div>
             </div>
           ) : activeTab === "bookmark" ? (
-            /* ── Bookmark tab: empty for now ── */
-            <div className="flex flex-col items-center justify-center gap-3 py-16 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
-              <div className="rounded-full bg-zinc-100 dark:bg-zinc-900 p-4">
-                <Inbox className="h-8 w-8 text-zinc-400" />
-              </div>
-              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
-                Belum ada bookmark
-              </p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Fitur bookmark akan segera hadir.
-              </p>
-            </div>
+            /* ── Bookmark tab: folder filter + paginated bookmark list ── */
+            <BookmarkSection
+              isOwnProfile={isOwnProfile}
+              ownerDisplayName={displayName}
+            />
           ) : (
             /* ── Following tab: followers (own profile) + following ── */
             <div className="flex flex-col gap-8">

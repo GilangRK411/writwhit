@@ -360,6 +360,7 @@ export interface Bookmark {
   id: string;
   book_id: string;
   folder_id: string;
+  folder_name?: string;
   created_at?: string;
   book?: BookResponse;
 }

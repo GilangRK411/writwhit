@@ -13,7 +13,6 @@
 //   - viewer is the book's author    → allowed (owners manage their books)
 //   - viewer is a verified adult(18+)→ allowed
 //   - everyone else (including anonymous and unknown birth date) → 404
-//
 package middleware
 
 import (
@@ -73,8 +72,6 @@ func NewAdultContentGuard(entities AdultEntityResolver, viewers AdultViewerPolic
 func (g *AdultContentGuard) Guard(kind, param string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if g.entities == nil {
-			// Misconfiguration — fail open rather than take every book
-			// route down; the wiring layer always supplies a resolver.
 			c.Next()
 			return
 		}
@@ -85,7 +82,6 @@ func (g *AdultContentGuard) Guard(kind, param string) gin.HandlerFunc {
 		}
 		adult, authorID, err := g.entities.AdultBook(c.Request.Context(), kind, id)
 		if err != nil {
-			// Unknown / deleted entity — let the handler produce its own 404.
 			c.Next()
 			return
 		}
@@ -94,8 +90,6 @@ func (g *AdultContentGuard) Guard(kind, param string) gin.HandlerFunc {
 			return
 		}
 		viewer := UserID(c)
-		// The author always sees their own book (they must be able to turn
-		// adult mode off or manage its content).
 		if viewer != "" && viewer == authorID {
 			c.Next()
 			return
@@ -104,12 +98,10 @@ func (g *AdultContentGuard) Guard(kind, param string) gin.HandlerFunc {
 		if g.viewers != nil && viewer != "" {
 			ok, err = g.viewers.CanViewAdult(c.Request.Context(), viewer)
 			if err != nil {
-				// Fail closed on resolver errors.
 				ok = false
 			}
 		}
 		if !ok {
-			// Don't leak the existence of adult books to under-age viewers.
 			utils.Error(c, utils.ErrNotFound)
 			c.Abort()
 			return

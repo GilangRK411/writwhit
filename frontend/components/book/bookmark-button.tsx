@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bookmark,
   BookmarkCheck,
-  ChevronDown,
+  X,
   Plus,
   Check,
   Loader2,
@@ -14,23 +14,13 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuLabel,
-} from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAuthStore } from "@/stores/auth-store";
 import { ROUTES } from "@/lib/router";
 import {
@@ -58,7 +48,12 @@ interface BookmarkButtonProps {
 export function BookmarkButton({ bookId }: BookmarkButtonProps) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const queryClient = useQueryClient();
-  const [newFolderDialogOpen, setNewFolderDialogOpen] = useState(false);
+
+  // ── Local UI state ──
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [showNewFolderForm, setShowNewFolderForm] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [newFolderError, setNewFolderError] = useState<string | null>(null);
 
   // ── Queries ──
   const statusQuery = useQuery({
@@ -87,9 +82,8 @@ export function BookmarkButton({ bookId }: BookmarkButtonProps) {
 
   // ── Per-folder bookmark state ──
   const hasExplicitFolders = folderIds.length > 0;
-  const singleFolderId = foldersQuery.data?.length === 1
-    ? foldersQuery.data[0]?.id
-    : undefined;
+  const singleFolderId =
+    foldersQuery.data?.length === 1 ? foldersQuery.data[0]?.id : undefined;
 
   function isFolderBookmarked(folder: BookmarkFolder): boolean {
     if (folderIds.includes(folder.id)) return true;
@@ -193,7 +187,7 @@ export function BookmarkButton({ bookId }: BookmarkButtonProps) {
       const msg =
         err instanceof ApiError
           ? err.code === 0
-            ? "unable to reach server."
+            ? "Server tidak dapat dijangkau."
             : err.message
           : "Failed to create folder.";
       toast.error(msg);
@@ -206,15 +200,6 @@ export function BookmarkButton({ bookId }: BookmarkButtonProps) {
     removeMutation.isPending ||
     createFolderMutation.isPending;
 
-  function handleToggle() {
-    if (!isAuthenticated) return;
-    if (isBookmarked) {
-      removeMutation.mutate(undefined);
-    } else {
-      addMutation.mutate("");
-    }
-  }
-
   function handleFolderToggle(folder: BookmarkFolder) {
     if (isFolderBookmarked(folder)) {
       removeMutation.mutate(folder.id);
@@ -223,14 +208,32 @@ export function BookmarkButton({ bookId }: BookmarkButtonProps) {
     }
   }
 
-  async function handleCreateFolder(name: string) {
+  async function handleCreateFolder() {
+    const trimmed = newFolderName.trim();
+    if (!trimmed) {
+      setNewFolderError("Folder name is required.");
+      return;
+    }
+    if (trimmed.length > 100) {
+      setNewFolderError("Folder name must be at most 100 characters.");
+      return;
+    }
+    setNewFolderError(null);
     try {
-      const newFolder = await createFolderMutation.mutateAsync(name);
+      const newFolder = await createFolderMutation.mutateAsync(trimmed);
       addMutation.mutate(newFolder.id);
-      setNewFolderDialogOpen(false);
+      setShowNewFolderForm(false);
+      setNewFolderName("");
       toast.success(`Folder "${newFolder.name}" created`);
     } catch {
     }
+  }
+
+  function handleCancelNewFolder() {
+    if (createFolderMutation.isPending) return;
+    setShowNewFolderForm(false);
+    setNewFolderName("");
+    setNewFolderError(null);
   }
 
   // ── Not authenticated: render a login-link button ──
@@ -269,18 +272,21 @@ export function BookmarkButton({ bookId }: BookmarkButtonProps) {
     );
   }
 
-  // ── Split button: main toggle + caret dropdown ──
+  // ── Bookmark button + folder selection popover ──
   return (
-    <>
-      <div className="flex shadow-sm">
-        {/* Main button — toggle based on isBookmarked (from API + folder fallback) */}
+    <Popover
+      open={popoverOpen}
+      onOpenChange={(next) => {
+        if (next) setPopoverOpen(true);
+      }}
+    >
+      <PopoverTrigger asChild>
         <Button
           type="button"
-          onClick={handleToggle}
           disabled={pending}
           variant={isBookmarked ? "default" : "outline"}
           className={cn(
-            "rounded-r-none gap-1.5 hover:-translate-y-0.5 transition-all",
+            "gap-1.5 hover:-translate-y-0.5 transition-all",
             isBookmarked &&
               "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700"
           )}
@@ -293,203 +299,167 @@ export function BookmarkButton({ bookId }: BookmarkButtonProps) {
           <span className="hidden sm:inline">
             {isBookmarked ? "Bookmarked" : "Bookmark"}
           </span>
-          <span className="sm:hidden">
-            {isBookmarked ? "Saved" : "Save"}
-          </span>
+          <span className="sm:hidden">{isBookmarked ? "Saved" : "Save"}</span>
         </Button>
+      </PopoverTrigger>
 
-        {/* Caret — opens folder dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              disabled={pending || foldersQuery.isLoading}
-              variant={isBookmarked ? "default" : "outline"}
-              className={cn(
-                "rounded-l-none border-l-0 px-2 hover:-translate-y-0.5 transition-all",
-                isBookmarked &&
-                  "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700"
-              )}
-              aria-label="Bookmark folder options"
-            >
-              {foldersQuery.isLoading ? (
+      <PopoverContent
+        align="end"
+        sideOffset={6}
+        className="w-72 p-0"
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+      >
+        {/* ── Header: title + close (X) ── */}
+        <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-3 py-2.5">
+          <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+            Save to folders
+          </span>
+          <button
+            type="button"
+            onClick={() => setPopoverOpen(false)}
+            aria-label="Close bookmark popup"
+            className="rounded-md p-1 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* ── Folder list ── */}
+        <ScrollArea className="max-h-72">
+          <div className="py-1">
+            {foldersQuery.isLoading ? (
+              <div className="flex items-center gap-2 px-3 py-4 text-sm text-zinc-500 dark:text-zinc-400">
                 <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ChevronDown className="h-4 w-4" />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel className="text-xs text-zinc-500 dark:text-zinc-400">
-              Save to folders
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
+                Loading folders...
+              </div>
+            ) : foldersQuery.data && foldersQuery.data.length > 0 ? (
+              foldersQuery.data.map((folder) => {
+                const isInFolder = isFolderBookmarked(folder);
+                const isPendingThis =
+                  (addMutation.isPending &&
+                    (addMutation.variables === folder.id ||
+                      (addMutation.variables === "" && folder.is_default))) ||
+                  (removeMutation.isPending &&
+                    removeMutation.variables === folder.id);
 
-            {/* Folder list — each item is a toggle (add/remove) */}
-            {foldersQuery.data?.map((folder) => {
-              const isInFolder = isFolderBookmarked(folder);
-              const isPendingThis =
-                (addMutation.isPending &&
-                  (addMutation.variables === folder.id ||
-                    (addMutation.variables === "" && folder.is_default))) ||
-                (removeMutation.isPending &&
-                  removeMutation.variables === folder.id);
-
-              return (
-                <DropdownMenuItem
-                  key={folder.id}
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    handleFolderToggle(folder);
-                  }}
-                  disabled={pending}
-                  className="flex items-center gap-2 cursor-pointer"
-                >
-                  {isPendingThis ? (
-                    <Loader2 className="h-4 w-4 text-orange-500 shrink-0 animate-spin" />
-                  ) : isInFolder ? (
-                    <Check className="h-4 w-4 text-orange-500 shrink-0" />
-                  ) : (
-                    <span className="h-4 w-4 shrink-0" />
-                  )}
-                  <span className="truncate flex-1">{folder.name}</span>
-                  <span className="text-xs text-zinc-400 dark:text-zinc-500 ml-auto pl-2">
-                    {folder.bookmark_count}
-                  </span>
-                </DropdownMenuItem>
-              );
-            })}
-
-            {foldersQuery.data?.length === 0 && (
+                return (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    onClick={() => handleFolderToggle(folder)}
+                    disabled={pending}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {isPendingThis ? (
+                      <Loader2 className="h-4 w-4 text-orange-500 shrink-0 animate-spin" />
+                    ) : isInFolder ? (
+                      <Check className="h-4 w-4 text-orange-500 shrink-0" />
+                    ) : (
+                      <span className="h-4 w-4 shrink-0" />
+                    )}
+                    <span className="truncate flex-1 text-zinc-900 dark:text-zinc-100">
+                      {folder.name}
+                    </span>
+                    {folder.is_default && (
+                      <span className="text-[10px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
+                        Default
+                      </span>
+                    )}
+                    <span className="text-xs text-zinc-400 dark:text-zinc-500 ml-auto pl-2">
+                      {folder.bookmark_count}
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
               <div className="px-3 py-4 text-center text-xs text-zinc-400 dark:text-zinc-500">
                 No folders yet
               </div>
             )}
-
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={(e) => {
-                e.preventDefault();
-                setNewFolderDialogOpen(true);
-              }}
-              className="flex items-center gap-2 cursor-pointer text-orange-600 dark:text-orange-400 focus:text-orange-700 dark:focus:text-orange-300"
-            >
-              <Plus className="h-4 w-4" />
-              New Folder
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      {/* New Folder dialog */}
-      <NewFolderDialog
-        open={newFolderDialogOpen}
-        onOpenChange={setNewFolderDialogOpen}
-        onSubmit={handleCreateFolder}
-        submitting={createFolderMutation.isPending}
-      />
-    </>
-  );
-}
-
-// ─── New Folder dialog (inline) ────────────────────────────────────────────
-function NewFolderDialog({
-  open,
-  onOpenChange,
-  onSubmit,
-  submitting,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSubmit: (name: string) => void;
-  submitting: boolean;
-}) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  function handleSubmit() {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setError("Folder name is required.");
-      return;
-    }
-    if (trimmed.length > 100) {
-      setError("Folder name must be at most 100 characters.");
-      return;
-    }
-    setError(null);
-    onSubmit(trimmed);
-  }
-
-  function handleOpenChange(next: boolean) {
-    onOpenChange(next);
-    if (!next && !submitting) {
-      setName("");
-      setError(null);
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FolderPlus className="h-5 w-5 text-orange-500" />
-            New Folder
-          </DialogTitle>
-          <DialogDescription>
-            Create a new bookmark folder and save this book to it.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-1.5 py-2">
-          <Label htmlFor="bookmark-folder-name">Folder name</Label>
-          <Input
-            id="bookmark-folder-name"
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value.slice(0, 100))}
-            placeholder="e.g. Favorites, To Read Later..."
-            disabled={submitting}
-            maxLength={100}
-            autoFocus
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleSubmit();
-              }
-            }}
-          />
-          <div className="flex items-center justify-between gap-2">
-            {error ? (
-              <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>
-            ) : (
-              <span />
-            )}
-            <span className="text-xs text-zinc-400 dark:text-zinc-500 ml-auto">
-              {name.length}/100
-            </span>
           </div>
-        </div>
+        </ScrollArea>
 
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => handleOpenChange(false)}
-            disabled={submitting}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={submitting || !name.trim()}
-            className="bg-orange-500 hover:bg-orange-600 text-white"
-          >
-            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {submitting ? "Creating..." : "Create & Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        {/* ── New folder section ── */}
+        <div className="border-t border-zinc-200 dark:border-zinc-800">
+          {showNewFolderForm ? (
+            <div className="p-3 flex flex-col gap-2">
+              <Label
+                htmlFor="bookmark-new-folder-name"
+                className="text-xs text-zinc-500 dark:text-zinc-400"
+              >
+                Folder name
+              </Label>
+              <Input
+                id="bookmark-new-folder-name"
+                type="text"
+                value={newFolderName}
+                onChange={(e) => {
+                  setNewFolderName(e.target.value.slice(0, 100));
+                  if (newFolderError) setNewFolderError(null);
+                }}
+                placeholder="e.g. Favorites, To Read Later..."
+                disabled={createFolderMutation.isPending}
+                maxLength={100}
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleCreateFolder();
+                  }
+                }}
+              />
+              <div className="flex items-center justify-between gap-2">
+                {newFolderError ? (
+                  <p className="text-xs text-rose-600 dark:text-rose-400">
+                    {newFolderError}
+                  </p>
+                ) : (
+                  <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                    {newFolderName.length}/100
+                  </span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCancelNewFolder}
+                  disabled={createFolderMutation.isPending}
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleCreateFolder}
+                  disabled={
+                    createFolderMutation.isPending || !newFolderName.trim()
+                  }
+                  className="flex-1 bg-orange-500 hover:bg-orange-600 text-white"
+                >
+                  {createFolderMutation.isPending && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  {createFolderMutation.isPending ? "Creating..." : "Create"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowNewFolderForm(true)}
+              disabled={pending}
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-orange-600 dark:text-orange-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              <FolderPlus className="h-4 w-4" />
+              New Folder
+            </button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

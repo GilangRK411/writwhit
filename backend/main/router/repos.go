@@ -237,6 +237,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 SetRatingService(ratingSvc).
                 SetStatisticsFetcher(&statisticsFetcherAdapter{stats: repos.BookStats})
 
+        bookmarkSvc.SetBookRepo(&bookmarkBookFetcherAdapter{books: bookSvc})
+        
         chapterSvc := chapter.NewService(repos.Chapter, bookAuthorResolver, bookChapterCount, log).
                 SetLikeService(chapterUpvoteSvc).
                 SetStorage(deps.Storage).

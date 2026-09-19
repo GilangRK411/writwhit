@@ -312,6 +312,16 @@ func (s *Service) GetByID(ctx context.Context, requesterID, id string) (dto.Book
         return s.toDTO(ctx, b), nil
 }
 
+// FetchByID loads a book by id and returns the fully-enriched BookResponse
+// (author name + username + picture + engagement stats).
+func (s *Service) FetchByID(ctx context.Context, bookID string) (dto.BookResponse, error) {
+        b, err := s.repo.FindByID(ctx, bookID)
+        if err != nil {
+                return dto.BookResponse{}, err
+        }
+        return s.toDTO(ctx, b), nil
+}
+
 // ListPublic returns a page of public books visible to viewerID ("" =
 // anonymous). Adult-mode books are only included when the viewer is a verified adult (18+)
 func (s *Service) ListPublic(ctx context.Context, viewerID string, page, pageSize int, opts ...ListOption) ([]dto.BookResponse, int64, error) {
@@ -649,8 +659,6 @@ func (s *Service) Search(ctx context.Context, viewerID, query string, page, page
 
 // toDTO converts a Book model to a BookResponse, populating AuthorName +
 // AuthorUsername via the AuthorResolver (when wired) and the engagement
-// counters via the StatisticsFetcher (when wired). Missing statistics rows default to
-// zero — the response is always valid.
 func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
         resp := b.ToDTO()
         if s.authors != nil && b.AuthorID != "" {
@@ -684,7 +692,6 @@ func (s *Service) toDTO(ctx context.Context, b *Book) dto.BookResponse {
 // toDTOBatch converts a slice of Book models to BookResponses, populating
 // AuthorName + AuthorUsername + engagement counters via batched lookups to
 // avoid N+1. AuthorName / AuthorUsername resolution remains per-book (the
-// AuthorResolver interface does not expose a batch method.
 func (s *Service) toDTOBatch(ctx context.Context, books []Book) []dto.BookResponse {
         out := make([]dto.BookResponse, 0, len(books))
         if len(books) == 0 {
