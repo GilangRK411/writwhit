@@ -337,6 +337,45 @@ export interface ErrorResponse {
   timestamp?: string;
 }
 
+export interface BookmarkFolder {
+  id: string;
+  name: string;
+  bookmark_count: number;
+  is_default?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface BookmarkFolderRef {
+  folder_id: string;
+  folder_name: string;
+}
+
+export interface BookmarkStatus {
+  bookmarked: boolean;
+  folders: BookmarkFolderRef[];
+}
+
+export interface Bookmark {
+  id: string;
+  book_id: string;
+  folder_id: string;
+  created_at?: string;
+  book?: BookResponse;
+}
+
+export interface CreateBookmarkFolderPayload {
+  name: string;
+}
+
+export interface RenameBookmarkFolderPayload {
+  name: string;
+}
+
+export interface AddBookmarkPayload {
+  folder_id?: string;
+}
+
 export class ApiError extends Error {
   code: number;
   status?: number;

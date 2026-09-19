@@ -301,7 +301,7 @@ func (s *Service) IsBookmarked(ctx context.Context, userID, bookID string) (bool
                 return false, nil, err
         }
         if len(items) == 0 {
-                return false, nil, nil
+                return false, []string{}, nil
         }
         ids := make([]string, 0, len(items))
         for i := range items {

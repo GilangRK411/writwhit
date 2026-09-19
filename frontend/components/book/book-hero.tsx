@@ -4,7 +4,6 @@ import { useRef, useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   BookOpen,
-  Bookmark,
   ThumbsUp,
   CheckCircle2,
   Clock,
@@ -40,6 +39,7 @@ import {
 import { BookStats } from "@/components/book/book-stats";
 import { CharacterListDialog } from "@/components/book/character-list-dialog";
 import { TagEditor } from "@/components/book/tag-editor";
+import { BookmarkButton } from "@/components/book/bookmark-button";
 import { useBookEdit } from "@/hooks/use-book-edit";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -581,7 +581,7 @@ export function BookHero({ book, isAuthor = false, onEditingChange }: BookHeroPr
                         Read Now
                       </a>
                     </Button>
-                    {renderActionButton("Bookmark", <Bookmark className="h-4 w-4" />, "outline")}
+                    <BookmarkButton bookId={book.id} />
                     {likeButton}
                   </>
                 )}
