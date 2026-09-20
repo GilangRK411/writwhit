@@ -12,6 +12,7 @@ import (
         "github.com/writwhit/backend/main/controller/book"
         "github.com/writwhit/backend/main/modules/bookstatistics"
         "github.com/writwhit/backend/main/modules/authtoken"
+        "github.com/writwhit/backend/main/modules/userprivacy"
         "github.com/writwhit/backend/main/modules/chapterstatistics"
         "github.com/writwhit/backend/main/controller/bookcharacter"
         "github.com/writwhit/backend/main/controller/booklike"
@@ -59,6 +60,7 @@ type Repos struct {
         BookStats bookstatistics.Repository
         ChapterStats chapterstatistics.Repository
         AuthToken authtoken.Repository
+        Privacy  userprivacy.Repository
 }
 
 // Handlers aggregates every controller handler. Constructed by BuildHandlers.
@@ -124,6 +126,7 @@ func BuildRepos(db *gorm.DB) *Repos {
                 BookStats:      bookstatistics.NewRepository(db),
                 ChapterStats:   chapterstatistics.NewRepository(db),
                 AuthToken:       authtoken.NewRepository(db),
+                Privacy:         userprivacy.NewRepository(db),
         }
 }
 
@@ -183,6 +186,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
         ).SetFailedLoginTracker(deps.FailedLoginTracker).
                 SetStorage(deps.Storage).
                 SetAuthTokenRepo(repos.AuthToken).
+                SetPrivacyRepo(repos.Privacy).
                 SetMailer(deps.Mailer).
                 SetAuthConfig(
                         deps.Cfg.Auth.AppBaseURL,
@@ -238,7 +242,6 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
                 SetStatisticsFetcher(&statisticsFetcherAdapter{stats: repos.BookStats})
 
         bookmarkSvc.SetBookRepo(&bookmarkBookFetcherAdapter{books: bookSvc})
-        
         chapterSvc := chapter.NewService(repos.Chapter, bookAuthorResolver, bookChapterCount, log).
                 SetLikeService(chapterUpvoteSvc).
                 SetStorage(deps.Storage).
@@ -250,7 +253,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
         characterSvc := bookcharacter.NewService(repos.Character, bookAuthorResolver, log).SetStorage(deps.Storage)
 
-        followerSvc := follower.NewService(repos.Follower, repos.User, log).SetEventPublisher(deps.EventPublisher)
+        followerSvc := follower.NewService(repos.Follower, repos.User, log).SetEventPublisher(deps.EventPublisher).SetListPrivacyChecker(&followerListPrivacyCheckerAdapter{privacy: repos.Privacy})
 
         // Checkpoint service and handler
         chapterSnapshotter := &chapterSnapshotterAdapter{chapters: repos.Chapter}

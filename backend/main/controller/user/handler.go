@@ -185,7 +185,7 @@ func (h *Handler) GetPublicProfile(c *gin.Context) {
                 utils.Error(c, utils.ErrBadRequest)
                 return
         }
-        profile, err := h.svc.GetPublicProfile(c.Request.Context(), username)
+        profile, err := h.svc.GetPublicProfile(c.Request.Context(), username, middleware.UserID(c))
         if err != nil {
                 utils.Error(c, err)
                 return
@@ -200,6 +200,41 @@ func (h *Handler) GetPublicProfile(c *gin.Context) {
                 }
         }
         utils.OK(c, profile)
+}
+
+// GetPrivacySettings handles GET /users/me/privacy.
+func (h *Handler) GetPrivacySettings(c *gin.Context) {
+        userID := middleware.UserID(c)
+        if userID == "" {
+                utils.Error(c, utils.ErrUnauthorized)
+                return
+        }
+        settings, err := h.svc.GetPrivacySettings(c.Request.Context(), userID)
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, settings)
+}
+
+// UpdatePrivacySettings handles PATCH /users/me/privacy.
+func (h *Handler) UpdatePrivacySettings(c *gin.Context) {
+        userID := middleware.UserID(c)
+        if userID == "" {
+                utils.Error(c, utils.ErrUnauthorized)
+                return
+        }
+        var req dto.UpdatePrivacySettingsRequest
+        if err := c.ShouldBindJSON(&req); err != nil {
+                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
+                return
+        }
+        settings, err := h.svc.UpdatePrivacySettings(c.Request.Context(), userID, req)
+        if err != nil {
+                utils.Error(c, err)
+                return
+        }
+        utils.OK(c, settings)
 }
 
 // UpdateProfile handles PATCH /users/me. Requires auth.

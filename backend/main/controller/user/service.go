@@ -26,6 +26,7 @@ import (
         "github.com/writwhit/backend/main/logger"
         "github.com/writwhit/backend/main/mailer"
         "github.com/writwhit/backend/main/modules/authtoken"
+        "github.com/writwhit/backend/main/modules/userprivacy"
         "github.com/writwhit/backend/main/security/session"
         "github.com/writwhit/backend/main/security/token"
         "github.com/writwhit/backend/main/storage"
@@ -56,7 +57,8 @@ type Service struct {
         failedLoginTracker FailedLoginTracker
         storage *storage.Client
         authTokenRepo authtoken.Repository
-        mailer mailer.Mailer
+        privacyRepo    userprivacy.Repository
+        mailer         mailer.Mailer
         appBaseURL string
         emailVerifyTTL  time.Duration
         passwordResetTTL time.Duration
@@ -139,6 +141,13 @@ func (s *Service) SetStorage(c *storage.Client) *Service {
 // SetAuthTokenRepo wires the auth-token repository for verification + password-reset flows. 
 func (s *Service) SetAuthTokenRepo(r authtoken.Repository) *Service {
         s.authTokenRepo = r
+        return s
+}
+
+// SetPrivacyRepo wires the user_privacy repository used to load / update
+// the owner's per-field visibility settings.
+func (s *Service) SetPrivacyRepo(r userprivacy.Repository) *Service {
+        s.privacyRepo = r
         return s
 }
 
@@ -483,15 +492,101 @@ func (s *Service) GetProfile(ctx context.Context, userID string) (dto.UserProfil
 }
 
 // GetPublicProfile loads a user by username and returns the public profile
-// view. The follower / following / book counts are populated by the handler
-// via the follower + book services (this method returns zero counts to
-// avoid a cross-domain dependency at the service layer).
-func (s *Service) GetPublicProfile(ctx context.Context, username string) (dto.UserProfileResponse, error) {
+// view, with privacy filtering applied for non-owner viewers.
+func (s *Service) GetPublicProfile(ctx context.Context, username, viewerID string) (dto.UserProfileResponse, error) {
         user, err := s.repo.FindByUsername(ctx, username)
         if err != nil {
                 return dto.UserProfileResponse{}, err
         }
-        return user.ToProfileDTO(0, 0, 0), nil
+        resp := user.ToProfileDTO(0, 0, 0)
+        s.applyPrivacyFilter(ctx, user, viewerID, &resp)
+        return resp, nil
+}
+
+// GetPrivacySettings returns the owner's full privacy settings (the owner
+// always sees their own settings; no filtering). Lazily creates a row with
+// defaults when one does not exist yet.
+func (s *Service) GetPrivacySettings(ctx context.Context, userID string) (dto.UserPrivacySettings, error) {
+        if s.privacyRepo == nil {
+                return dto.UserPrivacySettings{}, utils.New(http.StatusServiceUnavailable, "privacy not configured")
+        }
+        p, err := s.privacyRepo.GetOrCreate(ctx, userID)
+        if err != nil {
+                return dto.UserPrivacySettings{}, err
+        }
+        return s.toPrivacyDTO(p), nil
+}
+
+// UpdatePrivacySettings applies a partial update (pointer fields) to the
+// owner's privacy row and returns the resulting full settings. Lazily
+// creates a row when one does not exist yet.
+func (s *Service) UpdatePrivacySettings(ctx context.Context, userID string, req dto.UpdatePrivacySettingsRequest) (dto.UserPrivacySettings, error) {
+        if s.privacyRepo == nil {
+                return dto.UserPrivacySettings{}, utils.New(http.StatusServiceUnavailable, "privacy not configured")
+        }
+        p, err := s.privacyRepo.GetOrCreate(ctx, userID)
+        if err != nil {
+                return dto.UserPrivacySettings{}, err
+        }
+        if req.BirthDatePrivate != nil { p.BirthDatePrivate = *req.BirthDatePrivate }
+        if req.LocationPrivate != nil { p.LocationPrivate = *req.LocationPrivate }
+        if req.WebsitePrivate != nil { p.WebsitePrivate = *req.WebsitePrivate }
+        if req.BioPrivate != nil { p.BioPrivate = *req.BioPrivate }
+        if req.DescriptionPrivate != nil { p.DescriptionPrivate = *req.DescriptionPrivate }
+        if req.FollowersCountPrivate != nil { p.FollowersCountPrivate = *req.FollowersCountPrivate }
+        if req.FollowersListPrivate != nil { p.FollowersListPrivate = *req.FollowersListPrivate }
+        if req.FollowingCountPrivate != nil { p.FollowingCountPrivate = *req.FollowingCountPrivate }
+        if req.FollowingListPrivate != nil { p.FollowingListPrivate = *req.FollowingListPrivate }
+        if err := s.privacyRepo.Update(ctx, p); err != nil {
+                return dto.UserPrivacySettings{}, err
+        }
+        return s.toPrivacyDTO(p), nil
+}
+
+// applyPrivacyFilter zeroes the private fields on a UserProfileResponse
+// based on the profile owner's privacy settings and the viewer's identity.
+// The owner (viewerID == owner.ID) always sees full data. Email and
+// EmailVerified are ALWAYS hidden from non-owners regardless of settings
+// (they are not user-configurable; they are absolute-private).
+func (s *Service) applyPrivacyFilter(ctx context.Context, owner *User, viewerID string, resp *dto.UserProfileResponse) {
+        if resp == nil || owner == nil {
+                return
+        }
+        if viewerID != "" && viewerID == owner.ID {
+                return
+        }
+        resp.Email = ""
+        resp.EmailVerified = false
+        if s.privacyRepo == nil {
+                return
+        }
+        p, err := s.privacyRepo.GetOrCreate(ctx, owner.ID)
+        if err != nil {
+                s.logger.Warn("applyPrivacyFilter: load privacy failed", zap.Error(err))
+                return
+        }
+        if p.BirthDatePrivate { resp.BirthDate = nil }
+        if p.LocationPrivate { resp.Location = "" }
+        if p.WebsitePrivate { resp.Website = "" }
+        if p.BioPrivate { resp.Bio = "" }
+        if p.DescriptionPrivate { resp.Description = "" }
+        if p.FollowersCountPrivate { resp.FollowerCount = 0 }
+        if p.FollowingCountPrivate { resp.FollowingCount = 0 }
+}
+
+// toPrivacyDTO converts the UserPrivacy model into the wire DTO.
+func (s *Service) toPrivacyDTO(p *userprivacy.UserPrivacy) dto.UserPrivacySettings {
+        return dto.UserPrivacySettings{
+        BirthDatePrivate:     p.BirthDatePrivate,
+        LocationPrivate:      p.LocationPrivate,
+        WebsitePrivate:       p.WebsitePrivate,
+        BioPrivate:           p.BioPrivate,
+        DescriptionPrivate:   p.DescriptionPrivate,
+        FollowersCountPrivate: p.FollowersCountPrivate,
+        FollowersListPrivate:  p.FollowersListPrivate,
+        FollowingCountPrivate: p.FollowingCountPrivate,
+        FollowingListPrivate:  p.FollowingListPrivate,
+        }
 }
 
 // UpdateProfile applies a partial update to the requesting user. Only the

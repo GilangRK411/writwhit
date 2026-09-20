@@ -11,6 +11,7 @@ import {
   UsernameSection,
   BirthDateSection,
 } from "@/components/user-setting/username-birthday-section";
+import { PrivacySection } from "@/components/user-setting/privacy-section";
 
 // ─── Hydration guard ─────────────────────────────────────────────────────
 function subscribe(callback: () => void) {
@@ -114,7 +115,7 @@ export default function SettingPage() {
                 {/* Username. */}
                 <UsernameSection user={user} />
 
-                {/* Email Address */}
+                {/* Email Address. */}
                 <EmailSection user={user} />
 
                 {/* Password. */}
@@ -124,7 +125,7 @@ export default function SettingPage() {
                 <BirthDateSection user={user} />
               </section>
             ) : activeTab === "privacy" ? (
-              <EmptyTab name="Privacy" />
+              <PrivacySection />
             ) : (
               <EmptyTab name="Notifications" />
             )}

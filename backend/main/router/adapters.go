@@ -18,6 +18,7 @@ import (
         "github.com/writwhit/backend/main/controller/chapter"
         "github.com/writwhit/backend/main/controller/checkpoint"
         "github.com/writwhit/backend/main/controller/userfollower"
+        "github.com/writwhit/backend/main/modules/userprivacy"
         "github.com/writwhit/backend/main/controller/tag"
         "github.com/writwhit/backend/main/controller/user"
         "github.com/writwhit/backend/main/controller/paragraph"
@@ -536,6 +537,32 @@ func (a *commentUserResolverAdapter) GetByID(ctx context.Context, userID string)
                 AvatarURL:   u.AvatarURL,
         }, nil
 }
+
+// followerListPrivacyCheckerAdapter wraps userprivacy.Repository to
+// satisfy userfollower.ListPrivacyChecker. It reports whether the owner's
+// follower / following lists are private (hidden from non-owner viewers).
+type followerListPrivacyCheckerAdapter struct {
+        privacy userprivacy.Repository
+}
+
+func (a *followerListPrivacyCheckerAdapter) IsFollowersListPrivate(ctx context.Context, ownerID string) (bool, error) {
+        p, err := a.privacy.GetOrCreate(ctx, ownerID)
+        if err != nil {
+                return false, err
+        }
+        return p.FollowersListPrivate, nil
+}
+
+func (a *followerListPrivacyCheckerAdapter) IsFollowingListPrivate(ctx context.Context, ownerID string) (bool, error) {
+        p, err := a.privacy.GetOrCreate(ctx, ownerID)
+        if err != nil {
+                return false, err
+        }
+        return p.FollowingListPrivate, nil
+}
+
+// Compile-time guard: the adapter satisfies userfollower.ListPrivacyChecker.
+var _ follower.ListPrivacyChecker = (*followerListPrivacyCheckerAdapter)(nil)
 
 // bookmarkBookFetcherAdapter wraps book.Service to satisfy bookmark.BookFetcher.
 type bookmarkBookFetcherAdapter struct {

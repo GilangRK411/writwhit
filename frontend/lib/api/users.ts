@@ -15,6 +15,7 @@ import type {
 export const QK_USER = (username: string) => ["user", username] as const;
 export const QK_USER_BOOKS = (username: string) =>
   ["user-books", username] as const;
+export const QK_USER_PRIVACY = ["user", "privacy"] as const;
 
 // ── Types ───────────────────────────────────────────────────────────────
 export interface UserProfileResponse extends UserResponse {
@@ -138,4 +139,45 @@ export async function deleteAvatar(): Promise<void> {
 
 export async function deleteCover(): Promise<void> {
   return apiDelete<void>(`/users/me/cover`);
+}
+
+export interface PrivacySettings {
+  birth_date_private: boolean;
+  location_private: boolean;
+  website_private: boolean;
+  bio_private: boolean;
+  description_private: boolean;
+  followers_count_private: boolean;
+  followers_list_private: boolean;
+  following_count_private: boolean;
+  following_list_private: boolean;
+}
+
+export type PrivacyFieldKey = keyof PrivacySettings;
+
+export const DEFAULT_PRIVACY: PrivacySettings = {
+  birth_date_private: true,
+  location_private: false,
+  website_private: false,
+  bio_private: false,
+  description_private: false,
+  followers_count_private: false,
+  followers_list_private: false,
+  following_count_private: false,
+  following_list_private: false,
+};
+
+export async function getMyPrivacy(): Promise<PrivacySettings> {
+  const data = await apiGet<Partial<PrivacySettings>>("/users/me/privacy");
+  return { ...DEFAULT_PRIVACY, ...data };
+}
+
+export async function updateMyPrivacy(
+  payload: Partial<PrivacySettings>
+): Promise<PrivacySettings> {
+  const data = await apiPatch<Partial<PrivacySettings>>(
+    "/users/me/privacy",
+    payload
+  );
+  return { ...DEFAULT_PRIVACY, ...data };
 }

@@ -43,10 +43,10 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         r.GET("/api/v1/books/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Book.GetByID)
 
         // Users (public profile + listings).
-        r.GET("/api/v1/users/:username", handlers.User.GetPublicProfile)
+        r.GET("/api/v1/users/:username", deps.AuthMiddleware.OptionalAuth(), handlers.User.GetPublicProfile)
         r.GET("/api/v1/users/:username/books", deps.AuthMiddleware.OptionalAuth(), handlers.Book.ListByAuthor)
-        r.GET("/api/v1/users/:username/followers", handlers.Follower.ListFollowers)
-        r.GET("/api/v1/users/:username/following", handlers.Follower.ListFollowing)
+        r.GET("/api/v1/users/:username/followers", deps.AuthMiddleware.OptionalAuth(), handlers.Follower.ListFollowers)
+        r.GET("/api/v1/users/:username/following", deps.AuthMiddleware.OptionalAuth(), handlers.Follower.ListFollowing)
 
         // Chapters (public reads).
         r.GET("/api/v1/chapters/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityChapter, "id"), handlers.Chapter.GetByID)
@@ -112,6 +112,8 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
         authGrp.DELETE("/api/v1/users/me/cover", handlers.User.DeleteCoverProfile)
         authGrp.POST("/api/v1/users/me/password", handlers.User.ChangePassword)
         authGrp.POST("/api/v1/users/me/email", handlers.User.ChangeEmail)
+        authGrp.GET("/api/v1/users/me/privacy", handlers.User.GetPrivacySettings)
+        authGrp.PATCH("/api/v1/users/me/privacy", handlers.User.UpdatePrivacySettings)
         authGrp.DELETE("/api/v1/users/me", wrapDeleteAccount(handlers))
 
         // Book (Sets Complete / Incomplete) (auth — toggle + status check).

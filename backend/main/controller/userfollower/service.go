@@ -6,9 +6,9 @@
 // user repo here does not create a new cross-package dependency.
 //
 // Counts (FollowerCount / FollowingCount) are computed via COUNT(*) on
-// the follows table rather than maintained as denormalised columns on the
-// users table — simpler and always-consistent at the cost of a COUNT
-// query per profile view.
+// the user_followers table rather than maintained as denormalised columns
+// on the users table — simpler and always-consistent at the cost of a
+// COUNT query per profile view.
 package follower
 
 import (
@@ -25,12 +25,21 @@ import (
         "github.com/writwhit/backend/main/utils"
 )
 
+// ListPrivacyChecker reports whether the owner's follower / following
+// lists are private (hidden from non-owner viewers). Implemented by the
+// wiring layer via an adapter wrapping userprivacy.Repository.
+type ListPrivacyChecker interface {
+        IsFollowersListPrivate(ctx context.Context, ownerID string) (bool, error)
+        IsFollowingListPrivate(ctx context.Context, ownerID string) (bool, error)
+}
+
 // Service is the follower-domain business-logic layer.
 type Service struct {
-        repo      Repository
-        userRepo  user.Repository
-        publisher *event.Publisher
-        logger    *zap.Logger
+        repo            Repository
+        userRepo        user.Repository
+        privacyChecker  ListPrivacyChecker
+        publisher       *event.Publisher
+        logger          *zap.Logger
 }
 
 // NewService wires the service. userRepo is REQUIRED — without it the
@@ -41,6 +50,14 @@ func NewService(repo Repository, userRepo user.Repository, log *zap.Logger) *Ser
                 log = logger.L
         }
         return &Service{repo: repo, userRepo: userRepo, logger: log}
+}
+
+// SetListPrivacyChecker wires the privacy checker used to gate the
+// follower / following list endpoints. When nil, list privacy is not
+// enforced (all lists are visible) — callers that want enforcement must wire this.
+func (s *Service) SetListPrivacyChecker(c ListPrivacyChecker) *Service {
+        s.privacyChecker = c
+        return s
 }
 
 // SetEventPublisher wires the event publisher used to dispatch
@@ -178,8 +195,7 @@ func (s *Service) IsFollowing(ctx context.Context, followerID, followeeID string
 }
 
 // ListFollowers returns the users following userID. userID may be a username
-// OR a user ID. requesterID is the authenticated user (may differ from
-// userID); reserved for future privacy gating.
+// OR a user ID. requesterID is the authenticated user (may differ from userID). 
 func (s *Service) ListFollowers(ctx context.Context, requesterID, userID string, page, pageSize int) ([]dto.UserResponse, int64, error) {
         resolvedID, err := s.resolveUserIDOnly(ctx, userID)
         if err != nil {
@@ -187,6 +203,13 @@ func (s *Service) ListFollowers(ctx context.Context, requesterID, userID string,
                         return []dto.UserResponse{}, 0, nil
                 }
                 return nil, 0, err
+        }
+        if s.privacyChecker != nil && requesterID != resolvedID {
+                if isPrivate, perr := s.privacyChecker.IsFollowersListPrivate(ctx, resolvedID); perr == nil && isPrivate {
+                        return []dto.UserResponse{}, 0, nil
+                } else if perr != nil {
+                        s.logger.Warn("ListFollowers: privacy check failed", zap.Error(perr))
+                }
         }
         users, total, err := s.repo.ListFollowers(ctx, resolvedID, page, pageSize)
         if err != nil {
@@ -208,6 +231,13 @@ func (s *Service) ListFollowing(ctx context.Context, requesterID, userID string,
                         return []dto.UserResponse{}, 0, nil
                 }
                 return nil, 0, err
+        }
+        if s.privacyChecker != nil && requesterID != resolvedID {
+                if isPrivate, perr := s.privacyChecker.IsFollowingListPrivate(ctx, resolvedID); perr == nil && isPrivate {
+                        return []dto.UserResponse{}, 0, nil
+                } else if perr != nil {
+                        s.logger.Warn("ListFollowing: privacy check failed", zap.Error(perr))
+                }
         }
         users, total, err := s.repo.ListFollowing(ctx, resolvedID, page, pageSize)
         if err != nil {
