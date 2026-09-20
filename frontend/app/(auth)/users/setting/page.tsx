@@ -1,12 +1,16 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { Loader2 } from "lucide-react";
 import { Navbar } from "@/components/layouts/navbar";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
 import { EmailSection } from "@/components/user-setting/email-section";
 import { PasswordSection } from "@/components/user-setting/password-section";
+import {
+  UsernameSection,
+  BirthDateSection,
+} from "@/components/user-setting/username-birthday-section";
 
 // ─── Hydration guard ─────────────────────────────────────────────────────
 function subscribe(callback: () => void) {
@@ -33,53 +37,7 @@ const TABS: { value: SettingsTab; label: string }[] = [
   { value: "notifications", label: "Notifications" },
 ];
 
-/** Format an ISO date string (e.g. "2001-10-10") as DD-MM-YYYY (Indonesian). */
-function formatBirthDate(iso?: string | null): string {
-  if (!iso) return "-";
-  try {
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return iso;
-    const dd = String(d.getDate()).padStart(2, "0");
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    return `${dd}-${mm}-${yyyy}`;
-  } catch {
-    return iso;
-  }
-}
-
 // ─── Inline sub-components (private to this page) ────────────────────────
-function SettingRow({
-  label,
-  description,
-  children,
-  isLast,
-}: {
-  label: string;
-  description: string;
-  children: ReactNode;
-  isLast?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex items-start justify-between gap-4 px-6 py-5",
-        !isLast && "border-b border-zinc-200 dark:border-zinc-800"
-      )}
-    >
-      <div className="min-w-0">
-        <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
-          {label}
-        </h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-          {description}
-        </p>
-      </div>
-      <div className="shrink-0 self-center">{children}</div>
-    </div>
-  );
-}
-
 function EmptyTab({ name }: { name: string }) {
   return (
     <section className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 px-6 py-16 text-center">
@@ -146,37 +104,24 @@ export default function SettingPage() {
                 {/* Section label */}
                 <div className="px-6 py-3.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/30">
                   <h2 className="text-[11px] font-semibold tracking-wider uppercase text-zinc-500 dark:text-zinc-400">
-                    Profile <span className="text-zinc-400 dark:text-zinc-500 font-normal normal-case tracking-normal">(Account)</span>
+                    Profile{" "}
+                    <span className="text-zinc-400 dark:text-zinc-500 font-normal normal-case tracking-normal">
+                      (Account)
+                    </span>
                   </h2>
                 </div>
 
-                {/* Username */}
-                <SettingRow
-                  label="Username"
-                  description="Edit your username."
-                >
-                  <span className="text-sm text-zinc-700 dark:text-zinc-300">
-                    @{user?.username ?? "-"}
-                  </span>
-                </SettingRow>
+                {/* Username. */}
+                <UsernameSection user={user} />
 
-                {/* Email Address. */}
+                {/* Email Address */}
                 <EmailSection user={user} />
 
                 {/* Password. */}
                 <PasswordSection />
 
-                {/* Birth Date */}
-                <SettingRow
-                  label="Birth Date"
-                  description="Edit your birth date."
-                  isLast
-                >
-                  <span className="text-sm text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
-                    {formatBirthDate(user?.birth_date)}
-                    <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500" />
-                  </span>
-                </SettingRow>
+                {/* Birth Date. */}
+                <BirthDateSection user={user} />
               </section>
             ) : activeTab === "privacy" ? (
               <EmptyTab name="Privacy" />

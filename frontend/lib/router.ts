@@ -5,6 +5,7 @@ export const ROUTES = {
   CREATE_BOOK: "/create-book",
   CREATE_BOOK_CHAPTER: "/create-chapter",
   SETTING: "/users/setting",
+  CHAT: "/users/chat", 
   VERIFY_EMAIL: "/verify-email",
 } as const;
 

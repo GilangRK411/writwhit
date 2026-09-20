@@ -26,9 +26,15 @@ export interface UpdateUserProfilePayload {
   bio?: string | null;
   location?: string | null;
   website?: string | null;
+  username?: string;
+  birth_date?: string | null;
 }
 
 // ── API functions ───────────────────────────────────────────────────────
+export async function getMe(): Promise<UserProfileResponse> {
+  return apiGet<UserProfileResponse>(`/users/me`);
+}
+
 export async function getUserByUsername(
   username: string
 ): Promise<UserProfileResponse> {

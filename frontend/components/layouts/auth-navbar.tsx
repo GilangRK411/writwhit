@@ -7,7 +7,7 @@ import {
   PenSquare,
   Bell,
   User,
-  Bookmark,
+  MessageCircle,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -123,9 +123,11 @@ export function AuthNavbar() {
                   Profile
                 </a>
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Bookmark className="h-4 w-4" />
-                Bookmarks
+              <DropdownMenuItem asChild>
+                <a href={ROUTES.CHAT}>
+                  <MessageCircle className="h-4 w-4" />
+                  Chat
+                </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a href={ROUTES.SETTING}>
@@ -219,9 +221,11 @@ export function AuthNavbar() {
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>
-                  <Button variant="ghost" className="w-full justify-start text-zinc-700 dark:text-zinc-300">
-                    <Bookmark className="h-4 w-4" />
-                    Bookmarks
+                  <Button asChild variant="ghost" className="w-full justify-start text-zinc-700 dark:text-zinc-300">
+                    <a href={ROUTES.CHAT}>
+                      <MessageCircle className="h-4 w-4" />
+                      Chat
+                    </a>
                   </Button>
                 </SheetClose>
                 <SheetClose asChild>
