@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Loader2, Upload, X, ImageIcon } from "lucide-react";
 import { toast } from "sonner";
+import { isAllowedImageType } from "@/components/common/image-compress";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
@@ -157,8 +158,8 @@ export function CharacterFormDialog({
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file");
+    if (!isAllowedImageType(file)) {
+      toast.error("Format tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
       return;
     }
     setRawPhotoFile(file);

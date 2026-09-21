@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { canvasToCompressedWebPFile } from "@/components/common/image-compress";
 
 interface ImageCropDialogProps {
   open: boolean;
@@ -71,7 +72,6 @@ export function ImageCropDialog({
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Canvas context unavailable");
 
-      // Draw the cropped region onto the square canvas
       ctx.drawImage(
         image,
         croppedAreaPixels.x,
@@ -84,20 +84,11 @@ export function ImageCropDialog({
         size
       );
 
-      // Convert to WebP blob
-      const blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob(resolve, "image/webp", 0.9);
-      });
-      if (!blob) throw new Error("Failed to create WebP blob");
+      const webpFile = await canvasToCompressedWebPFile(canvas, { quality: 0.8 });
 
-      // Revoke previous preview URL if any
       if (revokeRef.current) URL.revokeObjectURL(revokeRef.current);
-      const previewUrl = URL.createObjectURL(blob);
+      const previewUrl = URL.createObjectURL(webpFile);
       revokeRef.current = previewUrl;
-
-      const webpFile = new File([blob], "character-photo.webp", {
-        type: "image/webp",
-      });
 
       onCropComplete({ file: webpFile, previewUrl });
       onOpenChange(false);

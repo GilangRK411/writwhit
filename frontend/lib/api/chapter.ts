@@ -5,6 +5,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { ensureCsrfToken } from "@/lib/api/csrf";
 import { getFingerprint } from "@/lib/api/fingerprint";
 import { buildApiUrl } from "@/lib/config";
+import { compressImage } from "@/components/common/image-compress";
 import type {
   ChapterResponse,
   CreateChapterRequest,
@@ -77,8 +78,9 @@ export async function uploadChapterCover(
   id: string,
   file: File
 ): Promise<ChapterResponse> {
+  const compressed = await compressImage(file);
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", compressed);
 
   const csrf = await ensureCsrfToken();
 
@@ -211,8 +213,9 @@ export async function createParagraphMedia(
   file: File,
   order: number
 ): Promise<ParagraphResponse> {
+  const compressed = await compressImage(file);
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", compressed);
   formData.append("order", String(order));
 
   const csrf = await ensureCsrfToken();
@@ -248,8 +251,9 @@ export async function updateParagraphMedia(
   paragraphId: string,
   file: File
 ): Promise<ParagraphResponse> {
+  const compressed = await compressImage(file);
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", compressed);
 
   const csrf = await ensureCsrfToken();
   const url = buildApiUrl(`/paragraphs/${paragraphId}/media`);

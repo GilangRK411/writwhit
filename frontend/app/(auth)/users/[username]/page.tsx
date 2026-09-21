@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Loader2, BookOpen, Inbox, Users } from "lucide-react";
 import { toast } from "sonner";
+import { isAllowedImageType } from "@/components/common/image-compress";
 import { Navbar } from "@/components/layouts/navbar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +17,7 @@ import { UserBookCard } from "@/components/user/user-book-card";
 import { BookmarkSection } from "@/components/user/bookmark-section";
 import { EditNavbar } from "@/components/user/edit-navbar";
 import { EditProfileForm } from "@/components/user/edit-profile-form";
+import { ImageCropDialog } from "@/components/common/image-crop-dialog";
 import {
   getUserByUsername,
   getUserBooks,
@@ -59,6 +61,10 @@ export default function UserProfilePage() {
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarDeleted, setAvatarDeleted] = useState(false);
+  
+  // ── Avatar crop dialog state ──
+  const [avatarCropOpen, setAvatarCropOpen] = useState(false);
+  const [rawAvatarFile, setRawAvatarFile] = useState<File | null>(null);
   const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [coverDeleted, setCoverDeleted] = useState(false);
@@ -239,16 +245,33 @@ export default function UserProfilePage() {
     if (coverPreview) URL.revokeObjectURL(coverPreview);
     setCoverPreview(null);
     setCoverDeleted(false);
+    setAvatarCropOpen(false);
+    setRawAvatarFile(null);
   }
 
   function handleAvatarSelect(file: File) {
+    if (!isAllowedImageType(file)) {
+      toast.error("Format tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
+      return;
+    }
+    setRawAvatarFile(file);
+    setAvatarCropOpen(true);
+  }
+
+  function handleAvatarCropComplete(result: { file: File; previewUrl: string }) {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
-    setPendingAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
+    setPendingAvatarFile(result.file);
+    setAvatarPreview(result.previewUrl);
     setAvatarDeleted(false);
+    setRawAvatarFile(null);
+    setAvatarCropOpen(false);
   }
 
   function handleCoverSelect(file: File) {
+    if (!isAllowedImageType(file)) {
+      toast.error("Format tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
+      return;
+    }
     if (coverPreview) URL.revokeObjectURL(coverPreview);
     setPendingCoverFile(file);
     setCoverPreview(URL.createObjectURL(file));
@@ -339,6 +362,8 @@ export default function UserProfilePage() {
       setCoverPreview(null);
       setAvatarDeleted(false);
       setCoverDeleted(false);
+      setAvatarCropOpen(false);
+      setRawAvatarFile(null);
     } catch (err) {
       const message =
         err instanceof ApiError
@@ -545,6 +570,17 @@ export default function UserProfilePage() {
           </>
         )}
       </main>
+
+      {/* Avatar crop dialog. */}
+      <ImageCropDialog
+        open={avatarCropOpen}
+        onOpenChange={setAvatarCropOpen}
+        file={rawAvatarFile}
+        onCropComplete={handleAvatarCropComplete}
+        size={256}
+        title="Atur Foto Profil"
+        description="Geser untuk mengatur posisi dan zoom sesuai keinginanmu. Foto akan dipotong ke bentuk persegi."
+      />
     </>
   );
 }

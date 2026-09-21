@@ -5,6 +5,7 @@ import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken } from "@/lib/api/csrf";
 import { getFingerprint } from "@/lib/api/fingerprint";
 import { useAuthStore } from "@/stores/auth-store";
+import { compressImage } from "@/components/common/image-compress";
 import type {
   UserResponse,
   BookResponse,
@@ -99,8 +100,9 @@ export async function uploadAvatar(
 export async function uploadCover(
   file: File
 ): Promise<UserResponse> {
+  const compressed = await compressImage(file);
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", compressed);
 
   const csrf = await ensureCsrfToken();
   const url = buildApiUrl(`/users/me/cover`);

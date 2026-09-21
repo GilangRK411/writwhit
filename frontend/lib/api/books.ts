@@ -5,6 +5,7 @@ import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken } from "@/lib/api/csrf";
 import { getFingerprint } from "@/lib/api/fingerprint";
 import { useAuthStore } from "@/stores/auth-store";
+import { compressImage } from "@/components/common/image-compress";
 import type { BookResponse, PaginatedResponse } from "@/types/api";
 
 export interface ListBooksParams {
@@ -101,8 +102,9 @@ export async function uploadBookCover(
   id: string,
   file: File
 ): Promise<BookResponse> {
+  const compressed = await compressImage(file);
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", compressed);
 
   const csrf = await ensureCsrfToken();
 

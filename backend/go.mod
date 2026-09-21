@@ -5,6 +5,7 @@ go 1.25.0
 require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/cloudinary/cloudinary-go/v2 v2.9.0
+	github.com/disintegration/imaging v1.6.2
 	github.com/gabriel-vasile/mimetype v1.4.15
 	github.com/gin-contrib/cors v1.7.6
 	github.com/gin-gonic/gin v1.10.1

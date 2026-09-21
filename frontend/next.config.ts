@@ -10,8 +10,6 @@ const nextConfig: NextConfig = {
   },
   reactStrictMode: false,
   async rewrites() {
-    // Only active in dev. In prod, the Caddy gateway handles routing via the
-    // ?XTransformPort=<port> query parameter — no Next.js proxy needed.
     if (!isDev) return [];
     return [
       {

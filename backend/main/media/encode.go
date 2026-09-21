@@ -32,6 +32,7 @@ import (
 	"io"
 
 	"github.com/HugoSmits86/nativewebp"
+	"github.com/disintegration/imaging"
 )
 
 // EncodeOptions exposes the (intentionally minimal) encoder knobs. The
@@ -50,15 +51,26 @@ type EncodeOptions struct {
 	// this false because we strip all metadata and VP8L supports alpha
 	// without it. Exposed only for advanced callers.
 	UseExtendedFormat bool
+
+	// SharpenSigma is the sigma (strength) of the unsharp-mask sharpening
+	// pass applied to the decoded pixel matrix BEFORE lossless WebP encode.
+	// A value of 0 disables sharpening. The default (DefaultSharpenSigma =
+	// 0.5) is a light pass that restores micro-contrast lost during the
+	// frontend's resize/compress step without introducing visible halos.
+	SharpenSigma float64
 }
+
+// DefaultSharpenSigma is the light sharpening strength applied by Process.
+// 0.5 is a conservative value: visible but not aggressive.
+const DefaultSharpenSigma = 0.5
 
 // defaultEncodeOptions is applied by Process. BestCompression is chosen
 // because the encode happens once per upload (amortised over many reads) and
-// the byte savings reduce both storage cost and bandwidth on every
-// subsequent image fetch.
+// the byte savings reduce both storage cost and bandwidth on every subsequent image fetch.
 var defaultEncodeOptions = EncodeOptions{
 	CompressionLevel:  nativewebp.BestCompression,
 	UseExtendedFormat: false,
+	SharpenSigma:      DefaultSharpenSigma,
 }
 
 // Encode converts a DecodedImage into a lossless WebP byte stream. The
@@ -85,7 +97,7 @@ func Encode(d *DecodedImage, opts EncodeOptions) (io.Reader, string, error) {
 	}
 
 	if d.IsAnimated() {
-		if err := encodeAnimated(buf, d.Animated, opt); err != nil {
+		if err := encodeAnimated(buf, d.Animated, opt, opts.SharpenSigma); err != nil {
 			return nil, "", fmt.Errorf("media: encode animated webp: %w", err)
 		}
 		return buf, "webp", nil
@@ -94,7 +106,8 @@ func Encode(d *DecodedImage, opts EncodeOptions) (io.Reader, string, error) {
 	if d.Static == nil {
 		return nil, "", fmt.Errorf("media: decoded image has neither static nor animated payload")
 	}
-	if err := nativewebp.Encode(buf, d.Static, opt); err != nil {
+	img := sharpen(d.Static, opts.SharpenSigma)
+	if err := nativewebp.Encode(buf, img, opt); err != nil {
 		return nil, "", fmt.Errorf("media: encode static webp: %w", err)
 	}
 	return buf, "webp", nil
@@ -107,7 +120,7 @@ func Encode(d *DecodedImage, opts EncodeOptions) (io.Reader, string, error) {
 //
 // Frame durations are converted from time.Duration (nanoseconds) to the
 // millisecond uint that nativewebp expects.
-func encodeAnimated(w io.Writer, seq *FrameSequence, opt *nativewebp.Options) error {
+func encodeAnimated(w io.Writer, seq *FrameSequence, opt *nativewebp.Options, sharpenSigma float64) error {
 	if seq == nil || len(seq.Frames) == 0 {
 		return fmt.Errorf("empty frame sequence")
 	}
@@ -122,7 +135,7 @@ func encodeAnimated(w io.Writer, seq *FrameSequence, opt *nativewebp.Options) er
 		if fr == nil {
 			continue
 		}
-		images = append(images, fr)
+		images = append(images, sharpen(fr, sharpenSigma))
 		ms := seq.Delays[i] / 1_000_000
 		if ms < 1 {
 			ms = 1
@@ -142,6 +155,18 @@ func encodeAnimated(w io.Writer, seq *FrameSequence, opt *nativewebp.Options) er
 		BackgroundColor: 0x00000000,
 	}
 	return nativewebp.EncodeAll(w, ani, opt)
+}
+
+// sharpen applies an unsharp-mask sharpening pass via imaging.Sharpen when
+// sigma > 0. A sigma of 0 (or negative) is a no-op — the input image is
+// returned unchanged. This no-op path exists so callers can disable
+// sharpening by setting EncodeOptions.SharpenSigma = 0 without paying any
+// CPU cost.
+func sharpen(img image.Image, sigma float64) image.Image {
+	if sigma <= 0 || img == nil {
+		return img
+	}
+	return imaging.Sharpen(img, sigma)
 }
 
 // safeLoopCount maps the GIF LoopCount semantics onto nativewebp's uint16

@@ -15,6 +15,7 @@ import {
   CircleHelp,
 } from "lucide-react";
 import { toast } from "sonner";
+import { isAllowedImageType } from "@/components/common/image-compress";
 import { Navbar } from "@/components/layouts/navbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -262,8 +263,8 @@ export default function CreateBookPage() {
   // ── Cover handlers ──
   function handleCoverSelect(file: File | undefined) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file");
+    if (!isAllowedImageType(file)) {
+      toast.error("Format tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
       return;
     }
     setCoverFile(file);
@@ -283,8 +284,8 @@ export default function CreateBookPage() {
 
   function handleCharPhotoSelect(file: File | undefined) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file");
+    if (!isAllowedImageType(file)) {
+      toast.error("Format tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
       return;
     }
     setRawPhotoFile(file);
