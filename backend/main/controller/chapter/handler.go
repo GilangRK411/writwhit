@@ -17,8 +17,8 @@ import (
         "github.com/gin-gonic/gin"
         "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/media"
         "github.com/writwhit/backend/main/middleware"
-        "github.com/writwhit/backend/main/storage"
         "github.com/writwhit/backend/main/utils"
         "go.uber.org/zap"
 )
@@ -127,9 +127,7 @@ type reorderRequest struct {
         Orders map[string]int `json:"orders" binding:"required"`
 }
 
-// UploadCover handles POST /chapters/:id/cover. Requires auth. Accepts
-// multipart/form-data with a "file" field. Uploads the image to Cloudinary
-// and returns the updated chapter with the new cover_url.
+// UploadCover handles POST /chapters/:id/cover. Requires auth.
 func (h *Handler) UploadCover(c *gin.Context) {
         id := c.Param("id")
         if id == "" {
@@ -141,17 +139,12 @@ func (h *Handler) UploadCover(c *gin.Context) {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "missing 'file' field"))
                 return
         }
-        if _, err := storage.ValidateImage(fh); err != nil {
+        reader, _, err := media.Process(fh)
+        if err != nil {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid image"))
                 return
         }
-        f, err := fh.Open()
-        if err != nil {
-                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "open uploaded file"))
-                return
-        }
-        defer f.Close()
-        resp, err := h.svc.UploadCover(c.Request.Context(), middleware.UserID(c), id, f)
+        resp, err := h.svc.UploadCover(c.Request.Context(), middleware.UserID(c), id, reader)
         if err != nil {
                 utils.Error(c, err)
                 return

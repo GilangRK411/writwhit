@@ -2,12 +2,6 @@
 // the rest of the codebase can log without plumbing a *zap.Logger through
 // every call site. It also exposes request-scoped helpers for use with
 // context.Context.
-//
-// Usage:
-//
-//	if err := logger.Init(cfg); err != nil { ... }
-//	defer logger.Sync()
-//	logger.Info("hello", logger.RequestID(reqID))
 package logger
 
 import (
@@ -56,7 +50,6 @@ func Init(cfg *config.Config) error {
 		return fmt.Errorf("zap build: %w", err)
 	}
 
-	// Attach static fields so every line knows the service name.
 	L = l.With(zap.String("service", "writwhit"))
 	return nil
 }
@@ -137,7 +130,6 @@ func Fatal(msg string, fields ...zap.Field) {
 		L.Fatal(msg, fields...)
 		return
 	}
-	// Logger unavailable: fall back to stderr and exit.
 	fmt.Fprintln(os.Stderr, "FATAL:", msg)
 	os.Exit(1)
 }

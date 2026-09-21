@@ -19,8 +19,8 @@ import (
         "github.com/gin-gonic/gin"
         "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/media"
         "github.com/writwhit/backend/main/middleware"
-        "github.com/writwhit/backend/main/storage"
         "github.com/writwhit/backend/main/utils"
         "go.uber.org/zap"
 )
@@ -93,18 +93,13 @@ func (h *Handler) CreateMedia(c *gin.Context) {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "missing 'file' field"))
                 return
         }
-        if _, err := storage.ValidateImage(fh); err != nil {
+        reader, _, err := media.Process(fh)
+        if err != nil {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid image"))
                 return
         }
-        f, err := fh.Open()
-        if err != nil {
-                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "open uploaded file"))
-                return
-        }
-        defer f.Close()
         order, _ := strconv.Atoi(c.PostForm("order"))
-        resp, err := h.svc.CreateMediaParagraph(c.Request.Context(), middleware.UserID(c), chapterID, f, order)
+        resp, err := h.svc.CreateMediaParagraph(c.Request.Context(), middleware.UserID(c), chapterID, reader, order)
         if err != nil {
                 utils.Error(c, err)
                 return
@@ -112,9 +107,7 @@ func (h *Handler) CreateMedia(c *gin.Context) {
         utils.Created(c, resp)
 }
 
-// UpdateMedia handles PATCH /paragraphs/:id/media. Requires auth. Accepts
-// multipart/form-data with a "file" field. Replaces the image on an existing
-// image paragraph (or converts a text paragraph to an image paragraph).
+// UpdateMedia handles PATCH /paragraphs/:id/media. Requires auth.
 func (h *Handler) UpdateMedia(c *gin.Context) {
         id := c.Param("id")
         if id == "" {
@@ -126,17 +119,12 @@ func (h *Handler) UpdateMedia(c *gin.Context) {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "missing 'file' field"))
                 return
         }
-        if _, err := storage.ValidateImage(fh); err != nil {
+        reader, _, err := media.Process(fh)
+        if err != nil {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid image"))
                 return
         }
-        f, err := fh.Open()
-        if err != nil {
-                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "open uploaded file"))
-                return
-        }
-        defer f.Close()
-        resp, err := h.svc.UpdateMedia(c.Request.Context(), middleware.UserID(c), id, f)
+        resp, err := h.svc.UpdateMedia(c.Request.Context(), middleware.UserID(c), id, reader)
         if err != nil {
                 utils.Error(c, err)
                 return

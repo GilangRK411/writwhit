@@ -13,8 +13,6 @@ import (
         "context"
         "fmt"
         "io"
-        "mime/multipart"
-        "strings"
 
         "github.com/cloudinary/cloudinary-go/v2"
         "github.com/cloudinary/cloudinary-go/v2/api/uploader"
@@ -25,7 +23,7 @@ type Config struct {
         CloudName    string
         APIKey       string
         APISecret    string
-        FolderPrefix string // prepended to every public ID, e.g. "writwhit"
+        FolderPrefix string
 }
 
 // Client wraps the Cloudinary SDK with the writwhit folder convention.
@@ -39,7 +37,7 @@ type Client struct {
 // reject upload endpoints with 503.
 func New(cfg Config) (*Client, error) {
         if cfg.CloudName == "" || cfg.APIKey == "" || cfg.APISecret == "" {
-                return nil, nil // storage disabled — not an error
+                return nil, nil
         }
         cld, err := cloudinary.NewFromParams(cfg.CloudName, cfg.APIKey, cfg.APISecret)
         if err != nil {
@@ -122,41 +120,4 @@ func ParagraphMediaPublicID(paragraphID string) string {
 // character's photo.
 func CharacterPhotoPublicID(characterID string) string {
         return "characters/" + characterID
-}
-
-// --- Validation helpers ---
-
-// MaxImageSize is the maximum allowed upload size (10 MB).
-const MaxImageSize = 10 * 1024 * 1024
-
-// allowedImageTypes maps MIME type → file extension.
-var allowedImageTypes = map[string]string{
-        "image/jpg":  "jpg",
-        "image/jpeg": "jpeg",
-        "image/png":  "png",
-        "image/avif": "avif",
-        "image/webp": "webp",
-        "image/gif":  "gif",
-        "image/apng": "apng",
-}
-
-// ValidateImage checks that a multipart-uploaded file is a supported image
-// type within the size limit. Returns the canonical extension on success.
-func ValidateImage(fh *multipart.FileHeader) (string, error) {
-        if fh == nil {
-                return "", fmt.Errorf("storage: nil file header")
-        }
-        if fh.Size > MaxImageSize {
-                return "", fmt.Errorf("storage: file too large (%d bytes, max %d)", fh.Size, MaxImageSize)
-        }
-        ct := fh.Header.Get("Content-Type")
-        ext, ok := allowedImageTypes[ct]
-        if !ok {
-                allowed := make([]string, 0, len(allowedImageTypes))
-                for k := range allowedImageTypes {
-                        allowed = append(allowed, k)
-                }
-                return "", fmt.Errorf("storage: unsupported content type %q (allowed: %s)", ct, strings.Join(allowed, ", "))
-        }
-        return ext, nil
 }

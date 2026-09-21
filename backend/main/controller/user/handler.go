@@ -17,8 +17,8 @@ import (
         "github.com/gin-gonic/gin"
         "github.com/writwhit/backend/main/dto"
         "github.com/writwhit/backend/main/logger"
+        "github.com/writwhit/backend/main/media"
         "github.com/writwhit/backend/main/middleware"
-        "github.com/writwhit/backend/main/storage"
         "github.com/writwhit/backend/main/utils"
         "github.com/writwhit/backend/main/security/fingerprint"
         "go.uber.org/zap"
@@ -291,27 +291,19 @@ func (h *Handler) DeleteAccount(c *gin.Context) {
         utils.OK(c, map[string]bool{"deleted": true})
 }
 
-// UploadAvatar handles POST /users/me/avatar. Requires auth. Accepts a
-// multipart/form-data upload with a "file" field (image/jpeg, image/png,
-// image/webp, or image/gif, max 10 MB). Uploads the image to Cloudinary
-// and returns the resulting URL.
+// UploadAvatar handles POST /users/me/avatar. Requires auth.
 func (h *Handler) UploadAvatar(c *gin.Context) {
         fh, err := c.FormFile("file")
         if err != nil {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "missing 'file' field"))
                 return
         }
-        if _, err := storage.ValidateImage(fh); err != nil {
+        reader, _, err := media.Process(fh)
+        if err != nil {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid image"))
                 return
         }
-        f, err := fh.Open()
-        if err != nil {
-                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "open uploaded file"))
-                return
-        }
-        defer f.Close()
-        url, err := h.svc.UploadAvatar(c.Request.Context(), middleware.UserID(c), f)
+        url, err := h.svc.UploadAvatar(c.Request.Context(), middleware.UserID(c), reader)
         if err != nil {
                 utils.Error(c, err)
                 return
@@ -329,26 +321,19 @@ func (h *Handler) DeleteAvatar(c *gin.Context) {
         utils.OK(c, map[string]bool{"deleted": true})
 }
 
-// UploadCoverProfile handles POST /users/me/cover. Requires auth. Accepts a
-// multipart/form-data upload with a "file" field. Uploads the image to Cloudinary
-// and returns the resulting URL.
+// UploadCoverProfile handles POST /users/me/cover. Requires auth.
 func (h *Handler) UploadCoverProfile(c *gin.Context) {
         fh, err := c.FormFile("file")
         if err != nil {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "missing 'file' field"))
                 return
         }
-        if _, err := storage.ValidateImage(fh); err != nil {
+        reader, _, err := media.Process(fh)
+        if err != nil {
                 utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid image"))
                 return
         }
-        f, err := fh.Open()
-        if err != nil {
-                utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "open uploaded file"))
-                return
-        }
-        defer f.Close()
-        url, err := h.svc.UploadCoverProfile(c.Request.Context(), middleware.UserID(c), f)
+        url, err := h.svc.UploadCoverProfile(c.Request.Context(), middleware.UserID(c), reader)
         if err != nil {
                 utils.Error(c, err)
                 return
