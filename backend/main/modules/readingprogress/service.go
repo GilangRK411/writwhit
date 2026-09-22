@@ -72,7 +72,6 @@ func NewService(
 	}
 }
 
-// UpdateProgress is the single entry point for read tracking.
 func (s *Service) UpdateProgress(ctx context.Context, userID, chapterID string, progress int) error {
 	if s == nil || s.repo == nil || userID == "" || chapterID == "" {
 		return nil
@@ -153,4 +152,27 @@ func (s *Service) DeleteAllForUser(ctx context.Context, userID string) error {
 		return nil
 	}
 	return s.repo.DeleteAllForUser(ctx, userID)
+}
+
+// ListContinueReading returns the "continue reading" list for the given
+// user: the most recent chapter being read per book, sorted by read_at DESC
+// across books. Powers the GET /api/v1/users/me/continue-reading endpoint.
+func (s *Service) ListContinueReading(ctx context.Context, userID string, limit int) ([]*ContinueReadingEntry, error) {
+	if s == nil || s.repo == nil || userID == "" {
+		return []*ContinueReadingEntry{}, nil
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+	entries, err := s.repo.ListContinueReading(ctx, userID, limit)
+	if err != nil {
+		s.logger.Warn("readingprogress: list continue reading failed",
+			zap.String("user_id", userID),
+			zap.Error(err))
+		return []*ContinueReadingEntry{}, err
+	}
+	if entries == nil {
+		return []*ContinueReadingEntry{}, nil
+	}
+	return entries, nil
 }

@@ -65,8 +65,6 @@ func (p *workerPool) submit(job func()) bool {
 	case p.jobs <- job:
 		return true
 	default:
-		// Queue full — drop. We log via the package-level logger so this
-		// surfaces without needing a Bus receiver.
 		if l := logger.L; l != nil {
 			l.Warn("event: worker pool queue full, dropping event",
 				zap.Int("workers", p.workers),

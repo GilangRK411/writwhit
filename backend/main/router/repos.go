@@ -5,8 +5,8 @@
 package router
 
 import (
-        "context"
-        "fmt"
+	"context"
+	"fmt"
 
 	"github.com/writwhit/backend/main/controller/arc"
 	"github.com/writwhit/backend/main/controller/book"
@@ -32,6 +32,7 @@ import (
 	"github.com/writwhit/backend/main/modules/authtoken"
 	"github.com/writwhit/backend/main/modules/bookstatistics"
 	"github.com/writwhit/backend/main/modules/chapterstatistics"
+	"github.com/writwhit/backend/main/modules/popularity"
 	"github.com/writwhit/backend/main/modules/readingprogress"
 	"github.com/writwhit/backend/main/modules/userprivacy"
 	"github.com/writwhit/backend/main/security/session"
@@ -61,6 +62,7 @@ type Repos struct {
 	BookStats        bookstatistics.Repository
 	ChapterStats     chapterstatistics.Repository
 	ReadingProgress  readingprogress.Repository
+	Popularity       popularity.Repository
 	AuthToken        authtoken.Repository
 	Privacy          userprivacy.Repository
 }
@@ -100,6 +102,8 @@ type Handlers struct {
 	characterSvc         *bookcharacter.Service
 	Checkpoint           *checkpoint.Handler
 	checkpointSvc        *checkpoint.Service
+	Popularity           *popularity.Handler
+	ReadingProgress      *readingprogress.Handler
 }
 
 // BuildRepos constructs all repositories from db. db may be nil, in which
@@ -128,6 +132,7 @@ func BuildRepos(db *gorm.DB) *Repos {
 		BookStats:        bookstatistics.NewRepository(db),
 		ChapterStats:     chapterstatistics.NewRepository(db),
 		ReadingProgress:  readingprogress.NewRepository(db),
+		Popularity:       popularity.NewRepository(db),
 		AuthToken:        authtoken.NewRepository(db),
 		Privacy:          userprivacy.NewRepository(db),
 	}
@@ -245,7 +250,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 
 	bookmarkSvc.SetBookRepo(&bookmarkBookFetcherAdapter{books: bookSvc})
 
-	// Phase 2: reading-progress service — wires the chapter read-tracking pipeline.
+	// Phase 2: reading-progress service.
 	readingProgressSvc := readingprogress.NewService(
 		repos.ReadingProgress,
 		repos.BookStats,
@@ -314,6 +319,13 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 	eventAggregator := handlers.NewAggregator(repos.BookStats, repos.ChapterStats)
 	eventAggregator.RegisterAll(deps.EventBus)
 
+	// Phase 3: Popularity scorer + service + handler.
+	popularityScorer := popularity.NewScorer(database.GetDB(), repos.Popularity, repos.BookStats, log)
+	deps.PopularityScorer = popularityScorer
+	popularitySvc := popularity.NewService(database.GetDB(), repos.Popularity, log)
+	popularityH := popularity.NewHandler(popularitySvc)
+	readingProgressH := readingprogress.NewHandler(readingProgressSvc)
+
 	return &Handlers{
 		User:                 userH,
 		Book:                 bookH,
@@ -348,6 +360,8 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 		Character:            characterH,
 		Checkpoint:           checkpointH,
 		checkpointSvc:        checkpointSvc,
+		Popularity:           popularityH,
+		ReadingProgress:      readingProgressH,
 	}, nil
 }
 

@@ -52,6 +52,9 @@ type Repository interface {
 	// Used by wrapDeleteAccount's cleanup hook.
 	ListByUser(ctx context.Context, userID string) ([]*ReadingProgress, error)
 
+	// ListContinueReading returns the "continue reading" list for a user.
+	ListContinueReading(ctx context.Context, userID string, limit int) ([]*ContinueReadingEntry, error)
+
 	// DeleteAllForUser cascades on account deletion. Called by the wiring
 	// layer's wrapDeleteAccount (best-effort — failures logged, not fatal).
 	DeleteAllForUser(ctx context.Context, userID string) error
@@ -86,6 +89,7 @@ func (r *gormRepository) Get(ctx context.Context, userID, chapterID string) (*Re
 	return &rp, nil
 }
 
+// UpsertResult is the row returned by the upsert's RETURNING clause.
 type UpsertResult struct {
 	UserID          string     `gorm:"column:user_id"`
 	ChapterID       string     `gorm:"column:chapter_id"`
@@ -204,6 +208,43 @@ func (r *gormRepository) ListByUser(ctx context.Context, userID string) ([]*Read
 	if err := r.db.WithContext(ctx).
 		Where("user_id = ?", userID).
 		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// ListContinueReading returns the "continue reading" list: one entry per
+// book, the most recent chapter being read in that book.
+func (r *gormRepository) ListContinueReading(ctx context.Context, userID string, limit int) ([]*ContinueReadingEntry, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+
+	const query = `
+SELECT * FROM (
+    SELECT DISTINCT ON (rp.book_id)
+        rp.book_id,
+        rp.chapter_id,
+        rp.progress,
+        (rp.progress >= 100) AS completed,
+        rp.read_at,
+        rp.completed_at,
+        b.title         AS book_title,
+        b.cover_url     AS book_cover_url,
+        c.title         AS chapter_title,
+        c."order"       AS chapter_order
+    FROM chapter_reading_progress rp
+    JOIN books b    ON b.id = rp.book_id
+    JOIN chapters c ON c.id = rp.chapter_id
+    WHERE rp.user_id = ?
+      AND b.deleted_at IS NULL
+    ORDER BY rp.book_id, rp.read_at DESC
+) AS latest_per_book
+ORDER BY read_at DESC
+LIMIT ?
+`
+	var rows []*ContinueReadingEntry
+	if err := r.db.WithContext(ctx).Raw(query, userID, limit).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
