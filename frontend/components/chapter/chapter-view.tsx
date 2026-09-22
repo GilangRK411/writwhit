@@ -32,10 +32,12 @@ import { ChapterSidebar } from "@/components/chapter/chapter-sidebar";
 import { ChapterListSidebar } from "@/components/chapter/chapter-list-sidebar";
 import { BookRecommendations } from "@/components/chapter/book-recommendations";
 import { ChapterAuthorBar } from "@/components/chapter/chapter-bar";
+import { ChapterProgressBar } from "@/components/chapter/chapter-progress-bar";
 import { ReadingContainer } from "@/components/chapter/reading-container";
 import { ChapterCommentSection } from "@/components/chapter/chapter-comment-section";
 import { ParagraphEditor } from "@/components/chapter/paragraph-editor";
 import { CheckpointPanel } from "@/components/chapter/checkpoint-panel";
+import { useReadingProgress } from "@/hooks/use-reading-progress";
 import { ROUTES, buildBookPath, buildChapterPath } from "@/lib/router";
 import type { BookResponse, ChapterResponse, ParagraphResponse, EditableBlock, ChapterCheckpointResponse } from "@/types/api";
 import { useQuery } from "@tanstack/react-query";
@@ -267,6 +269,15 @@ export function ChapterView({
   const restoreHandlerRef = useRef<((cp: ChapterCheckpointResponse) => Promise<void>) | null>(null);
   const [checkpointPanelOpen, setCheckpointPanelOpen] = useState(false);
 
+  // ── Reading progress (non-author + authenticated only) ──
+  const progressEnabled =
+    !isAuthor && isAuthenticated && Boolean(chapter?.id);
+  const { progress: readingProgress } = useReadingProgress({
+    chapterId: chapter?.id ?? "",
+    paragraphs,
+    enabled: progressEnabled,
+  });
+
   // ── Latest checkpoint (for "Last saved" indicator) ──
   const { data: latestCheckpoint } = useQuery({
     queryKey: QK_CHECKPOINT_LATEST(chapter?.id ?? ""),
@@ -362,6 +373,14 @@ export function ChapterView({
         onOpenCheckpoints={() => setCheckpointPanelOpen(true)}
         lastSavedAt={latestCheckpoint?.created_at}
       />
+
+      {/* Reading progress bar. */}
+      {progressEnabled && (
+        <ChapterProgressBar
+          progress={readingProgress}
+          stickyTopClass={readMode ? "top-12" : "top-28"}
+        />
+      )}
 
       <main className="flex-1 bg-white dark:bg-zinc-950">
         {readMode && !isAuthor ? (

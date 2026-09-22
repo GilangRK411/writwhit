@@ -314,3 +314,44 @@ export async function deleteParagraphComment(
     `/paragraphs/${paragraphId}/comments/${commentId}`
   );
 }
+
+// ── Reading progress ──────────────────────────────────────────────────────
+export async function updateChapterProgress(
+  chapterId: string,
+  progress: number,
+  options?: { keepalive?: boolean }
+): Promise<void> {
+  const csrf = await ensureCsrfToken();
+  const url = buildApiUrl(`/chapters/${chapterId}/progress`);
+
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  };
+  const token = useAuthStore.getState().accessToken;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch {}
+
+  const fetchInit: RequestInit = {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: JSON.stringify({ progress }),
+  };
+  if (options?.keepalive) {
+    fetchInit.keepalive = true;
+  }
+
+  const res = await fetch(url, fetchInit);
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(
+      `Chapter progress POST failed (${res.status}): ${text.slice(0, 200)}`
+    );
+  }
+}

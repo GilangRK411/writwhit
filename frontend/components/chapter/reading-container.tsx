@@ -194,11 +194,23 @@ export function ReadingContainer({
                 sheetOpen && para.id === activeParagraphId;
 
               if (!showTrigger) {
-                return <ParagraphRenderer key={para.id} paragraph={para} />;
+                return (
+                  <div
+                    key={para.id}
+                    data-paragraph-id={para.id}
+                    className="paragraph-block"
+                  >
+                    <ParagraphRenderer paragraph={para} />
+                  </div>
+                );
               }
 
               return (
-                <div key={para.id} className="flex gap-2 sm:gap-3">
+                <div
+                  key={para.id}
+                  data-paragraph-id={para.id}
+                  className="flex gap-2 sm:gap-3 paragraph-block"
+                >
                   {/* Paragraph content — flex-1 so it takes the remaining width */}
                   <div className="flex-1 min-w-0">
                     <ParagraphRenderer paragraph={para} />
