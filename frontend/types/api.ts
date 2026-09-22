@@ -390,3 +390,16 @@ export class ApiError extends Error {
     if (opts?.details !== undefined) this.details = opts.details;
   }
 }
+
+export interface ContinueReadingEntry {
+  book_id: string;
+  book_title: string;
+  book_cover_url?: string | null;
+  chapter_id: string;
+  chapter_title: string;
+  chapter_order: number;
+  progress: number;
+  completed: boolean;
+  read_at?: string | null;
+  completed_at?: string | null;
+}

@@ -10,6 +10,7 @@ import type {
   UserResponse,
   BookResponse,
   PaginatedResponse,
+  ContinueReadingEntry,
 } from "@/types/api";
 
 // ── Query keys ──────────────────────────────────────────────────────────
@@ -143,6 +144,7 @@ export async function deleteCover(): Promise<void> {
   return apiDelete<void>(`/users/me/cover`);
 }
 
+// ── Privacy settings ──────────────────────────────────────────────────────
 export interface PrivacySettings {
   birth_date_private: boolean;
   location_private: boolean;
@@ -182,4 +184,96 @@ export async function updateMyPrivacy(
     payload
   );
   return { ...DEFAULT_PRIVACY, ...data };
+}
+
+// ── Continue Reading ──────────────────────────────────────────────────────
+export const QK_USER_CONTINUE = ["user", "continue"] as const;
+
+function normalizeContinueEntry(raw: unknown): ContinueReadingEntry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+
+  const bookId = pickStr(obj.book_id ?? obj.bookId);
+  const chapterId = pickStr(obj.chapter_id ?? obj.chapterId);
+  if (!bookId || !chapterId) return null;
+
+  return {
+    book_id: bookId,
+    book_title: pickStr(obj.book_title ?? obj.bookTitle) || "Untitled",
+    book_cover_url: pickStrOrNull(obj.book_cover_url ?? obj.bookCoverUrl ?? obj.cover_url),
+    chapter_id: chapterId,
+    chapter_title: pickStr(obj.chapter_title ?? obj.chapterTitle) || "Untitled",
+    chapter_order: Number(obj.chapter_order ?? obj.chapterOrder) || 0,
+    progress: Math.max(0, Math.min(100, Number(obj.progress) || 0)),
+    completed: obj.completed === true || Number(obj.progress) >= 100,
+    read_at: pickStrOrNull(obj.read_at ?? obj.readAt),
+    completed_at: pickStrOrNull(obj.completed_at ?? obj.completedAt),
+  };
+}
+
+function pickStr(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return "";
+}
+function pickStrOrNull(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "string") return v || null;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return null;
+}
+
+export async function getContinueReading(): Promise<ContinueReadingEntry[]> {
+  const csrf = await ensureCsrfToken();
+  const url = buildApiUrl("/users/me/continue-reading", { limit: 10 });
+
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  const token = useAuthStore.getState().accessToken;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  try {
+    const fp = await getFingerprint();
+    if (fp) headers["X-Fingerprint"] = fp;
+  } catch {}
+
+  const fetchRes = await fetch(url, {
+    method: "GET",
+    headers,
+    credentials: "include",
+  });
+
+  if (!fetchRes.ok) {
+    const text = await fetchRes.text().catch(() => "");
+    throw new Error(
+      `Continue-reading fetch failed (${fetchRes.status}): ${text.slice(0, 200)}`
+    );
+  }
+
+  const raw = await fetchRes.json().catch(() => null);
+
+  let payload: unknown = raw;
+  if (payload && typeof payload === "object") {
+    const obj = payload as Record<string, unknown>;
+    if (obj.data && typeof obj.data === "object") payload = obj.data;
+  }
+
+  let arr: unknown[] | null = null;
+  if (Array.isArray(payload)) {
+    arr = payload;
+  } else if (payload && typeof payload === "object") {
+    const obj = payload as Record<string, unknown>;
+    arr =
+      (Array.isArray(obj.entries) ? obj.entries : null) ??
+      (Array.isArray(obj.items) ? obj.items : null) ??
+      (Array.isArray(obj.list) ? obj.list : null) ??
+      (Array.isArray(obj.data) ? obj.data : null);
+  }
+
+  if (!arr) return [];
+  return arr
+    .map(normalizeContinueEntry)
+    .filter((e): e is ContinueReadingEntry => e !== null);
 }

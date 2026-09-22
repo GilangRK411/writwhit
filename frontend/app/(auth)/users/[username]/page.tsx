@@ -15,6 +15,7 @@ import { ProfileNav } from "@/components/user/profile-nav";
 import { ProfileSidebar } from "@/components/user/profile-sidebar";
 import { UserBookCard } from "@/components/user/user-book-card";
 import { BookmarkSection } from "@/components/user/bookmark-section";
+import { ContinueReadingSection } from "@/components/user/continue-reading-section";
 import { EditNavbar } from "@/components/user/edit-navbar";
 import { EditProfileForm } from "@/components/user/edit-profile-form";
 import { ImageCropDialog } from "@/components/common/image-crop-dialog";
@@ -61,7 +62,6 @@ export default function UserProfilePage() {
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarDeleted, setAvatarDeleted] = useState(false);
-  
   // ── Avatar crop dialog state ──
   const [avatarCropOpen, setAvatarCropOpen] = useState(false);
   const [rawAvatarFile, setRawAvatarFile] = useState<File | null>(null);
@@ -434,6 +434,7 @@ export default function UserProfilePage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {activeTab === "about" ? (
             /* ── About tab: sidebar + books ── */
+            <>
             <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
               <ProfileSidebar user={user} isOwnProfile={isOwnProfile} />
 
@@ -490,6 +491,10 @@ export default function UserProfilePage() {
                 )}
               </div>
             </div>
+
+            {/* ── Continue Reading section (own profile only) ── */}
+            {isOwnProfile && <ContinueReadingSection />}
+            </>
           ) : activeTab === "bookmark" ? (
             /* ── Bookmark tab: folder filter + paginated bookmark list ── */
             <BookmarkSection
