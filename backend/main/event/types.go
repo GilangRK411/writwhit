@@ -24,32 +24,33 @@ import "time"
 type EventType string
 
 const (
-	BookLiked EventType = "book.liked"
-	BookUnliked EventType = "book.unliked"
-	BookRated EventType = "book.rated"
+	BookLiked         EventType = "book.liked"
+	BookUnliked       EventType = "book.unliked"
+	BookRated         EventType = "book.rated"
 	BookRatingDeleted EventType = "book.rating_deleted"
-	BookBookmarked EventType = "book.bookmarked"
-	BookUnbookmarked EventType = "book.unbookmarked"
+	BookBookmarked    EventType = "book.bookmarked"
+	BookUnbookmarked  EventType = "book.unbookmarked"
 
 	// --- User engagement ---
-	UserFollowed EventType = "user.followed"
+	UserFollowed   EventType = "user.followed"
 	UserUnfollowed EventType = "user.unfollowed"
 
 	// --- Book lifecycle ---
 	BookPublished EventType = "book.published"
-	BookUpdated EventType = "book.updated"
-	BookDeleted EventType = "book.deleted"
+	BookUpdated   EventType = "book.updated"
+	BookDeleted   EventType = "book.deleted"
 
 	// --- Chapter engagement ---
 	ChapterRead EventType = "chapter.read"
-	ChapterUpvoted EventType = "chapter.upvoted"
+	ChapterCompleted     EventType = "chapter.completed"
+	ChapterUpvoted       EventType = "chapter.upvoted"
 	ChapterUpvoteRemoved EventType = "chapter.upvote_removed"
 
 	// --- Comment events ---
-	BookCommentCreated EventType = "book.comment_created"
-	BookCommentDeleted EventType = "book.comment_deleted"
-	ChapterCommentCreated EventType = "chapter.comment_created"
-	ChapterCommentDeleted EventType = "chapter.comment_deleted"
+	BookCommentCreated      EventType = "book.comment_created"
+	BookCommentDeleted      EventType = "book.comment_deleted"
+	ChapterCommentCreated   EventType = "chapter.comment_created"
+	ChapterCommentDeleted   EventType = "chapter.comment_deleted"
 	ParagraphCommentCreated EventType = "paragraph.comment_created"
 	ParagraphCommentDeleted EventType = "paragraph.comment_deleted"
 )
@@ -58,14 +59,14 @@ const (
 // Subscribers receive this struct by pointer (so large Metadata maps are
 // not copied); they MUST NOT mutate it.
 type Event struct {
-	Type EventType `json:"type"`
-	BookID string `json:"book_id,omitempty"`
-	ChapterID string `json:"chapter_id,omitempty"`
-	UserID string `json:"user_id,omitempty"`
-	TargetUserID string `json:"target_user_id,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
-	Timestamp time.Time `json:"timestamp"`
-	BotScore float64 `json:"bot_score,omitempty"`
+	Type         EventType      `json:"type"`
+	BookID       string         `json:"book_id,omitempty"`
+	ChapterID    string         `json:"chapter_id,omitempty"`
+	UserID       string         `json:"user_id,omitempty"`
+	TargetUserID string         `json:"target_user_id,omitempty"`
+	Metadata     map[string]any `json:"metadata,omitempty"`
+	Timestamp    time.Time      `json:"timestamp"`
+	BotScore     float64        `json:"bot_score,omitempty"`
 }
 
 // BookScope reports whether the event carries a book context (BookID != "").

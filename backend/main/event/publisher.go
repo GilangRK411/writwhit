@@ -65,9 +65,9 @@ func (p *Publisher) Publish(ctx context.Context, e *Event) {
 // like_count + last_activity_at.
 func (p *Publisher) PublishBookLiked(ctx context.Context, userID, bookID string) {
 	p.Publish(ctx, &Event{
-		Type:   BookLiked,
-		BookID: bookID,
-		UserID: userID,
+		Type:     BookLiked,
+		BookID:   bookID,
+		UserID:   userID,
 		Metadata: map[string]any{"value": 1},
 	})
 }
@@ -75,9 +75,9 @@ func (p *Publisher) PublishBookLiked(ctx context.Context, userID, bookID string)
 // PublishBookUnliked dispatches a book.unliked event.
 func (p *Publisher) PublishBookUnliked(ctx context.Context, userID, bookID string) {
 	p.Publish(ctx, &Event{
-		Type:   BookUnliked,
-		BookID: bookID,
-		UserID: userID,
+		Type:     BookUnliked,
+		BookID:   bookID,
+		UserID:   userID,
 		Metadata: map[string]any{"value": -1},
 	})
 }
@@ -103,9 +103,9 @@ func (p *Publisher) PublishBookRated(ctx context.Context, userID, bookID string,
 // rating_sum).
 func (p *Publisher) PublishBookRatingDeleted(ctx context.Context, userID, bookID string, score int) {
 	p.Publish(ctx, &Event{
-		Type:   BookRatingDeleted,
-		BookID: bookID,
-		UserID: userID,
+		Type:     BookRatingDeleted,
+		BookID:   bookID,
+		UserID:   userID,
 		Metadata: map[string]any{"score": score},
 	})
 }
@@ -113,9 +113,9 @@ func (p *Publisher) PublishBookRatingDeleted(ctx context.Context, userID, bookID
 // PublishBookBookmarked dispatches a book.bookmarked event.
 func (p *Publisher) PublishBookBookmarked(ctx context.Context, userID, bookID, folderID string) {
 	p.Publish(ctx, &Event{
-		Type:   BookBookmarked,
-		BookID: bookID,
-		UserID: userID,
+		Type:     BookBookmarked,
+		BookID:   bookID,
+		UserID:   userID,
 		Metadata: map[string]any{"folder_id": folderID},
 	})
 }
@@ -173,5 +173,38 @@ func (p *Publisher) PublishBookDeleted(ctx context.Context, bookID, userID strin
 		Type:   BookDeleted,
 		BookID: bookID,
 		UserID: userID,
+	})
+}
+
+// --- Phase 2 helpers: chapter read tracking ---
+
+// PublishChapterRead dispatches a chapter.read event. Called by
+// readingprogress.Service.UpdateProgress on every progress update (including
+// the passive progress=0 fired when a user opens a chapter for the first
+// time in a session).
+func (p *Publisher) PublishChapterRead(ctx context.Context, userID, bookID, chapterID string, progress int, completed, isFirstRead, justCompleted bool) {
+	p.Publish(ctx, &Event{
+		Type:      ChapterRead,
+		BookID:    bookID,
+		ChapterID: chapterID,
+		UserID:    userID,
+		Metadata: map[string]any{
+			"progress":       progress,
+			"completed":      completed,
+			"is_first_read":  isFirstRead,
+			"just_completed": justCompleted,
+		},
+	})
+}
+
+// PublishChapterCompleted dispatches a chapter.completed event. Fired exactly
+// once per (user, chapter) pair — the first time reading_progress.completed_at
+// flips from NULL to a timestamp.
+func (p *Publisher) PublishChapterCompleted(ctx context.Context, userID, bookID, chapterID string) {
+	p.Publish(ctx, &Event{
+		Type:      ChapterCompleted,
+		BookID:    bookID,
+		ChapterID: chapterID,
+		UserID:    userID,
 	})
 }
