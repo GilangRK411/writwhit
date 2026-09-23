@@ -3,7 +3,6 @@
 // storage layer (Cloudinary).
 //
 // Accepted input formats (after magic-number verification):
-//
 //   - image/jpeg  (.jpg / .jpeg)
 //   - image/png   (.png)            — both 24-bit opaque and 32-bit alpha
 //   - image/webp  (.webp)           — static or animated; re-encoded
@@ -24,14 +23,20 @@ import (
 // uploads are rejected without allocating a file handle.
 const MaxImageSize = 10 * 1024 * 1024
 
-// MaxDimension bounds the larger of width/height. Combined with MaxPixels it
-// defeats decompression / pixel bombs: a 1 MB file that claims to be a
-// 50 000 × 50 000 px image is rejected at the DecodeConfig step, before any
-// full decode allocates gigabytes of pixel buffer.
+// MaxDimension bounds the larger of width/height as a HARD REJECT (pixel bomb
+// defense). Combined with MaxPixels it defeats decompression / pixel bombs: a
+// 1 MB file that claims to be a 50 000 × 50 000 px image is rejected at the
+// DecodeConfig step, before any full decode allocates gigabytes of pixel
+// buffer.
 const (
 	MaxDimension = 8000
-	MaxPixels    = 50_000_000
+	MaxPixels    = 40_000_000
 )
+
+// TargetDimension is the resize target — images larger than this on either
+// side are auto-resized (downscaled) in pipeline.go after decode, BEFORE the
+// sharpen + WebP encode steps.
+const TargetDimension = 2560
 
 // sniffBytes is how many leading bytes are read for magic-number detection.
 // mimetype needs at most 3072 bytes for its most exotic signatures; 512 is
@@ -111,10 +116,6 @@ type ValidatedImage struct {
 //     BMP) so the caller gets an actionable message.
 //  4. Dimension check via a format-specific DecodeConfig (cheap; no pixel
 //     allocation) to defeat pixel-bomb / decompression-bomb attacks.
-//
-// On success the returned ValidatedImage.Reader is rewound to offset 0 so the
-// caller (Decode step) can read the full file content. The caller owns the
-// underlying file handle and MUST call ValidatedImage.Close() when done.
 func Validate(fh *multipart.FileHeader) (*ValidatedImage, error) {
 	if fh == nil {
 		return nil, fmt.Errorf("media: nil file header")

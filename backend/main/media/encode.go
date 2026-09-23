@@ -14,15 +14,6 @@
 //   - Static  → nativewebp.Encode(w, img, &Options{...})   → single VP8L frame
 //   - Animated → nativewebp.EncodeAll(w, &Animation{...}) → animated WebP
 //     with per-frame durations and a configurable loop count.
-//
-// IMPORTANT side-effect: re-encoding from the decoded pixel matrix strips ALL
-// embedded metadata (EXIF GPS, camera serial, owner name, XMP, ICC profile).
-// The output WebP carries only pixels + (for animations) frame timing. This
-// is a privacy win that requires no extra stripping code.
-//
-// UseExtendedFormat is left FALSE: we do not need the VP8X container because
-// (a) we strip all metadata and (b) VP8L already supports alpha without it.
-// This keeps the output as small as possible.
 package media
 
 import (
@@ -36,11 +27,9 @@ import (
 )
 
 // EncodeOptions exposes the (intentionally minimal) encoder knobs. The
-// defaults are tuned for our use-case: best compression, no extended format.
-//
-// Callers normally do NOT need to override these — the package-level Process
-// helper applies sensible defaults. The struct exists for tests and for
-// future tuning without an API break.
+// defaults are tuned for our use-case: best compression, no extended format,
+// light sharpening to counteract any softness introduced by the frontend's
+// resize step.
 type EncodeOptions struct {
 	// CompressionLevel controls encoder effort. Higher = smaller files, more
 	// CPU. Default BestCompression is fine for a write-once-read-many upload
@@ -61,14 +50,11 @@ type EncodeOptions struct {
 }
 
 // DefaultSharpenSigma is the light sharpening strength applied by Process.
-// 0.5 is a conservative value: visible but not aggressive.
 const DefaultSharpenSigma = 0.5
 
-// defaultEncodeOptions is applied by Process. BestCompression is chosen
-// because the encode happens once per upload (amortised over many reads) and
-// the byte savings reduce both storage cost and bandwidth on every subsequent image fetch.
+// defaultEncodeOptions is applied by Process.
 var defaultEncodeOptions = EncodeOptions{
-	CompressionLevel:  nativewebp.BestCompression,
+	CompressionLevel:  nativewebp.DefaultCompression,
 	UseExtendedFormat: false,
 	SharpenSigma:      DefaultSharpenSigma,
 }
@@ -82,9 +68,6 @@ var defaultEncodeOptions = EncodeOptions{
 // animated WebP with per-frame durations preserved from the source GIF. The
 // loop count is mapped from the GIF LoopCount: 0 (GIF "loop forever") → 0
 // (WebP "loop forever"); any other value is preserved as-is.
-//
-// The returned string is always "webp" — the canonical output extension,
-// regardless of the input format.
 func Encode(d *DecodedImage, opts EncodeOptions) (io.Reader, string, error) {
 	if d == nil {
 		return nil, "", fmt.Errorf("media: nil decoded image")
@@ -157,6 +140,9 @@ func encodeAnimated(w io.Writer, seq *FrameSequence, opt *nativewebp.Options, sh
 	return nativewebp.EncodeAll(w, ani, opt)
 }
 
+// sharpenMaxPixels is the pixel count above which the sharpen pass is skipped.
+const sharpenMaxPixels = 4_000_000
+
 // sharpen applies an unsharp-mask sharpening pass via imaging.Sharpen when
 // sigma > 0. A sigma of 0 (or negative) is a no-op — the input image is
 // returned unchanged. This no-op path exists so callers can disable
@@ -164,6 +150,11 @@ func encodeAnimated(w io.Writer, seq *FrameSequence, opt *nativewebp.Options, sh
 // CPU cost.
 func sharpen(img image.Image, sigma float64) image.Image {
 	if sigma <= 0 || img == nil {
+		return img
+	}
+	bounds := img.Bounds()
+	pixels := int64(bounds.Dx()) * int64(bounds.Dy())
+	if pixels > sharpenMaxPixels {
 		return img
 	}
 	return imaging.Sharpen(img, sigma)

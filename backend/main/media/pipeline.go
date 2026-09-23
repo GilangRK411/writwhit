@@ -8,24 +8,17 @@
 package media
 
 import (
-	"fmt"
+	"image"
 	"io"
 	"mime/multipart"
+
+	"github.com/disintegration/imaging"
 )
 
 // Process is the full upload pipeline: validate (size + magic number +
 // dimension) → decode (full pixel matrix, EXIF stripped by virtue of decode)
-// → encode (lossless VP8L WebP, static or animated).
-//
-// On success returns:
-//   - reader: a rewindable *bytes.Reader over the WebP bytes, ready for
-//     storage.Upload. Positioned at offset 0.
-//   - ext: always "webp" — the canonical output extension. Pass this to
-//     storage so the public ID / Content-Type hint is correct.
-//   - err: non-nil on any failure; reader and ext are zero-value then.
-//
-// The multipart file handle opened inside Process is ALWAYS closed before
-// return (success or failure), so the caller does not need to manage it.
+// → resize (auto-downscale to TargetDimension if larger) → encode (lossless
+// VP8L WebP, static or animated).
 func Process(fh *multipart.FileHeader) (reader io.Reader, ext string, err error) {
 	v, err := Validate(fh)
 	if err != nil {
@@ -37,7 +30,7 @@ func Process(fh *multipart.FileHeader) (reader io.Reader, ext string, err error)
 	if err != nil {
 		return nil, "", err
 	}
-
+	resizeForOutput(d)
 	r, extName, err := Encode(d, defaultEncodeOptions)
 	if err != nil {
 		return nil, "", err
@@ -46,8 +39,7 @@ func Process(fh *multipart.FileHeader) (reader io.Reader, ext string, err error)
 }
 
 // ProcessWithOpts is the variant for callers that need non-default encoder
-// settings (e.g. tests that want BestSpeed). Same lifecycle contract as
-// Process.
+// settings (e.g. tests that want BestSpeed). Same lifecycle contract as Process.
 func ProcessWithOpts(fh *multipart.FileHeader, opts EncodeOptions) (io.Reader, string, error) {
 	v, err := Validate(fh)
 	if err != nil {
@@ -60,6 +52,8 @@ func ProcessWithOpts(fh *multipart.FileHeader, opts EncodeOptions) (io.Reader, s
 		return nil, "", err
 	}
 
+	resizeForOutput(d)
+
 	r, extName, err := Encode(d, opts)
 	if err != nil {
 		return nil, "", err
@@ -67,12 +61,37 @@ func ProcessWithOpts(fh *multipart.FileHeader, opts EncodeOptions) (io.Reader, s
 	return r, extName, nil
 }
 
-// Describe returns a short human-readable description of an input that
-// Process would accept, suitable for embedding in error messages or for
-// surfaced in the API's documentation endpoint. Not on the hot path.
-func Describe(fh *multipart.FileHeader) string {
-	if fh == nil {
-		return "<nil>"
+// resizeForOutput downscales the decoded image (or each animated frame) to
+// fit within TargetDimension × TargetDimension, preserving aspect ratio.
+func resizeForOutput(d *DecodedImage) {
+	if d == nil {
+		return
 	}
-	return fmt.Sprintf("%s (%d bytes, content-type=%s)", fh.Filename, fh.Size, fh.Header.Get("Content-Type"))
+	if d.IsAnimated() && d.Animated != nil {
+		for i, fr := range d.Animated.Frames {
+			d.Animated.Frames[i] = fitIfLarge(fr)
+		}
+		if len(d.Animated.Frames) > 0 {
+			b := d.Animated.Frames[0].Bounds()
+			d.Animated.Width = b.Dx()
+			d.Animated.Height = b.Dy()
+		}
+		return
+	}
+	if d.Static != nil {
+		d.Static = fitIfLarge(d.Static)
+	}
+}
+
+// fitIfLarge returns img resized to TargetDimension if either side exceeds
+// it; otherwise returns img unchanged.
+func fitIfLarge(img image.Image) image.Image {
+	if img == nil {
+		return img
+	}
+	b := img.Bounds()
+	if b.Dx() <= TargetDimension && b.Dy() <= TargetDimension {
+		return img
+	}
+	return imaging.Fit(img, TargetDimension, TargetDimension, imaging.Lanczos)
 }
