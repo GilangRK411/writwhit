@@ -1,11 +1,6 @@
-// Package popularity — service.go is the read-side service consumed by the
-// HTTP handler. It reads from the snapshot table (for popular/trending) and
-// the books table (for new) — NO real-time computation, so the endpoints are
-// O(limit) index scans regardless of platform size.
-//
-// ListPopular   → /books/popular?window=7d|30d|all  (reads snapshots)
-// ListTrending  → /books/trending                   (alias for popular?window=7d)
-// ListNew       → /books/new                        (reads books ORDER BY created_at DESC)
+// Package popularity — service.go: read-side service for popularity endpoints.
+// Reads snapshots (popular/trending/hot/rising/top-rated/discussed/finished) +
+// books table (new). No real-time computation — all O(limit) index scans.
 package popularity
 
 import (
@@ -23,10 +18,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// BookSummary is the lightweight wire representation returned by the popularity
-// endpoints. The full book payload (description, tags, etc.) is intentionally
-// omitted — the /books/popular list is a discovery surface, not a detail page.
-// Callers that need the full payload follow up with GET /books/:id.
+// BookSummary is the lightweight wire representation. Discovery surface, not
+// a detail page — callers follow up with GET /books/:id for full payload.
 type BookSummary struct {
 	ID             string    `json:"id"`
 	Title          string    `json:"title"`
@@ -41,15 +34,12 @@ type BookSummary struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
-// Service is the read-side popularity service. Construct once via NewService
-// and inject into the handler.
 type Service struct {
 	db     *gorm.DB
 	repo   Repository
 	logger *zap.Logger
 }
 
-// NewService builds a Service. db may be nil (falls back to database.GetDB()).
 func NewService(db *gorm.DB, repo Repository, log *zap.Logger) *Service {
 	if db == nil {
 		db = database.GetDB()
@@ -60,15 +50,69 @@ func NewService(db *gorm.DB, repo Repository, log *zap.Logger) *Service {
 	return &Service{db: db, repo: repo, logger: log}
 }
 
-// ListPopular returns books ordered by popularity score for the given window.
-// Reads from book_popularity_snapshots (pre-computed by the scorer) + joins
-// with books for the wire fields.
+// ListPopular returns books ordered by composite score. window defaults to 7d.
 func (s *Service) ListPopular(ctx context.Context, window string, limit, offset int) ([]BookSummary, error) {
-	if s == nil || s.repo == nil {
-		return nil, utils.New(http.StatusServiceUnavailable, "popularity service not configured")
-	}
 	if window == "" {
 		window = Window7d
+	}
+	return s.listBySort(ctx, SortByScore, window, limit, offset)
+}
+
+// ListTrending is an alias for ListBySort(SortByScore, 1d). 1d surfaces
+// real-time virality (last 24h) — distinct from "popular" (default 7d).
+func (s *Service) ListTrending(ctx context.Context, limit, offset int) ([]BookSummary, error) {
+	return s.listBySort(ctx, SortByScore, Window1d, limit, offset)
+}
+
+// ListHot returns books with momentum + volume (velocity×2 + reads), 7d default.
+func (s *Service) ListHot(ctx context.Context, window string, limit, offset int) ([]BookSummary, error) {
+	if window == "" {
+		window = Window7d
+	}
+	return s.listBySort(ctx, SortByHot, window, limit, offset)
+}
+
+// ListRising returns fast-climbing books (velocity only), 7d default.
+// minEventsThreshold=5 filters single-event false positives.
+func (s *Service) ListRising(ctx context.Context, window string, limit, offset int) ([]BookSummary, error) {
+	if window == "" {
+		window = Window7d
+	}
+	return s.listBySort(ctx, SortByRising, window, limit, offset)
+}
+
+// ListTopRated returns books sorted by Bayesian rating, "all" default.
+func (s *Service) ListTopRated(ctx context.Context, window string, limit, offset int) ([]BookSummary, error) {
+	if window == "" {
+		window = WindowAll
+	}
+	return s.listBySort(ctx, SortByTopRated, window, limit, offset)
+}
+
+// ListDiscussed returns books sorted by comment volume, 7d default.
+// minEventsThreshold=3 filters books with only 1-2 comments.
+func (s *Service) ListDiscussed(ctx context.Context, window string, limit, offset int) ([]BookSummary, error) {
+	if window == "" {
+		window = Window7d
+	}
+	return s.listBySort(ctx, SortByDiscussed, window, limit, offset)
+}
+
+// ListFinished returns books sorted by read-through rate, "all" default.
+// No is_completed filter — ongoing books can still have high completion rates.
+func (s *Service) ListFinished(ctx context.Context, window string, limit, offset int) ([]BookSummary, error) {
+	if window == "" {
+		window = WindowAll
+	}
+	return s.listBySort(ctx, SortByFinished, window, limit, offset)
+}
+
+// listBySort is the shared backend for all snapshot-based endpoints.
+// Validates window, fetches snapshots by sort mode, joins books + authors,
+// returns BookSummary slice preserving the snapshot's sort order.
+func (s *Service) listBySort(ctx context.Context, sort SortMode, window string, limit, offset int) ([]BookSummary, error) {
+	if s == nil || s.repo == nil {
+		return nil, utils.New(http.StatusServiceUnavailable, "popularity service not configured")
 	}
 	if !isValidWindow(window) {
 		return nil, utils.New(http.StatusBadRequest, fmt.Sprintf("invalid window %q (use 1d, 7d, 30d, or all)", window))
@@ -80,8 +124,8 @@ func (s *Service) ListPopular(ctx context.Context, window string, limit, offset 
 		offset = 0
 	}
 
-	// 1. Fetch snapshots ordered by score DESC.
-	snapshots, err := s.repo.ListByWindow(ctx, window, WeightVersion, limit, offset)
+	// 1. Fetch snapshots ordered by sort mode.
+	snapshots, err := s.repo.ListByWindow(ctx, window, WeightVersion, sort, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list snapshots: %w", err)
 	}
@@ -89,15 +133,19 @@ func (s *Service) ListPopular(ctx context.Context, window string, limit, offset 
 		return []BookSummary{}, nil
 	}
 
-	// 2. Collect book IDs for the IN clause.
+	// 2. Collect book IDs.
 	bookIDs := make([]string, len(snapshots))
-	scoreByID := make(map[string]float64, len(snapshots))
 	for i, snap := range snapshots {
 		bookIDs[i] = snap.BookID
-		scoreByID[snap.BookID] = snap.Score
 	}
 
-	// 3. Fetch book rows for the wire fields.
+	// 3. Fetch book rows + authors in 2 batched queries (no N+1).
+	return s.joinBookSummaries(ctx, snapshots, bookIDs, window)
+}
+
+// joinBookSummaries fetches book + author rows for the given snapshot set and
+// builds BookSummary entries, preserving the snapshot's sort order.
+func (s *Service) joinBookSummaries(ctx context.Context, snapshots []*BookPopularitySnapshot, bookIDs []string, window string) ([]BookSummary, error) {
 	var books []struct {
 		ID          string `gorm:"column:id"`
 		Title       string `gorm:"column:title"`
@@ -115,7 +163,6 @@ func (s *Service) ListPopular(ctx context.Context, window string, limit, offset 
 		return nil, fmt.Errorf("fetch books: %w", err)
 	}
 
-	// 4. Fetch author names (single batched query via the users table).
 	authorIDs := make([]string, 0, len(books))
 	for _, b := range books {
 		authorIDs = append(authorIDs, b.AuthorID)
@@ -146,7 +193,6 @@ func (s *Service) ListPopular(ctx context.Context, window string, limit, offset 
 		}
 	}
 
-	// 5. Build response, preserving the snapshot's score ordering.
 	bookByID := make(map[string]struct {
 		Title, CoverURL, AuthorID string
 		IsCompleted, AdultMode    bool
@@ -181,14 +227,8 @@ func (s *Service) ListPopular(ctx context.Context, window string, limit, offset 
 	return out, nil
 }
 
-// ListTrending is a convenience alias for ListPopular with window="7d".
-func (s *Service) ListTrending(ctx context.Context, limit, offset int) ([]BookSummary, error) {
-	return s.ListPopular(ctx, Window7d, limit, offset)
-}
-
-// ListNew returns books ordered by created_at DESC. Does NOT use the snapshot
-// table — this is a simple query against the books table. Exposed as a
-// separate endpoint so the frontend's "New" tab has a stable URL.
+// ListNew returns books ordered by created_at DESC. Direct query against books
+// table — no snapshot involvement. Public books only (is_public=true).
 func (s *Service) ListNew(ctx context.Context, limit, offset int) ([]BookSummary, error) {
 	if s == nil || s.db == nil {
 		return nil, utils.New(http.StatusServiceUnavailable, "popularity service not configured")
@@ -219,7 +259,6 @@ func (s *Service) ListNew(ctx context.Context, limit, offset int) ([]BookSummary
 		Find(&books).Error; err != nil {
 		return nil, fmt.Errorf("list new books: %w", err)
 	}
-
 	if len(books) == 0 {
 		return []BookSummary{}, nil
 	}
@@ -270,9 +309,8 @@ func (s *Service) ListNew(ctx context.Context, limit, offset int) ([]BookSummary
 	return out, nil
 }
 
-// GetSnapshot returns the popularity snapshot for a single book + window.
-// Used by the book detail page's "popularity badge" UI. Returns
-// utils.ErrNotFound when no snapshot exists (book has no engagement yet).
+// GetSnapshot returns the snapshot for a single book + window.
+// Used by the book detail page's popularity badge.
 func (s *Service) GetSnapshot(ctx context.Context, bookID, window string) (*BookPopularitySnapshot, error) {
 	if s == nil || s.repo == nil {
 		return nil, utils.New(http.StatusServiceUnavailable, "popularity service not configured")

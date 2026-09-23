@@ -42,9 +42,14 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 	r.GET("/api/v1/books/search", deps.AuthMiddleware.OptionalAuth(), handlers.Book.Search)
 	r.GET("/api/v1/books/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Book.GetByID)
 
-	// Phase 3: Popularity discovery endpoints (public — no auth required).
+	// Popularity discovery endpoints (public — no auth required).
 	r.GET("/api/v1/books/popular", handlers.Popularity.ListPopular)
 	r.GET("/api/v1/books/trending", handlers.Popularity.ListTrending)
+	r.GET("/api/v1/books/hot", handlers.Popularity.ListHot)
+	r.GET("/api/v1/books/rising", handlers.Popularity.ListRising)
+	r.GET("/api/v1/books/top-rated", handlers.Popularity.ListTopRated)
+	r.GET("/api/v1/books/discussed", handlers.Popularity.ListDiscussed)
+	r.GET("/api/v1/books/finished", handlers.Popularity.ListFinished)
 	r.GET("/api/v1/books/new", handlers.Popularity.ListNew)
 
 	// Users (public profile + listings).

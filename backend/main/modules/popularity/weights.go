@@ -8,9 +8,9 @@
 // most books land in the 2-8 range because no book maxes every signal.
 package popularity
 
-// WeightVersion tracks which weight table produced a snapshot. Bump this when
-// the WeightTable values change so old snapshots can be invalidated.
-const WeightVersion = 2
+// WeightVersion tracks which weight table produced a snapshot. Bump on weight
+// or schema changes to invalidate old snapshots (scorer overwrites on next run).
+const WeightVersion = 3
 
 // Window constants. The string values are the canonical window labels stored
 // in the `window` column and accepted by the /books/popular?window= endpoint.
@@ -59,6 +59,11 @@ func WindowDuration(window string) (durationHours int64, isAllTime bool) {
 
 // HalfLifeHours returns the Hacker-News-style decay half-life for a window.
 // Events older than the half-life contribute less than 50% weight.
+//
+//   - 1d window  → 12h half-life
+//   - 7d window  → 3.5d half-life (84h)
+//   - 30d window → 15d half-life (360h)
+//   - all window → no decay (handled separately — uses raw counters)
 func HalfLifeHours(window string) float64 {
 	switch window {
 	case Window1d:
@@ -72,7 +77,9 @@ func HalfLifeHours(window string) float64 {
 	}
 }
 
-// WeightTable holds the 11 per-signal weights for a single window.
+// WeightTable holds the 11 per-signal weights for a single window. All
+// signals are normalised to [0, 1] before these weights are applied, so the
+// weights are directly comparable across signals.
 type WeightTable struct {
 	Like            float64
 	Follow          float64

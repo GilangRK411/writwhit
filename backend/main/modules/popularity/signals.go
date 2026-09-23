@@ -89,7 +89,7 @@ func rateNormalized(value, max float64) float64 {
 	return v
 }
 
-// computeBayesianRating returns the IMDb-style Bayesian rating:
+// computeBayesianRating returns the IMDb-style Bayesian rating.
 func computeBayesianRating(ratingSum, ratingCount int64, globalAvg float64) float64 {
 	const m = minRatingPrior
 	if ratingCount <= 0 {
@@ -139,35 +139,34 @@ func computeVelocity(firstHalf, lastHalf int64) float64 {
 // bookSignals holds all computed (raw) signals for a single book in a single window.
 type bookSignals struct {
 	bookID string
-
 	likesDecayed     float64
 	followsDecayed   float64
 	upvotesDecayed   float64
 	commentsDecayed  float64
 	bookmarksDecayed float64
 	chapterReadsDec  float64
-
 	uniqueReaders int64
 	avgProgress   float64
-
 	readThroughRate float64
 	bayesianRating  float64
 	velocity        float64
-
 	eventsCount int
 }
 
+// componentBreakdown holds the 7 weighted cluster scores. The composite Score
+// is the sum of all 7.
 type componentBreakdown struct {
-	Likes    float64
-	Follows  float64
-	Reads    float64
-	Through  float64
-	Rating   float64
-	Velocity float64
+	Likes      float64
+	Follows    float64
+	Reads      float64
+	Through    float64
+	Rating     float64
+	Discussion float64
+	Velocity   float64
 }
 
-// computeComponents applies the weight table to the raw signals and returns
-// the 6 cluster components + the composite score.
+// computeComponents applies weights to raw signals → 7 cluster components + composite score.
+// Normalisation happens HERE so the fetcher stays simple (raw counts only).
 func computeComponents(sig bookSignals, w WeightTable) (componentBreakdown, float64) {
 	normLikes := log1pNormalized(sig.likesDecayed)
 	normFollows := log1pNormalized(sig.followsDecayed)
@@ -176,21 +175,19 @@ func computeComponents(sig bookSignals, w WeightTable) (componentBreakdown, floa
 	normUpvotes := log1pNormalized(sig.upvotesDecayed)
 	normComments := log1pNormalized(sig.commentsDecayed)
 	normBookmarks := log1pNormalized(sig.bookmarksDecayed)
-
 	normProgress := rateNormalized(sig.avgProgress, 100.0)
 	normThrough := rateNormalized(sig.readThroughRate, 1.0)
 	normRating := rateNormalized(sig.bayesianRating, 5.0)
-
 	normVelocity := sig.velocity
-
 	c := componentBreakdown{
-		Likes:    w.Like*normLikes + w.Bookmarks*normBookmarks + w.ChapterUpvotes*normUpvotes,
-		Follows:  w.Follow * normFollows,
-		Reads:    w.UniqueReaders*normReaders + w.ChapterReads*normChapterReads + w.ReadingProgress*normProgress,
-		Through:  w.ReadThrough * normThrough,
-		Rating:   w.BayesianRating*normRating + w.ChapterComments*normComments,
-		Velocity: w.Velocity * normVelocity,
+		Likes:      w.Like*normLikes + w.Bookmarks*normBookmarks + w.ChapterUpvotes*normUpvotes,
+		Follows:    w.Follow * normFollows,
+		Reads:      w.UniqueReaders*normReaders + w.ChapterReads*normChapterReads + w.ReadingProgress*normProgress,
+		Through:    w.ReadThrough * normThrough,
+		Rating:     w.BayesianRating * normRating,
+		Discussion: w.ChapterComments * normComments,
+		Velocity:   w.Velocity * normVelocity,
 	}
-	total := c.Likes + c.Follows + c.Reads + c.Through + c.Rating + c.Velocity
+	total := c.Likes + c.Follows + c.Reads + c.Through + c.Rating + c.Discussion + c.Velocity
 	return c, total
 }

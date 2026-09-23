@@ -120,18 +120,19 @@ func (s *Scorer) computeWindow(ctx context.Context, window string) {
 	for _, sig := range signals {
 		components, total := computeComponents(*sig, w)
 		snapshots = append(snapshots, &BookPopularitySnapshot{
-			BookID:            sig.bookID,
-			Window:            window,
-			Score:             total,
-			ComponentLikes:    components.Likes,
-			ComponentFollows:  components.Follows,
-			ComponentReads:    components.Reads,
-			ComponentThrough:  components.Through,
-			ComponentRating:   components.Rating,
-			ComponentVelocity: components.Velocity,
-			EventsCount:       sig.eventsCount,
-			WeightVersion:     WeightVersion,
-			ComputedAt:        now,
+			BookID:              sig.bookID,
+			Window:              window,
+			Score:               total,
+			ComponentLikes:      components.Likes,
+			ComponentFollows:    components.Follows,
+			ComponentReads:      components.Reads,
+			ComponentThrough:    components.Through,
+			ComponentRating:     components.Rating,
+			ComponentDiscussion: components.Discussion,
+			ComponentVelocity:   components.Velocity,
+			EventsCount:         sig.eventsCount,
+			WeightVersion:       WeightVersion,
+			ComputedAt:          now,
 		})
 	}
 
@@ -212,6 +213,8 @@ func (s *Scorer) fetchGlobalRatingAvg(ctx context.Context) (float64, error) {
 	return avg, err
 }
 
+// fetchWindowedSignals fetches all signals for a 7d or 30d window by scanning
+// book_events (with time filter) + chapter_reading_progress.
 func (s *Scorer) fetchWindowedSignals(ctx context.Context, window string, globalAvg float64) (map[string]*bookSignals, error) {
 	durationHours, _ := WindowDuration(window)
 	if durationHours <= 0 {
@@ -437,7 +440,8 @@ GROUP BY book_id
 	return signals, nil
 }
 
-// fetchAllTimeSignals fetches signals for the "all" window using.
+// fetchAllTimeSignals fetches signals for the "all" window using
+// book_statistics counters directly (fast path — no event scan needed).
 func (s *Scorer) fetchAllTimeSignals(ctx context.Context, globalAvg float64) (map[string]*bookSignals, error) {
 	if s.bookStats == nil {
 		return nil, fmt.Errorf("popularity: bookStats repo required for all-time window")
