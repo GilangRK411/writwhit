@@ -42,7 +42,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 	r.GET("/api/v1/books/search", deps.AuthMiddleware.OptionalAuth(), handlers.Book.Search)
 	r.GET("/api/v1/books/:id", deps.AuthMiddleware.OptionalAuth(), handlers.adultGuard.Guard(middleware.AdultEntityBook, "id"), handlers.Book.GetByID)
 
-	// Popularity discovery endpoints (public — no auth required).
+	// Popularity discovery endpoints.
 	r.GET("/api/v1/books/popular", handlers.Popularity.ListPopular)
 	r.GET("/api/v1/books/trending", handlers.Popularity.ListTrending)
 	r.GET("/api/v1/books/hot", handlers.Popularity.ListHot)
@@ -126,8 +126,25 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 	authGrp.PATCH("/api/v1/users/me/privacy", handlers.User.UpdatePrivacySettings)
 	authGrp.DELETE("/api/v1/users/me", wrapDeleteAccount(handlers))
 
-	// Continue-reading list (auth — user-scoped).
+	// Continue-reading list.
 	authGrp.GET("/api/v1/users/me/continue-reading", handlers.ReadingProgress.ListContinueReading)
+
+	// User preferences.
+	authGrp.GET("/api/v1/users/me/preferences", handlers.Preferences.GetPreferences)
+	authGrp.POST("/api/v1/users/me/preferences", handlers.Preferences.SetPreferences)
+	authGrp.DELETE("/api/v1/users/me/preferences", handlers.Preferences.ClearPreferences)
+
+	// Personalized recommendation.
+	authGrp.GET("/api/v1/books/for-you", handlers.Preferences.ListForYou)
+
+	// Discovery endpoints.
+	authGrp.GET("/api/v1/books/similar/:id", handlers.Preferences.ListSimilar)
+	authGrp.GET("/api/v1/books/because-you-read", handlers.Preferences.ListBecauseYouRead)
+	authGrp.GET("/api/v1/books/hidden-gems", handlers.Preferences.ListHiddenGems)
+	authGrp.GET("/api/v1/tags/suggested", handlers.Preferences.ListSuggestedTags)
+
+	// Insights (auth). User's analytics dashboard.
+	authGrp.GET("/api/v1/users/me/insights", handlers.Preferences.GetInsights)
 
 	// Book (Sets Complete / Incomplete) (auth — toggle + status check).
 	authGrp.PATCH("/api/v1/books/:id/complete", handlers.Book.Complete)

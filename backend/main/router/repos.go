@@ -29,12 +29,14 @@ import (
 	"github.com/writwhit/backend/main/database"
 	"github.com/writwhit/backend/main/event/handlers"
 	"github.com/writwhit/backend/main/middleware"
+	"github.com/writwhit/backend/main/modules/affinity"
 	"github.com/writwhit/backend/main/modules/authtoken"
 	"github.com/writwhit/backend/main/modules/bookstatistics"
 	"github.com/writwhit/backend/main/modules/chapterstatistics"
 	"github.com/writwhit/backend/main/modules/popularity"
 	"github.com/writwhit/backend/main/modules/readingprogress"
 	"github.com/writwhit/backend/main/modules/userprivacy"
+	"github.com/writwhit/backend/main/modules/preferences"
 	"github.com/writwhit/backend/main/security/session"
 	"gorm.io/gorm"
 )
@@ -63,6 +65,8 @@ type Repos struct {
 	ChapterStats     chapterstatistics.Repository
 	ReadingProgress  readingprogress.Repository
 	Popularity       popularity.Repository
+	Preferences      preferences.Repository
+	Affinity         affinity.Repository
 	AuthToken        authtoken.Repository
 	Privacy          userprivacy.Repository
 }
@@ -104,6 +108,7 @@ type Handlers struct {
 	checkpointSvc        *checkpoint.Service
 	Popularity           *popularity.Handler
 	ReadingProgress      *readingprogress.Handler
+	Preferences          *preferences.Handler
 }
 
 // BuildRepos constructs all repositories from db. db may be nil, in which
@@ -133,6 +138,8 @@ func BuildRepos(db *gorm.DB) *Repos {
 		ChapterStats:     chapterstatistics.NewRepository(db),
 		ReadingProgress:  readingprogress.NewRepository(db),
 		Popularity:       popularity.NewRepository(db),
+		Preferences:      preferences.NewRepository(db),
+		Affinity:         affinity.NewRepository(db),
 		AuthToken:        authtoken.NewRepository(db),
 		Privacy:          userprivacy.NewRepository(db),
 	}
@@ -325,6 +332,15 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 	popularitySvc := popularity.NewService(database.GetDB(), repos.Popularity, log)
 	popularityH := popularity.NewHandler(popularitySvc)
 	readingProgressH := readingprogress.NewHandler(readingProgressSvc)
+	affinitySubscriber := affinity.NewSubscriber(repos.Affinity, database.GetDB(), log)
+	affinitySubscriber.RegisterAll(deps.EventBus)
+	preferencesSvc := preferences.NewService(
+		database.GetDB(), repos.Preferences,
+		repos.Tag, repos.Category, popularitySvc,
+		repos.Affinity,
+		log,
+	)
+	preferencesH := preferences.NewHandler(preferencesSvc)
 
 	return &Handlers{
 		User:                 userH,
@@ -362,6 +378,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 		checkpointSvc:        checkpointSvc,
 		Popularity:           popularityH,
 		ReadingProgress:      readingProgressH,
+		Preferences:          preferencesH,
 	}, nil
 }
 
