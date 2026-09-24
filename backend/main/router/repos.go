@@ -34,9 +34,9 @@ import (
 	"github.com/writwhit/backend/main/modules/bookstatistics"
 	"github.com/writwhit/backend/main/modules/chapterstatistics"
 	"github.com/writwhit/backend/main/modules/popularity"
+	"github.com/writwhit/backend/main/modules/preferences"
 	"github.com/writwhit/backend/main/modules/readingprogress"
 	"github.com/writwhit/backend/main/modules/userprivacy"
-	"github.com/writwhit/backend/main/modules/preferences"
 	"github.com/writwhit/backend/main/security/session"
 	"gorm.io/gorm"
 )
@@ -173,7 +173,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 	}
 
 	// viewerAdult resolves 18+ eligibility from the user's birth date.
-	viewerAdult := &viewerAdultPolicyAdapter{users: repos.User}
+	viewerAdult := &viewerAdultPolicyAdapter{users: repos.User, privacy: repos.Privacy}
 
 	// adultEntities maps route entities.
 	adultEntities := &adultEntityResolverAdapter{
@@ -338,6 +338,7 @@ func BuildHandlers(deps *Deps, repos *Repos) (*Handlers, error) {
 		database.GetDB(), repos.Preferences,
 		repos.Tag, repos.Category, popularitySvc,
 		repos.Affinity,
+		repos.Privacy,
 		log,
 	)
 	preferencesH := preferences.NewHandler(preferencesSvc)

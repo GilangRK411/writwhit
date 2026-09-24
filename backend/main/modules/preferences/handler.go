@@ -197,3 +197,41 @@ func (h *Handler) GetInsights(c *gin.Context) {
 	}
 	utils.OK(c, resp)
 }
+
+// --- Adult Content Toggle ---
+
+// GetContentPreferences handles GET /users/me/content-preferences.
+// Returns the adult content toggle state + age eligibility.
+func (h *Handler) GetContentPreferences(c *gin.Context) {
+	if h.svc == nil {
+		utils.Error(c, utils.New(http.StatusServiceUnavailable, "service not configured"))
+		return
+	}
+	resp, err := h.svc.GetContentPreferences(c.Request.Context(), middleware.UserID(c))
+	if err != nil {
+		utils.Error(c, err)
+		return
+	}
+	utils.OK(c, resp)
+}
+
+// UpdateContentPreferences handles PATCH /users/me/content-preferences.
+// Body: {"adult_content_enabled": true}
+// Returns 403 if user is under 18.
+func (h *Handler) UpdateContentPreferences(c *gin.Context) {
+	if h.svc == nil {
+		utils.Error(c, utils.New(http.StatusServiceUnavailable, "service not configured"))
+		return
+	}
+	var req UpdateContentPreferencesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.Error(c, utils.Wrap(err, http.StatusBadRequest, "invalid request body"))
+		return
+	}
+	resp, err := h.svc.UpdateContentPreferences(c.Request.Context(), middleware.UserID(c), req)
+	if err != nil {
+		utils.Error(c, err)
+		return
+	}
+	utils.OK(c, resp)
+}

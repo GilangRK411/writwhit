@@ -23,18 +23,19 @@ import (
 
 // UserPrivacy is the GORM model for the user_privacy table. One row per user.
 type UserPrivacy struct {
-	UserID string `gorm:"primaryKey;type:text" json:"user_id"`
-	BirthDatePrivate   bool `gorm:"default:true;not null" json:"birth_date_private"`
-	LocationPrivate    bool `gorm:"default:false;not null" json:"location_private"`
-	WebsitePrivate     bool `gorm:"default:false;not null" json:"website_private"`
-	BioPrivate         bool `gorm:"default:false;not null" json:"bio_private"`
-	DescriptionPrivate bool `gorm:"default:false;not null" json:"description_private"`
-	FollowersCountPrivate bool `gorm:"default:false;not null" json:"followers_count_private"`
-	FollowersListPrivate  bool `gorm:"default:false;not null" json:"followers_list_private"`
-	FollowingCountPrivate bool `gorm:"default:false;not null" json:"following_count_private"`
-	FollowingListPrivate  bool `gorm:"default:false;not null" json:"following_list_private"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	UserID                string `gorm:"primaryKey;type:text" json:"user_id"`
+	BirthDatePrivate      bool   `gorm:"default:true;not null" json:"birth_date_private"`
+	LocationPrivate       bool   `gorm:"default:false;not null" json:"location_private"`
+	WebsitePrivate        bool   `gorm:"default:false;not null" json:"website_private"`
+	BioPrivate            bool   `gorm:"default:false;not null" json:"bio_private"`
+	DescriptionPrivate    bool   `gorm:"default:false;not null" json:"description_private"`
+	FollowersCountPrivate bool   `gorm:"default:false;not null" json:"followers_count_private"`
+	FollowersListPrivate  bool   `gorm:"default:false;not null" json:"followers_list_private"`
+	FollowingCountPrivate bool   `gorm:"default:false;not null" json:"following_count_private"`
+	FollowingListPrivate  bool   `gorm:"default:false;not null" json:"following_list_private"`
+	AdultContentEnabled bool      `gorm:"default:false;not null" json:"adult_content_enabled"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
 }
 
 // TableName returns the user_privacy table name.

@@ -57,6 +57,7 @@ type Service struct {
 	cats     category.Repository
 	pop      PopularFetcher
 	affinity AffinityFetcher
+	privacy  PrivacyRepo
 	logger   *zap.Logger
 	cache    sync.Map
 }
@@ -69,14 +70,14 @@ type AffinityFetcher interface {
 	GetCategoryAffinity(ctx context.Context, userID string) (map[string]float64, error)
 }
 
-func NewService(db *gorm.DB, repo Repository, tags tag.Repository, cats category.Repository, pop PopularFetcher, aff AffinityFetcher, log *zap.Logger) *Service {
+func NewService(db *gorm.DB, repo Repository, tags tag.Repository, cats category.Repository, pop PopularFetcher, aff AffinityFetcher, priv PrivacyRepo, log *zap.Logger) *Service {
 	if db == nil {
 		db = database.GetDB()
 	}
 	if log == nil {
 		log = logger.L
 	}
-	return &Service{db: db, repo: repo, tags: tags, cats: cats, pop: pop, affinity: aff, logger: log}
+	return &Service{db: db, repo: repo, tags: tags, cats: cats, pop: pop, affinity: aff, privacy: priv, logger: log}
 }
 
 // SetPreferences validates + resolves slugs → IDs + upserts both tables.

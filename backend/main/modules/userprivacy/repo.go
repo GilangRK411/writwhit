@@ -20,18 +20,15 @@ import (
 // Repository is the persistence contract for the UserPrivacy aggregate.
 type Repository interface {
 	// GetOrCreate loads the privacy row for userID, creating one with
-	// defaults when it does not exist. The default row has
-	// birth_date_private=true and all other *_private=false (see model.go).
-	// This is the primary accessor — callers should prefer it over
-	// GetByUserID to guarantee a row always exists.
+	// defaults when it does not exist.
 	GetOrCreate(ctx context.Context, userID string) (*UserPrivacy, error)
-	// GetByUserID loads the privacy row for userID. Returns utils.ErrNotFound
-	// when the row does not exist (callers preferring lazy creation should
-	// use GetOrCreate instead).
+	// GetByUserID loads the privacy row. Returns utils.ErrNotFound when absent.
 	GetByUserID(ctx context.Context, userID string) (*UserPrivacy, error)
-	// Update persists changes (e.g. toggling a *_private flag) to an
-	// already-loaded UserPrivacy row. Full-record save (gorm Save).
+	// Update persists changes to an already-loaded UserPrivacy row.
 	Update(ctx context.Context, p *UserPrivacy) error
+	// SetAdultContentEnabled atomically sets the adult_content_enabled column.
+	// Creates the privacy row with defaults if it doesn't exist yet.
+	SetAdultContentEnabled(ctx context.Context, userID string, enabled bool) error
 }
 
 // gormRepository implements Repository over *gorm.DB.
@@ -88,4 +85,17 @@ func (r *gormRepository) GetByUserID(ctx context.Context, userID string) (*UserP
 // fields they want to change, then call Update.
 func (r *gormRepository) Update(ctx context.Context, p *UserPrivacy) error {
 	return r.db.WithContext(ctx).Save(p).Error
+}
+
+// SetAdultContentEnabled atomically sets the adult_content_enabled column.
+// Creates the privacy row with defaults if it doesn't exist, then updates.
+func (r *gormRepository) SetAdultContentEnabled(ctx context.Context, userID string, enabled bool) error {
+	p, err := r.GetOrCreate(ctx, userID)
+	if err != nil {
+		return err
+	}
+	p.AdultContentEnabled = enabled
+	return r.db.WithContext(ctx).Model(&UserPrivacy{}).
+		Where("user_id = ?", userID).
+		UpdateColumn("adult_content_enabled", enabled).Error
 }

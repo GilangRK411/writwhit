@@ -134,6 +134,10 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 	authGrp.POST("/api/v1/users/me/preferences", handlers.Preferences.SetPreferences)
 	authGrp.DELETE("/api/v1/users/me/preferences", handlers.Preferences.ClearPreferences)
 
+	// Adult content toggle.
+	authGrp.GET("/api/v1/users/me/content-preferences", handlers.Preferences.GetContentPreferences)
+	authGrp.PATCH("/api/v1/users/me/content-preferences", handlers.Preferences.UpdateContentPreferences)
+
 	// Personalized recommendation.
 	authGrp.GET("/api/v1/books/for-you", handlers.Preferences.ListForYou)
 
@@ -211,7 +215,7 @@ func RegisterRoutes(r *gin.Engine, deps *Deps, repos *Repos, handlers *Handlers)
 	authGrp.POST("/api/v1/chapters/:id/cover", handlers.Chapter.UploadCover)
 	authGrp.DELETE("/api/v1/chapters/:id/cover", handlers.Chapter.DeleteCover)
 
-	// Chapter read-progress tracking (auth).
+	// Chapter read-progress tracking.
 	authGrp.POST("/api/v1/chapters/:id/progress", handlers.Chapter.UpdateProgress)
 
 	// Chapter checkpoints / autosave / version history (auth).

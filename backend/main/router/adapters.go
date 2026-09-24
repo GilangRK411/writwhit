@@ -121,10 +121,11 @@ func (a *userIDResolverAdapter) ResolveUserID(ctx context.Context, identifier st
 	return u.ID, nil
 }
 
-// viewerAdultPolicyAdapter resolves userID → may-view-adult (18+)
-// eligibility via the user's birth date (user.IsAdult).
+// viewerAdultPolicyAdapter resolves userID → may-view-adult (18+).
+// Effective visibility = IsAdult(birth_date) AND AdultContentEnabled toggle.
 type viewerAdultPolicyAdapter struct {
-	users user.Repository
+	users   user.Repository
+	privacy userprivacy.Repository
 }
 
 func (a *viewerAdultPolicyAdapter) CanViewAdult(ctx context.Context, userID string) (bool, error) {
@@ -138,7 +139,17 @@ func (a *viewerAdultPolicyAdapter) CanViewAdult(ctx context.Context, userID stri
 		}
 		return false, err
 	}
-	return user.IsAdult(u.BirthDate), nil
+	if !user.IsAdult(u.BirthDate) {
+		return false, nil
+	}
+	if a.privacy == nil {
+		return false, nil
+	}
+	p, err := a.privacy.GetOrCreate(ctx, userID)
+	if err != nil {
+		return false, nil
+	}
+	return p.AdultContentEnabled, nil
 }
 
 // adultEntityResolverAdapter maps route entities (book / chapter / arc /
@@ -585,10 +596,7 @@ var (
 	_ paragraphcomment.UserResolver = (*commentUserResolverAdapter)(nil)
 )
 
-// --- Phase 2: reading-progress adapter ---
-
 // chapterBookIDResolverAdapter resolves a chapterID → its parent book_id.
-// Backed by chapter.Repository.FindByID.
 type chapterBookIDResolverAdapter struct {
 	chapters chapter.Repository
 }
