@@ -102,6 +102,7 @@ export async function uploadBookCover(
   id: string,
   file: File
 ): Promise<BookResponse> {
+  // Compress client-side first (preserve original MIME; backend re-compresses).
   const compressed = await compressImage(file);
   const formData = new FormData();
   formData.append("file", compressed);
@@ -141,4 +142,46 @@ export async function uploadBookCover(
 /** DELETE /books/:id/cover → BookResponse (with cover_url cleared). */
 export async function deleteBookCover(id: string): Promise<BookResponse> {
   return apiDelete<BookResponse>(`/books/${id}/cover`);
+}
+
+// ── Curated book lists (8 endpoints) ──────────────────────────────────────
+function normalizeBookArray(res: unknown): BookResponse[] {
+  let payload: unknown = res;
+  if (payload && typeof payload === "object") {
+    const obj = payload as Record<string, unknown>;
+    if (obj.data !== undefined) payload = obj.data;
+  }
+  if (Array.isArray(payload)) return payload as BookResponse[];
+  if (payload && typeof payload === "object") {
+    const obj = payload as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as BookResponse[];
+    if (Array.isArray(obj.books)) return obj.books as BookResponse[];
+    if (Array.isArray(obj.list)) return obj.list as BookResponse[];
+  }
+  return [];
+}
+
+export async function getTrendingBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/trending"));
+}
+export async function getPopularBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/popular"));
+}
+export async function getHotBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/hot"));
+}
+export async function getRisingBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/rising"));
+}
+export async function getTopRatedBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/top-rated"));
+}
+export async function getDiscussedBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/discussed"));
+}
+export async function getFinishedBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/finished"));
+}
+export async function getNewBooks(): Promise<BookResponse[]> {
+  return normalizeBookArray(await apiGet<unknown>("/books/new"));
 }

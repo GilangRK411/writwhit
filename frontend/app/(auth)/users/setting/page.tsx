@@ -12,6 +12,7 @@ import {
   BirthDateSection,
 } from "@/components/user-setting/username-birthday-section";
 import { PrivacySection } from "@/components/user-setting/privacy-section";
+import { ContentPreferencesSection } from "@/components/user-setting/content-preferences-section";
 
 // ─── Hydration guard ─────────────────────────────────────────────────────
 function subscribe(callback: () => void) {
@@ -30,11 +31,12 @@ function getServerHydrated() {
 }
 
 // ─── Types & helpers ─────────────────────────────────────────────────────
-type SettingsTab = "account" | "privacy" | "notifications";
+type SettingsTab = "account" | "privacy" | "preferensi" | "notifications";
 
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: "account", label: "Account" },
   { value: "privacy", label: "Privacy" },
+  { value: "preferensi", label: "Content Preferences" },
   { value: "notifications", label: "Notifications" },
 ];
 
@@ -112,13 +114,13 @@ export default function SettingPage() {
                   </h2>
                 </div>
 
-                {/* Username. */}
+                {/* Username — editable via inline dialog (see UsernameSection) */}
                 <UsernameSection user={user} />
 
-                {/* Email Address. */}
+                {/* Email Address */}
                 <EmailSection user={user} />
 
-                {/* Password. */}
+                {/* Password */}
                 <PasswordSection />
 
                 {/* Birth Date. */}
@@ -126,6 +128,8 @@ export default function SettingPage() {
               </section>
             ) : activeTab === "privacy" ? (
               <PrivacySection />
+            ) : activeTab === "preferensi" ? (
+              <ContentPreferencesSection user={user} />
             ) : (
               <EmptyTab name="Notifications" />
             )}

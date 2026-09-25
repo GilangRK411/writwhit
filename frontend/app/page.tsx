@@ -8,7 +8,7 @@ import { HowItWorks } from "@/components/landing/how-it-works";
 import { FeaturedBooks } from "@/components/landing/featured-books";
 import { CTA } from "@/components/landing/cta";
 import { AuthNavbar } from "@/components/layouts/auth-navbar";
-import { BookFeed } from "@/components/book/book-feed";
+import { AuthHome } from "@/components/home/auth-home";
 import { useAuthStore } from "@/stores/auth-store";
 
 function subscribe(callback: () => void) {
@@ -46,11 +46,12 @@ export default function Home() {
   }
 
   if (isAuthenticated) {
+    const user = useAuthStore.getState().user;
     return (
       <>
         <AuthNavbar />
         <main className="flex-1 bg-white dark:bg-zinc-950">
-          <BookFeed />
+          <AuthHome user={user} />
         </main>
       </>
     );

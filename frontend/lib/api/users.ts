@@ -1,6 +1,6 @@
 "use client";
 
-import { apiGet, apiPatch, apiDelete } from "@/lib/api/client";
+import { apiGet, apiPatch, apiPost, apiDelete } from "@/lib/api/client";
 import { buildApiUrl } from "@/lib/config";
 import { ensureCsrfToken } from "@/lib/api/csrf";
 import { getFingerprint } from "@/lib/api/fingerprint";
@@ -160,7 +160,7 @@ export interface PrivacySettings {
 export type PrivacyFieldKey = keyof PrivacySettings;
 
 export const DEFAULT_PRIVACY: PrivacySettings = {
-  birth_date_private: true,
+  birth_date_private: false,
   location_private: false,
   website_private: false,
   bio_private: false,
@@ -276,4 +276,96 @@ export async function getContinueReading(): Promise<ContinueReadingEntry[]> {
   return arr
     .map(normalizeContinueEntry)
     .filter((e): e is ContinueReadingEntry => e !== null);
+}
+
+// ── Content Preferences (tags + categories + adult content) ──────────────
+export interface PreferenceItem {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface UserPreferences {
+  tags: PreferenceItem[];
+  categories: PreferenceItem[];
+}
+
+export interface ContentPreferences {
+  adult_content_enabled: boolean;
+  is_adult: boolean;
+  can_enable: boolean;
+}
+
+export const QK_USER_PREFERENCES = ["user", "preferences"] as const;
+export const QK_CONTENT_PREFERENCES = ["user", "content-preferences"] as const;
+
+function normalizePrefItem(raw: unknown): PreferenceItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const slug = pickStr(obj.slug ?? obj.id);
+  const name = pickStr(obj.name ?? obj.slug ?? obj.id);
+  const id = pickStr(obj.id ?? obj.slug);
+  if (!slug) return null;
+  return { id: id || slug, slug, name };
+}
+
+export async function getUserPreferences(): Promise<UserPreferences> {
+  const res = await apiGet<unknown>("/users/me/preferences");
+  if (!res || typeof res !== "object") return { tags: [], categories: [] };
+  const obj = res as Record<string, unknown>;
+  const tags = Array.isArray(obj.tags)
+    ? obj.tags.map(normalizePrefItem).filter((t): t is PreferenceItem => t !== null)
+    : [];
+  const categories = Array.isArray(obj.categories)
+    ? obj.categories.map(normalizePrefItem).filter((c): c is PreferenceItem => c !== null)
+    : [];
+  return { tags, categories };
+}
+
+export async function updateUserPreferences(payload: {
+  tags: string[];
+  categories: string[];
+}): Promise<UserPreferences> {
+  const res = await apiPost<unknown>("/users/me/preferences", payload);
+  if (!res || typeof res !== "object") return { tags: [], categories: [] };
+  const obj = res as Record<string, unknown>;
+  const tags = Array.isArray(obj.tags)
+    ? obj.tags.map(normalizePrefItem).filter((t): t is PreferenceItem => t !== null)
+    : [];
+  const categories = Array.isArray(obj.categories)
+    ? obj.categories.map(normalizePrefItem).filter((c): c is PreferenceItem => c !== null)
+    : [];
+  return { tags, categories };
+}
+
+export async function deleteUserPreferences(): Promise<void> {
+  return apiDelete<void>("/users/me/preferences");
+}
+
+export async function getContentPreferences(): Promise<ContentPreferences> {
+  const res = await apiGet<unknown>("/users/me/content-preferences");
+  if (!res || typeof res !== "object") {
+    return { adult_content_enabled: false, is_adult: false, can_enable: false };
+  }
+  const obj = res as Record<string, unknown>;
+  return {
+    adult_content_enabled: obj.adult_content_enabled === true,
+    is_adult: obj.is_adult === true,
+    can_enable: obj.can_enable === true,
+  };
+}
+
+export async function updateContentPreferences(payload: {
+  adult_content_enabled: boolean;
+}): Promise<ContentPreferences> {
+  const res = await apiPatch<unknown>("/users/me/content-preferences", payload);
+  if (!res || typeof res !== "object") {
+    return { adult_content_enabled: payload.adult_content_enabled, is_adult: false, can_enable: false };
+  }
+  const obj = res as Record<string, unknown>;
+  return {
+    adult_content_enabled: obj.adult_content_enabled === true,
+    is_adult: obj.is_adult === true,
+    can_enable: obj.can_enable === true,
+  };
 }
