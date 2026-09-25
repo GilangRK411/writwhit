@@ -25,8 +25,29 @@ export interface UseReadingProgressReturn {
 }
 
 const THROTTLE_MS = 2000;
-const VIEW_RATIO_THRESHOLD = 0.5;
 const SCROLL_WRITE_THROTTLE_MS = 500;
+
+// ── Scroll progress computation ──
+function computeScrollProgress(): number {
+  const blocks = document.querySelectorAll<HTMLElement>(".paragraph-block");
+  if (blocks.length === 0) return 0;
+
+  const firstRect = blocks[0].getBoundingClientRect();
+  const lastRect = blocks[blocks.length - 1].getBoundingClientRect();
+  const firstBlockTop = firstRect.top + window.scrollY;
+  const lastBlockBottom = lastRect.bottom + window.scrollY;
+  const viewportHeight = window.innerHeight;
+  const scrollStart = firstBlockTop;
+  const scrollEnd = lastBlockBottom - viewportHeight;
+  const scrollable = scrollEnd - scrollStart;
+
+  if (scrollable <= 0) {
+    return 100;
+  }
+
+  const scrolled = window.scrollY - scrollStart;
+  return Math.min(100, Math.max(0, Math.round((scrolled / scrollable) * 100)));
+}
 
 export function useReadingProgress({
   chapterId,
@@ -34,25 +55,21 @@ export function useReadingProgress({
   enabled,
 }: UseReadingProgressOptions): UseReadingProgressReturn {
   const [progress, setProgress] = useState(0);
-  const [viewedCount, setViewedCount] = useState(0);
+  const [viewedCount] = useState(0);
+  const totalCount = paragraphs.length;
 
-  // ── In-memory refs (synced with localStorage) ──
-  const viewedRef = useRef<Set<string>>(new Set());
-  const lastReportedRef = useRef<number>(0);
-  const currentProgressRef = useRef<number>(0);
-  const observerRef = useRef<IntersectionObserver | null>(null);
-  const isPostingRef = useRef<boolean>(false);
-  const chapterIdRef = useRef<string>(chapterId);
-  const enabledRef = useRef<boolean>(enabled);
-  const restoredRef = useRef<boolean>(false);
-  const lastScrollWriteRef = useRef<number>(0);
+  // ── Refs ──
+  const lastReportedRef = useRef(0);
+  const currentProgressRef = useRef(0);
+  const isPostingRef = useRef(false);
+  const chapterIdRef = useRef(chapterId);
+  const enabledRef = useRef(enabled);
+  const lastScrollWriteRef = useRef(0);
+  const rafScheduledRef = useRef(false);
 
   chapterIdRef.current = chapterId;
   enabledRef.current = enabled;
 
-  const totalCount = paragraphs.length;
-
-  // ── POST helper ──
   const postProgress = async (force = false, keepalive = false) => {
     if (!enabledRef.current) return;
     if (isPostingRef.current && !force) return;
@@ -81,9 +98,7 @@ export function useReadingProgress({
       if (err instanceof ApiError && err.code === 401) {
         try {
           await refreshAccessToken();
-          await updateChapterProgress(chapterIdRef.current, current, {
-            keepalive,
-          });
+          await updateChapterProgress(chapterIdRef.current, current, { keepalive });
           lastReportedRef.current = current;
           writeReadingProgress(chapterIdRef.current, {
             progress: current,
@@ -100,29 +115,50 @@ export function useReadingProgress({
     }
   };
 
-  // ── Main effect: restore from localStorage + set up observer ──
+  // ── Scroll handler (rAF throttled) ──
+  const onScroll = () => {
+    if (rafScheduledRef.current) return;
+    rafScheduledRef.current = true;
+    requestAnimationFrame(() => {
+      rafScheduledRef.current = false;
+      if (!enabledRef.current) return;
+
+      const pct = computeScrollProgress();
+      if (pct === currentProgressRef.current) return;
+
+      currentProgressRef.current = pct;
+      setProgress(pct);
+
+      const now = Date.now();
+      if (now - lastScrollWriteRef.current >= SCROLL_WRITE_THROTTLE_MS) {
+        lastScrollWriteRef.current = now;
+        writeReadingProgress(chapterIdRef.current, {
+          progress: pct,
+          scrollY: window.scrollY,
+          time: now,
+        });
+      }
+
+      void postProgress(false, false);
+
+      if (pct >= 100) {
+        window.removeEventListener("scroll", onScroll);
+      }
+    });
+  };
+
+  // ── Main effect: restore + setup ──
   useEffect(() => {
     if (!enabled) return;
     if (!chapterId) return;
     if (totalCount === 0) return;
 
-    // ── Step 1: Restore from localStorage ──
+    // ── Restore from localStorage ──
     const stored = readReadingProgress(chapterId);
-
-    viewedRef.current = new Set();
-
     if (stored && stored.progress > 0) {
-      currentProgressRef.current = stored.progress;
       lastReportedRef.current = stored.progress;
+      currentProgressRef.current = stored.progress;
       setProgress(stored.progress);
-      const restoredViewed = Math.round(
-        (stored.progress / 100) * totalCount
-      );
-      setViewedCount(restoredViewed);
-
-      viewedRef.current = new Set(
-        paragraphs.slice(0, restoredViewed).map((p) => p.id)
-      );
 
       requestAnimationFrame(() => {
         const maxScroll =
@@ -131,89 +167,27 @@ export function useReadingProgress({
         if (targetY > 0) {
           window.scrollTo({ top: targetY, behavior: "auto" });
         }
+
+        const pct = computeScrollProgress();
+        if (pct !== currentProgressRef.current) {
+          currentProgressRef.current = pct;
+          setProgress(pct);
+        }
       });
     } else {
       currentProgressRef.current = 0;
       lastReportedRef.current = 0;
       setProgress(0);
-      setViewedCount(0);
     }
 
-    restoredRef.current = true;
+    // ── Skip observer if already at 100% ──
+    if (currentProgressRef.current >= 100) return;
 
-    // ── Step 2: If already at 100%, don't set up observer ──
-    if (currentProgressRef.current >= 100) {
-      return;
-    }
+    // ── Attach scroll listener (rAF throttled) ──
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
 
-    // ── Step 3: Set up IntersectionObserver ──
-    const setupObserver = () => {
-      const blocks = document.querySelectorAll<HTMLElement>(".paragraph-block");
-      if (blocks.length === 0) return;
-
-      const observer = new IntersectionObserver(
-        (entries) => {
-          let added = false;
-          for (const entry of entries) {
-            if (
-              entry.isIntersecting &&
-              entry.intersectionRatio >= VIEW_RATIO_THRESHOLD
-            ) {
-              const id = entry.target.getAttribute("data-paragraph-id");
-              if (id && !viewedRef.current.has(id)) {
-                viewedRef.current.add(id);
-                added = true;
-              }
-            }
-          }
-          if (!added) return;
-
-          const viewed = viewedRef.current.size;
-          const pct = Math.min(
-            100,
-            Math.round((viewed / totalCount) * 100)
-          );
-          currentProgressRef.current = pct;
-          setProgress(pct);
-          setViewedCount(viewed);
-
-          writeReadingProgress(chapterIdRef.current, {
-            progress: pct,
-            time: Date.now(),
-          });
-
-          void postProgress(false, false);
-
-          if (pct >= 100) {
-            observerRef.current?.disconnect();
-            observerRef.current = null;
-          }
-        },
-        {
-          threshold: [VIEW_RATIO_THRESHOLD],
-          root: null,
-          rootMargin: "0px",
-        }
-      );
-
-      blocks.forEach((el) => observer.observe(el));
-      observerRef.current = observer;
-    };
-
-    const rafId = requestAnimationFrame(setupObserver);
-
-    // ── Step 4: Scroll listener for scrollY persistence ──
-    const handleScroll = () => {
-      const now = Date.now();
-      if (now - lastScrollWriteRef.current < SCROLL_WRITE_THROTTLE_MS) return;
-      lastScrollWriteRef.current = now;
-      writeReadingProgress(chapterIdRef.current, {
-        scrollY: window.scrollY,
-        time: now,
-      });
-    };
-
-    // ── Step 5: Exit handlers (visibilitychange + beforeunload) ──
+    // ── Exit handlers ──
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
         writeReadingProgress(chapterIdRef.current, {
@@ -234,15 +208,12 @@ export function useReadingProgress({
       void postProgress(true, true);
     };
 
-    window.addEventListener("scroll", handleScroll, { passive: true });
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("beforeunload", handleBeforeUnload);
 
     return () => {
-      cancelAnimationFrame(rafId);
-      observerRef.current?.disconnect();
-      observerRef.current = null;
-      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("beforeunload", handleBeforeUnload);
 
@@ -254,8 +225,6 @@ export function useReadingProgress({
         });
         void postProgress(true, false);
       }
-
-      restoredRef.current = false;
     };
   }, [chapterId, enabled, totalCount]);
 

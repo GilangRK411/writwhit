@@ -433,8 +433,7 @@ export default function UserProfilePage() {
         {/* ── Content area ── */}
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {activeTab === "about" ? (
-            /* ── About tab: sidebar + books ── */
-            <>
+            /* ── About tab: sidebar + books + continue reading ── */
             <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
               <ProfileSidebar user={user} isOwnProfile={isOwnProfile} />
 
@@ -489,12 +488,11 @@ export default function UserProfilePage() {
                     ))}
                   </div>
                 )}
+
+                {/* ── Continue Reading section (own profile only) ── */}
+                {isOwnProfile && <ContinueReadingSection />}
               </div>
             </div>
-
-            {/* ── Continue Reading section (own profile only) ── */}
-            {isOwnProfile && <ContinueReadingSection />}
-            </>
           ) : activeTab === "bookmark" ? (
             /* ── Bookmark tab: folder filter + paginated bookmark list ── */
             <BookmarkSection
