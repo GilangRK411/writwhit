@@ -7,6 +7,7 @@ import { MetaCard } from "@/components/home/meta-card";
 import type { BookResponse } from "@/types/api";
 
 // ─── BookCarousel ──────────────────────────────────────────────────────────
+
 type CardVariant = "cover" | "meta";
 
 interface BookCarouselProps {
@@ -19,14 +20,14 @@ interface BookCarouselProps {
 }
 
 function CardSkeleton({ variant }: { variant: CardVariant }) {
-  const width = variant === "cover" ? "w-24 sm:w-28" : "w-20 sm:w-24";
+  const width = variant === "cover" ? "w-32 sm:w-36" : "w-28 sm:w-32";
   return (
-    <div className={`shrink-0 ${width} flex flex-col gap-1`}>
-      <Skeleton className="aspect-[2/3] rounded-md" />
+    <div className={`shrink-0 ${width} flex flex-col gap-1.5`}>
+      <Skeleton className="aspect-[2/3] rounded-lg" />
       {variant === "meta" && (
         <>
-          <Skeleton className="h-2.5 w-full rounded" />
-          <Skeleton className="h-2.5 w-1/2 rounded" />
+          <Skeleton className="h-3 w-full rounded" />
+          <Skeleton className="h-3 w-1/2 rounded" />
         </>
       )}
     </div>
@@ -35,7 +36,7 @@ function CardSkeleton({ variant }: { variant: CardVariant }) {
 
 function SkeletonRow({ variant }: { variant: CardVariant }) {
   return (
-    <div className="flex gap-2 overflow-hidden">
+    <div className="flex gap-4 overflow-hidden">
       {Array.from({ length: 8 }).map((_, i) => (
         <CardSkeleton key={i} variant={variant} />
       ))}
@@ -65,17 +66,17 @@ export function BookCarousel({
   if (!isLoading && books.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-1.5">
+    <section className="flex flex-col gap-2">
       {/* Subtitle (small, gray — curation context) */}
       {subtitle && (
-        <p className="text-xs text-zinc-400 dark:text-zinc-500">{subtitle}</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</p>
       )}
       {/* Title (bold) */}
-      <h2 className="text-base sm:text-lg font-bold text-zinc-950 dark:text-zinc-50">
+      <h2 className="text-lg sm:text-xl font-bold text-zinc-950 dark:text-zinc-50">
         {title}
       </h2>
       {/* Horizontal scroll row — dense, hidden scrollbar, snap */}
-      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x snap-mandatory">
+      <div className="flex gap-1 overflow-x-auto pb-2 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x snap-mandatory">
         {isLoading ? (
           <SkeletonRow variant={variant} />
         ) : (

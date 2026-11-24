@@ -49,15 +49,16 @@ export function MetaCard({ book }: { book: BookResponse }) {
   return (
     <a
       href={href}
-      className="shrink-0 w-20 sm:w-24 group snap-start flex flex-col gap-1"
+      className="shrink-0 w-28 sm:w-32 group snap-start flex flex-col gap-1.5"
       aria-label={book.title}
     >
       {/* Cover */}
       <div
-        className={`aspect-[2/3] rounded-md overflow-hidden shadow-sm bg-zinc-100 dark:bg-zinc-800 ${bgClass}`}
+        className={`aspect-[2/3] rounded-lg overflow-hidden shadow-md ${bgClass}`}
         style={bgStyle}
       >
         {book.cover_url && !book.cover_url.startsWith("linear-gradient") && !book.cover_gradient ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={book.cover_url}
             alt={book.title}
@@ -66,22 +67,22 @@ export function MetaCard({ book }: { book: BookResponse }) {
           />
         ) : null}
         {!book.cover_url && !book.cover_gradient && (
-          <div className="w-full h-full flex items-center justify-center text-zinc-300 dark:text-zinc-600">
-            <FileText className="h-5 w-5" />
+          <div className="w-full h-full flex items-center justify-center text-zinc-300 dark:text-zinc-600 bg-zinc-100 dark:bg-zinc-800">
+            <FileText className="h-6 w-6" />
           </div>
         )}
       </div>
 
       {/* Genre tag (lowercase, per reference design) */}
       {tag && (
-        <span className="text-[10px] text-zinc-500 dark:text-zinc-400 lowercase truncate leading-tight">
+        <span className="text-xs text-zinc-600 dark:text-zinc-400 lowercase truncate leading-tight">
           {tag}
         </span>
       )}
 
       {/* Read count with eye icon (social proof) */}
-      <span className="text-[10px] text-zinc-400 dark:text-zinc-500 flex items-center gap-0.5 leading-tight">
-        <Eye className="h-2.5 w-2.5 shrink-0" />
+      <span className="text-xs text-zinc-400 dark:text-zinc-500 flex items-center gap-0.5 leading-tight">
+        <Eye className="h-3 w-3 shrink-0" />
         {formatCount(book.view_count)}
       </span>
     </a>

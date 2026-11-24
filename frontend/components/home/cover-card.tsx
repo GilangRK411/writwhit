@@ -30,14 +30,15 @@ export function CoverCard({ book }: { book: BookResponse }) {
   return (
     <a
       href={href}
-      className="shrink-0 w-24 sm:w-28 group snap-start"
+      className="shrink-0 w-32 sm:w-36 group snap-start"
       aria-label={book.title}
     >
       <div
-        className={`aspect-[2/3] rounded-md overflow-hidden shadow-sm bg-zinc-100 dark:bg-zinc-800 ${bgClass}`}
+        className={`aspect-[2/3] rounded-lg overflow-hidden shadow-md ${bgClass}`}
         style={bgStyle}
       >
         {book.cover_url && !book.cover_url.startsWith("linear-gradient") && !book.cover_gradient ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={book.cover_url}
             alt={book.title}
@@ -46,8 +47,8 @@ export function CoverCard({ book }: { book: BookResponse }) {
           />
         ) : null}
         {!book.cover_url && !book.cover_gradient && (
-          <div className="w-full h-full flex items-center justify-center text-zinc-300 dark:text-zinc-600">
-            <FileText className="h-6 w-6" />
+          <div className="w-full h-full flex items-center justify-center text-zinc-300 dark:text-zinc-600 bg-zinc-100 dark:bg-zinc-800">
+            <FileText className="h-8 w-8" />
           </div>
         )}
       </div>

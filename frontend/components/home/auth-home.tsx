@@ -5,6 +5,7 @@ import { WelcomeHeader } from "@/components/home/welcome-header";
 import { ContinueReadingRow } from "@/components/home/continue-reading-row";
 import { BookCarousel } from "@/components/home/book-carousel";
 import { LazyBookCarousel } from "@/components/home/lazy-book-carousel";
+import { BentoGrid, LazyBentoGrid } from "@/components/home/bento-grid";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import {
   getTrendingBooks,
@@ -18,6 +19,7 @@ import {
 } from "@/lib/api/books";
 
 // ─── AuthHome ──────────────────────────────────────────────────────────────
+
 interface AuthHomeProps {
   user: UserResponse | null;
 }
@@ -30,16 +32,16 @@ export function AuthHome({ user }: AuthHomeProps) {
       <WelcomeHeader displayName={displayName} />
 
       {/* Main feed. */}
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-3">
         {/* ── Initial load (3 sections — fire on mount) ── */}
         <ContinueReadingRow />
 
-        <BookCarousel
+        {/* Bento grid — complex magazine-style layout with diverse card sizes */}
+        <BentoGrid
           title="Trending Now"
           subtitle="What's heating up right now"
           queryFn={getTrendingBooks}
           queryKey={["books", "trending"]}
-          variant="cover"
         />
 
         <BookCarousel
@@ -75,12 +77,12 @@ export function AuthHome({ user }: AuthHomeProps) {
           variant="meta"
         />
 
-        <LazyBookCarousel
+        {/* Bento grid (lazy) — diverse card sizes for visual variety */}
+        <LazyBentoGrid
           title="Top Rated"
           subtitle="Highest rated by readers"
           queryFn={getTopRatedBooks}
           queryKey={["books", "top-rated"]}
-          variant="meta"
         />
 
         <LazyBookCarousel
