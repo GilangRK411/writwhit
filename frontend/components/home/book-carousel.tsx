@@ -2,43 +2,34 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CoverCard } from "@/components/home/cover-card";
-import { MetaCard } from "@/components/home/meta-card";
+import { BookCard } from "@/components/home/book-card";
 import type { BookResponse } from "@/types/api";
 
 // ─── BookCarousel ──────────────────────────────────────────────────────────
-
-type CardVariant = "cover" | "meta";
 
 interface BookCarouselProps {
   title: string;
   subtitle?: string;
   queryFn: () => Promise<BookResponse[]>;
   queryKey: readonly (string | number)[];
-  variant: CardVariant;
   enabled?: boolean;
 }
 
-function CardSkeleton({ variant }: { variant: CardVariant }) {
-  const width = variant === "cover" ? "w-32 sm:w-36" : "w-28 sm:w-32";
+function CardSkeleton() {
   return (
-    <div className={`shrink-0 ${width} flex flex-col gap-1.5`}>
-      <Skeleton className="aspect-[2/3] rounded-lg" />
-      {variant === "meta" && (
-        <>
-          <Skeleton className="h-3 w-full rounded" />
-          <Skeleton className="h-3 w-1/2 rounded" />
-        </>
-      )}
+    <div className="flex w-36 shrink-0 flex-col gap-2 sm:w-40">
+      <Skeleton className="aspect-[2/3] w-full rounded-lg" />
+      <Skeleton className="h-4 w-4/5 rounded" />
+      <Skeleton className="h-3 w-1/2 rounded" />
     </div>
   );
 }
 
-function SkeletonRow({ variant }: { variant: CardVariant }) {
+function SkeletonRow() {
   return (
     <div className="flex gap-4 overflow-hidden">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <CardSkeleton key={i} variant={variant} />
+      {Array.from({ length: 6 }).map((_, i) => (
+        <CardSkeleton key={i} />
       ))}
     </div>
   );
@@ -49,7 +40,6 @@ export function BookCarousel({
   subtitle,
   queryFn,
   queryKey,
-  variant,
   enabled = true,
 }: BookCarouselProps) {
   const { data, isLoading, isError } = useQuery({
@@ -61,32 +51,27 @@ export function BookCarousel({
     throwOnError: false,
   });
 
+  // Silent skip only on error / truly empty content.
   if (isError) return null;
   const books = data ?? [];
   if (!isLoading && books.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-2">
-      {/* Subtitle (small, gray — curation context) */}
+    <section className="flex flex-col gap-3">
+      {/* Eyebrow (curation context) + title */}
       {subtitle && (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</p>
       )}
-      {/* Title (bold) */}
-      <h2 className="text-lg sm:text-xl font-bold text-zinc-950 dark:text-zinc-50">
+      <h2 className="text-lg font-bold text-zinc-950 dark:text-zinc-50 sm:text-xl">
         {title}
       </h2>
-      {/* Horizontal scroll row — dense, hidden scrollbar, snap */}
-      <div className="flex gap-1 overflow-x-auto pb-2 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x snap-mandatory">
+
+      {/* Horizontal scroll shelf — hidden scrollbar, snap */}
+      <div className="-mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {isLoading ? (
-          <SkeletonRow variant={variant} />
+          <SkeletonRow />
         ) : (
-          books.map((book) =>
-            variant === "cover" ? (
-              <CoverCard key={book.id} book={book} />
-            ) : (
-              <MetaCard key={book.id} book={book} />
-            )
-          )
+          books.map((book) => <BookCard key={book.id} book={book} />)
         )}
       </div>
     </section>

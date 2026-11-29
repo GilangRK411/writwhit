@@ -1,9 +1,11 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { Twitter, Github, Instagram } from "lucide-react";
 import { Logo } from "@/components/landing/logo";
 import { DotGridPattern } from "@/components/landing/patterns";
 import { ROUTES } from "@/lib/router";
+import { useAuthStore } from "@/stores/auth-store";
 
 const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
@@ -41,7 +43,59 @@ const SOCIALS = [
   { icon: Instagram, label: "Instagram", href: ROUTES.HOME },
 ];
 
+// Auth-store hydration tracking (same pattern as app/page.tsx).
+function subscribe(callback: () => void) {
+  const unsub1 = useAuthStore.subscribe(callback);
+  const unsub2 = useAuthStore.persist.onFinishHydration?.(callback);
+  return () => {
+    unsub1();
+    unsub2?.();
+  };
+}
+function getHydrated() {
+  return useAuthStore.persist.hasHydrated();
+}
+function getServerHydrated() {
+  return false;
+}
+
 export function Footer() {
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    getHydrated,
+    getServerHydrated
+  );
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
+  if (hydrated && isAuthenticated) {
+    return (
+      <footer className="mt-auto relative bg-zinc-950 text-zinc-400">
+        <div
+          aria-hidden
+          className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-orange-500 via-orange-400 to-orange-600"
+        />
+        <div className="relative z-10 mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-4 sm:flex-row sm:px-6 lg:px-8">
+          <Logo size="sm" onDark />
+          <p className="order-last text-xs text-zinc-500 sm:order-none">
+            &copy; 2024 WritWhit. All rights reserved.
+          </p>
+          <div className="flex items-center gap-1">
+            {SOCIALS.map((social) => (
+              <a
+                key={social.label}
+                href={social.href}
+                aria-label={social.label}
+                className="rounded-full p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-orange-400"
+              >
+                <social.icon className="h-4 w-4" />
+              </a>
+            ))}
+          </div>
+        </div>
+      </footer>
+    );
+  }
+
   return (
     <footer className="mt-auto relative bg-zinc-950 text-zinc-400">
       <div

@@ -5,12 +5,12 @@ import { BookCarousel } from "@/components/home/book-carousel";
 import type { BookResponse } from "@/types/api";
 
 // ─── LazyBookCarousel ──────────────────────────────────────────────────────
+
 interface LazyBookCarouselProps {
   title: string;
   subtitle?: string;
   queryFn: () => Promise<BookResponse[]>;
   queryKey: readonly (string | number)[];
-  variant: "cover" | "meta";
 }
 
 export function LazyBookCarousel({
@@ -18,7 +18,6 @@ export function LazyBookCarousel({
   subtitle,
   queryFn,
   queryKey,
-  variant,
 }: LazyBookCarouselProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -26,6 +25,11 @@ export function LazyBookCarousel({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+
+    if (typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -50,7 +54,6 @@ export function LazyBookCarousel({
         subtitle={subtitle}
         queryFn={queryFn}
         queryKey={queryKey}
-        variant={variant}
         enabled={inView}
       />
     </div>
